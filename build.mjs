@@ -355,6 +355,9 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
-const outPath = path.join(outDir, 'podcast_studio.html');
-fs.writeFileSync(outPath, html, 'utf8');
-console.log(`Built ${outPath} (${(Buffer.byteLength(html, 'utf8') / 1024).toFixed(1)} KB)`);
+const sizeKb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1);
+for (const fileName of ['index.html', 'podcast_studio.html']) {
+  const outPath = path.join(outDir, fileName);
+  fs.writeFileSync(outPath, html, 'utf8');
+  console.log(`Built ${outPath} (${sizeKb} KB)`);
+}

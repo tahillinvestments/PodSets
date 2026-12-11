@@ -20,7 +20,9 @@ Interactive **Three.js 3D architectural render** of a modern masculine urban min
 ```
 ├── build.mjs                 # Zero-CDN single-file HTML bundler (esbuild)
 ├── package.json
+├── vercel.json               # Vercel static build configuration (dist/)
 ├── dist/
+│   ├── index.html            # Root entry build for static hosting (Vercel, etc.)
 │   └── podcast_studio.html   # Self-contained standalone Three.js build
 └── src/
     ├── main.js               # Renderer, EffectComposer/Bloom, OrbitControls, camera presets & HUD
@@ -39,4 +41,4 @@ npm install
 npm run build
 ```
 
-This generates `dist/podcast_studio.html`, which can be opened directly in any modern WebGL browser.
+This generates `dist/index.html` and `dist/podcast_studio.html`, which can be served statically or opened directly in any modern WebGL browser.
