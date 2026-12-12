@@ -468,11 +468,12 @@ function renderStudioHtml(studio, bundledJs) {
     display: none;
     flex-direction: column;
     border-radius: 12px;
-    background: rgba(11, 13, 18, 0.86);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    /* No backdrop-filter: blurring the live WebGL canvas every frame starves the GPU/main thread
+       and causes audio (YouTube stream) rebuffering, worse the larger the panel is. */
+    background: rgba(11, 13, 18, 0.95);
     border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    contain: layout paint;
     z-index: 22;
     overflow: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease;
@@ -809,11 +810,9 @@ function renderStudioHtml(studio, bundledJs) {
     display: none;
     flex-direction: column;
     border-radius: 12px;
-    background: rgba(11, 13, 18, 0.88);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: rgba(11, 13, 18, 0.95);
     border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     z-index: 23;
     overflow: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease;

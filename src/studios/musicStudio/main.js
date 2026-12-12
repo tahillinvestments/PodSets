@@ -2021,7 +2021,7 @@ function init() {
     clampCamera();
 
     const telemetry = stepWorld(dt, now);
-    if (telemetry.activated && now - lastUiProgressSync > 0.06) {
+    if (telemetry.activated && now - lastUiProgressSync > 0.2) {
       lastUiProgressSync = now;
       updateNowPlayingProgress(musicEngine.getState(), telemetry);
     }
