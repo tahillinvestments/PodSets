@@ -447,6 +447,66 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     });
   }
 
+  // --- Playback guards (prevent duplicate loads and stuck first-seconds loops) ---
+  let lastLoad = { id: '', start: 0, auto: false, at: 0 };
+  let ignoreBackJumpUntil = 0;
+  let backJumps = [];
+  let loopRecoveredFor = '';
+
+  function markExpectedSeek(ms = 2500) {
+    ignoreBackJumpUntil = performance.now() + ms;
+    backJumps = [];
+  }
+
+  // Load a video into the YT player once; ignore duplicate loads of the same beat fired in quick succession
+  function loadIntoYtPlayer(videoId, startSec, autoplay, { force = false } = {}) {
+    if (!ytPlayer || !videoId) return;
+    const nowMs = performance.now();
+    if (
+      !force &&
+      lastLoad.id === videoId &&
+      lastLoad.start === (startSec || 0) &&
+      lastLoad.auto === Boolean(autoplay) &&
+      nowMs - lastLoad.at < 4000
+    ) {
+      return;
+    }
+    lastLoad = { id: videoId, start: startSec || 0, auto: Boolean(autoplay), at: nowMs };
+    markExpectedSeek(4000);
+    const payload = startSec > 0 ? { videoId, startSeconds: startSec } : { videoId };
+    try {
+      if (autoplay) ytPlayer.loadVideoById(payload);
+      else ytPlayer.cueVideoById(payload);
+    } catch (_) {}
+  }
+
+  // Detects the player repeatedly jumping back (stuck looping the opening seconds) and recovers
+  function checkStuckLoop(ytT) {
+    if (typeof ytT !== 'number' || Number.isNaN(ytT)) return;
+    const nowMs = performance.now();
+    if (nowMs < ignoreBackJumpUntil) return;
+    if (ytT < ytPollLastTime - 0.75) {
+      backJumps.push(nowMs);
+      backJumps = backJumps.filter((t) => nowMs - t < 25000);
+      if (backJumps.length >= 3 && state.currentBeat) {
+        const id = state.currentBeat.id;
+        backJumps = [];
+        if (loopRecoveredFor !== id) {
+          // First recovery: hard reload the beat from just past where it keeps looping
+          loopRecoveredFor = id;
+          const resumeAt = Math.max(0, Math.floor(ytPollLastTime));
+          ytPollLastTime = resumeAt;
+          ytPollTimestamp = nowMs;
+          loadIntoYtPlayer(id, resumeAt, true, { force: true });
+        } else {
+          // Still stuck after reload: skip to the next beat
+          loopRecoveredFor = '';
+          nextTrack();
+        }
+      }
+    }
+  }
+
   function ensureYouTubePlayer(initialVideoId) {
     if (ytPlayer) return;
     if (!ytApiReady || !window.YT || !window.YT.Player) return;
@@ -472,14 +532,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             const targetId = pendingVideoId || initialVideoId;
             if (targetId && state.source === 'youmix') {
               try {
-                const payload = pendingStartSeconds > 0
-                  ? { videoId: targetId, startSeconds: pendingStartSeconds }
-                  : { videoId: targetId };
-                if (wantAutoplayAfterReady && state.activated) {
-                  ytPlayer.loadVideoById(payload);
-                } else {
-                  ytPlayer.cueVideoById(payload);
-                }
+                loadIntoYtPlayer(
+                  targetId,
+                  pendingStartSeconds,
+                  Boolean(wantAutoplayAfterReady && state.activated)
+                );
               } catch (_) {}
             }
           },
@@ -669,14 +726,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       if (!ytPlayer) {
         ensureYouTubePlayer(beat.id);
       } else if (typeof ytPlayer.loadVideoById === 'function') {
-        try {
-          const payload = startSec > 0 ? { videoId: beat.id, startSeconds: startSec } : { videoId: beat.id };
-          if (wantAutoplayAfterReady) {
-            ytPlayer.loadVideoById(payload);
-          } else {
-            ytPlayer.cueVideoById(payload);
-          }
-        } catch (_) {}
+        loadIntoYtPlayer(beat.id, startSec, wantAutoplayAfterReady);
       }
     });
 
@@ -989,6 +1039,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       } catch (_) {}
     } else if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
       try {
+        markExpectedSeek();
         ytPlayer.seekTo(clamped, true);
         ytPollLastTime = clamped;
         ytPollTimestamp = performance.now();
@@ -1145,6 +1196,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         ytPollLastTime = seekPos;
         ytPollTimestamp = performance.now();
         try {
+          markExpectedSeek();
           ytPlayer.seekTo?.(seekPos, true);
           if (autoplay) {
             wantAutoplayAfterReady = true;
@@ -1240,6 +1292,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           try {
             const ytT = ytPlayer.getCurrentTime();
             if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
+              checkStuckLoop(ytT);
               if (Math.abs(ytT - ytPollLastTime) > 0.01) {
                 ytPollLastTime = ytT;
                 ytPollTimestamp = performance.now();
