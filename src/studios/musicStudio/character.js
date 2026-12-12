@@ -2303,6 +2303,34 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     }
 
     const anchor = ANCHORS[nextMode];
+    if (
+      nextMode === 'console' &&
+      !instant &&
+      (prevMode === 'console' || charState.poseBlend.console > 0.65)
+    ) {
+      charState.mode = 'console';
+      charState.targetMode = 'console';
+      charState.waypoints = [];
+      charState.isMoving = false;
+      charState.finalRotY = anchor.rotY;
+      updateHeadphonesVisibility();
+      return;
+    }
+    if (
+      nextMode === 'console' &&
+      !instant &&
+      charState.isMoving &&
+      charState.waypoints.length > 0 &&
+      prevMode === 'walk' &&
+      Math.hypot(
+        charState.waypoints[charState.waypoints.length - 1].x - anchor.x,
+        charState.waypoints[charState.waypoints.length - 1].z - anchor.z
+      ) < 0.05
+    ) {
+      charState.targetMode = 'console';
+      charState.finalRotY = anchor.rotY;
+      return;
+    }
     if (instant) {
       root.position.set(anchor.x, getFloorY(anchor.x, anchor.z), anchor.z);
       root.rotation.y = anchor.rotY;
@@ -2358,6 +2386,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       }
       return;
     }
+    const prevMode = charState.mode;
     if (charState.mode !== 'walk' || charState.targetMode !== 'walk') {
       charState.mode = 'walk';
       charState.targetMode = 'walk';
@@ -2365,42 +2394,78 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       updateHeadphonesVisibility();
     }
 
+    const startX = root.position.x;
+    const startZ = root.position.z;
+    const startedInBooth = isInsideBooth(startX, startZ);
+
     // If starting manual walk while seated inside sofa/console, step smoothly out along undock corridor first
-    if (isPointBlocked(root.position.x, root.position.z, CHAR_RADIUS)) {
-      const distLounge = Math.hypot(root.position.x - ANCHORS.lounge.x, root.position.z - ANCHORS.lounge.z);
-      const distConsole = Math.hypot(root.position.x - ANCHORS.console.x, root.position.z - ANCHORS.console.z);
-      const exitTarget =
-        distLounge < distConsole
-          ? root.position.z > 2.28 && root.position.x < -1.25
+    if (isPointBlocked(startX, startZ, CHAR_RADIUS)) {
+      const nearLoungeSeat =
+        prevMode === 'lounge' ||
+        charState.poseBlend.lounge > 0.35 ||
+        (startX < -1.15 && startZ > 2.20);
+      const nearConsoleSeat =
+        prevMode === 'console' ||
+        charState.poseBlend.console > 0.35 ||
+        Math.hypot(startX - ANCHORS.console.x, startZ - ANCHORS.console.z) < 0.55;
+
+      if (nearLoungeSeat || nearConsoleSeat) {
+        const exitTarget = nearLoungeSeat
+          ? startZ > 2.28 && startX < -1.25
             ? APPROACH.loungeLegroom
             : APPROACH.lounge
           : APPROACH.console;
-      const ex = exitTarget.x - root.position.x;
-      const ez = exitTarget.z - root.position.z;
-      const eDist = Math.hypot(ex, ez);
-      if (eDist > 1e-4) {
-        const eStep = Math.min(eDist, charState.walkSpeed * dt * 1.35);
-        root.position.x += (ex / eDist) * eStep;
-        root.position.z += (ez / eDist) * eStep;
-        root.position.y = getFloorY(root.position.x, root.position.z);
-        const desiredRot = Math.atan2(ex, ez);
-        const diff = normalizeAngle(desiredRot - root.rotation.y);
-        root.rotation.y = normalizeAngle(root.rotation.y + diff * Math.min(1, dt * 12));
-        charState.isMoving = true;
-      } else {
-        const [safeX, safeZ] = clampAndSlidePosition(root.position.x, root.position.z, CHAR_RADIUS);
-        root.position.x = safeX;
-        root.position.z = safeZ;
-        root.position.y = getFloorY(safeX, safeZ);
+        const ex = exitTarget.x - startX;
+        const ez = exitTarget.z - startZ;
+        const eDist = Math.hypot(ex, ez);
+        if (eDist > 1e-4) {
+          const eStep = Math.min(eDist, charState.walkSpeed * dt * 1.35);
+          root.position.x = startX + (ex / eDist) * eStep;
+          root.position.z = startZ + (ez / eDist) * eStep;
+          root.position.y = getFloorY(root.position.x, root.position.z);
+          const desiredRot = Math.atan2(ex, ez);
+          const diff = normalizeAngle(desiredRot - root.rotation.y);
+          root.rotation.y = normalizeAngle(root.rotation.y + diff * Math.min(1, dt * 12));
+          charState.isMoving = true;
+        } else {
+          const [safeX, safeZ] = clampAndSlidePosition(startX, startZ, CHAR_RADIUS);
+          root.position.x = safeX;
+          root.position.z = safeZ;
+          root.position.y = getFloorY(safeX, safeZ);
+        }
+        return;
       }
-      return;
+
+      // Not seated at lounge/console (e.g. grazing a booth wall or stand): resolve cleanly on the same side of the wall
+      let [safeX, safeZ] = clampAndSlidePosition(startX, startZ, CHAR_RADIUS);
+      if (startedInBooth && !isInsideBooth(safeX, safeZ)) {
+        safeX = Math.max(safeX, 1.86 + CHAR_RADIUS + 0.01);
+        safeZ = Math.min(safeZ, 0.78 - CHAR_RADIUS - 0.01);
+        [safeX, safeZ] = clampAndSlidePosition(safeX, safeZ, CHAR_RADIUS);
+      } else if (!startedInBooth && isInsideBooth(safeX, safeZ)) {
+        safeX = Math.min(safeX, 1.48 - CHAR_RADIUS - 0.01);
+        [safeX, safeZ] = clampAndSlidePosition(safeX, safeZ, CHAR_RADIUS);
+      }
+      root.position.x = safeX;
+      root.position.z = safeZ;
+      root.position.y = getFloorY(safeX, safeZ);
     }
 
     const len = Math.hypot(dx, dz);
     const step = (charState.walkSpeed * dt) / len;
     const targetX = root.position.x + dx * step;
     const targetZ = root.position.z + dz * step;
-    const [nx, nz] = moveWithCollision(root.position.x, root.position.z, targetX, targetZ, CHAR_RADIUS);
+    let [nx, nz] = moveWithCollision(root.position.x, root.position.z, targetX, targetZ, CHAR_RADIUS);
+
+    // Extra barrier: never allow a single directional step to jump across booth glass walls
+    const inDoorway =
+      nx >= 1.86 + CHAR_RADIUS * 0.5 &&
+      nx <= 2.94 - CHAR_RADIUS * 0.5 &&
+      nz >= 0.78;
+    if (startedInBooth !== isInsideBooth(nx, nz) && !inDoorway) {
+      nx = root.position.x;
+      nz = root.position.z;
+    }
 
     const moved = Math.hypot(nx - root.position.x, nz - root.position.z);
     root.position.x = nx;

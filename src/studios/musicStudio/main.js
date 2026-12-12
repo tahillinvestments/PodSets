@@ -621,7 +621,9 @@ function init() {
   }
 
   function activateConsole({ instant = false, source } = {}) {
-    character.setMode('console', { instant: instant || slowMode });
+    if (!character.isSeatedAtConsole()) {
+      character.setMode('console', { instant: instant || slowMode });
+    }
     state.panelMinimized = false;
     musicEngine.activate({ source });
     setCamera('console');
@@ -1559,7 +1561,7 @@ function init() {
   charButtons.forEach((b) => {
     b.addEventListener('click', () => {
       const m = b.dataset.char;
-      setCharacterMode(m, { moveCamera: true });
+      setCharacterMode(m, { moveCamera: state.cameraKey === 'console' });
     });
   });
 
@@ -1569,7 +1571,9 @@ function init() {
       activateConsole();
     } else if (state.panelMinimized) {
       state.panelMinimized = false;
-      character.setMode('console', { instant: slowMode });
+      if (!character.isSeatedAtConsole()) {
+        character.setMode('console', { instant: slowMode });
+      }
       setCamera('console');
       syncConsolePanel();
       syncBoothPresence();
@@ -1614,7 +1618,7 @@ function init() {
   }
   if (btnConsoleGoBooth) {
     btnConsoleGoBooth.addEventListener('click', () => {
-      setCharacterMode('perform', { moveCamera: true });
+      setCharacterMode('perform', { moveCamera: state.cameraKey === 'console' });
     });
   }
   btnPrev.addEventListener('click', () => {
@@ -1799,6 +1803,23 @@ function init() {
     }
 
     const keys = Object.keys(CAMERA_PRESETS);
+    if (e.key === 'MediaPlayPause') {
+      e.preventDefault();
+      btnPlay.click();
+      return;
+    }
+    if (e.key === 'MediaTrackPrevious') {
+      e.preventDefault();
+      btnPrev.click();
+      return;
+    }
+    if (e.key === 'MediaTrackNext') {
+      e.preventDefault();
+      btnNext.click();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
     if (e.key >= '1' && e.key <= String(keys.length)) {
       setCamera(keys[Number(e.key) - 1]);
     } else if (lower === 'h') {
@@ -1810,6 +1831,15 @@ function init() {
       } else {
         activateConsole();
       }
+    } else if (lower === 'p') {
+      e.preventDefault();
+      btnPlay.click();
+    } else if (e.key === '[') {
+      e.preventDefault();
+      btnPrev.click();
+    } else if (e.key === ']') {
+      e.preventDefault();
+      btnNext.click();
     } else if (e.code === 'Space') {
       e.preventDefault();
       setRecording(!state.isRecording);
