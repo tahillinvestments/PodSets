@@ -29,6 +29,7 @@ import {
   YOUMIX_GENRES,
   YOUMIX_BPM_STEPS,
 } from './musicEngine.js';
+import { createVocalBooth } from './vocalBooth.js';
 
 const CAMERA_PRESETS = {
   wide: {
@@ -218,6 +219,7 @@ function init() {
     lastUserAction: -10,
     shadowRefreshUntil: 0,
     panelMinimized: false,
+    boothMinimized: false,
     catalogFilter: '',
   };
 
@@ -229,9 +231,20 @@ function init() {
     onStateChange: () => {
       syncConsolePanel();
       syncCharHUD();
+      syncBoothPanel();
       if (slowMode) {
         requestRender({ instantLight: true, forceScreens: true });
         syncSlowMusicTicker();
+      }
+    },
+  });
+
+  const vocalBooth = createVocalBooth({
+    musicEngine,
+    onStateChange: () => {
+      syncBoothPanel();
+      if (slowMode) {
+        requestRender({ forceScreens: true });
       }
     },
   });
@@ -253,6 +266,8 @@ function init() {
   let pendingInstantLight = false;
   let pendingShadowRefresh = false;
   let lastSlowOrbitRender = 0;
+  let wasInBooth = character.isInBooth();
+  let lastMicRecSignState = false;
 
   function clampCamera() {
     camera.position.x = THREE.MathUtils.clamp(camera.position.x, -5.45, 5.45);
@@ -262,17 +277,41 @@ function init() {
 
   function stepWorld(dt, now, { instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
     const telemetry = musicEngine.getTelemetry(now);
+    const vocalTel = vocalBooth.getVocalTelemetry();
+    telemetry.vocalLevel = vocalTel.vocalLevel;
+    telemetry.isMicRecording = vocalTel.isRecording;
+    telemetry.isPlayingVocal = vocalTel.isPlayingVocal;
 
     character.update(dt, now, telemetry);
     const doorOpen = character.isNearBoothDoor();
+    const inBoothNow = character.isInBooth();
+    if (inBoothNow !== wasInBooth) {
+      wasInBooth = inBoothNow;
+      if (!inBoothNow) {
+        vocalBooth.onExitBooth();
+      }
+      syncBoothPanel();
+    }
 
-    screens.update(now, state.isRecording, lighting.getAccentHex(), telemetry, forceScreens);
+    if (vocalTel.isRecording !== lastMicRecSignState) {
+      lastMicRecSignState = vocalTel.isRecording;
+      if (vocalTel.isRecording) {
+        room.setRecording(true);
+      } else {
+        room.setRecording(state.isRecording);
+      }
+    }
+
+    const effectiveRec = state.isRecording || vocalTel.isRecording;
+    screens.update(now, effectiveRec, lighting.getAccentHex(), telemetry, forceScreens);
     room.update(now, { dt, doorOpen, telemetry });
     consoleAndGear.update(dt, now, telemetry, {
       characterSeatedAtConsole: character.isSeatedAtConsole(),
     });
     lounge.update(dt, telemetry.activated && telemetry.playing);
     lighting.update(dt, now, renderer, instantLight);
+
+    updateBoothLiveMeter(vocalTel);
 
     if (refreshShadows || now < state.shadowRefreshUntil || character.isMoving()) {
       renderer.shadowMap.needsUpdate = true;
@@ -507,6 +546,19 @@ function init() {
     syncHUD();
   }
 
+  function syncBoothPresence() {
+    const inBoothNow = character.isInBooth();
+    if (inBoothNow !== wasInBooth) {
+      wasInBooth = inBoothNow;
+      if (!inBoothNow) {
+        vocalBooth.onExitBooth();
+      }
+    } else if (slowMode && !inBoothNow) {
+      vocalBooth.onExitBooth();
+    }
+    syncBoothPanel();
+  }
+
   function setCharacterMode(mode, { instant = false, moveCamera = true } = {}) {
     character.setMode(mode, { instant: instant || slowMode });
     if (mode === 'perform') {
@@ -523,6 +575,7 @@ function init() {
       requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
     }
     syncCharHUD();
+    syncBoothPresence();
   }
 
   function activateConsole({ instant = false, source } = {}) {
@@ -532,6 +585,7 @@ function init() {
     setCamera('console');
     syncCharHUD();
     syncConsolePanel();
+    syncBoothPresence();
     if (!slowMode) {
       state.shadowRefreshUntil = performance.now() * 0.001 + 2.0;
     } else {
@@ -604,6 +658,7 @@ function init() {
         state.shadowRefreshUntil = performance.now() * 0.001 + 3.0;
       }
       syncCharHUD();
+      syncBoothPresence();
     }
   });
 
@@ -655,6 +710,44 @@ function init() {
   const btnPlay = document.getElementById('btn-play');
   const btnNext = document.getElementById('btn-next');
   const volSlider = document.getElementById('vol-slider');
+
+  // Booth Panel DOM References
+  const boothPanel = document.getElementById('booth-panel');
+  const boothLed = document.getElementById('booth-led');
+  const boothStatusPill = document.getElementById('booth-status-pill');
+  const btnBoothMin = document.getElementById('btn-booth-min');
+  const boothTrackTitle = document.getElementById('booth-track-title');
+  const boothTrackSub = document.getElementById('booth-track-sub');
+  const btnBoothStartBeat = document.getElementById('btn-booth-start-beat');
+  const boothMobileTip = document.getElementById('booth-mobile-tip');
+  const btnMicHeadphones = document.getElementById('btn-mic-headphones');
+  const btnMicSpeaker = document.getElementById('btn-mic-speaker');
+  const btnMicMonitor = document.getElementById('btn-mic-monitor');
+  const boothMeterFill = document.getElementById('booth-meter-fill');
+  const boothClipLed = document.getElementById('booth-clip-led');
+  const boothWaveCanvas = document.getElementById('booth-wave-canvas');
+  const boothWaveCtx = boothWaveCanvas ? boothWaveCanvas.getContext('2d') : null;
+  const btnCountIn1 = document.getElementById('btn-countin-1');
+  const btnCountIn0 = document.getElementById('btn-countin-0');
+  const btnStartBegin = document.getElementById('btn-start-begin');
+  const btnStartPunch = document.getElementById('btn-start-punch');
+  const btnBoothArm = document.getElementById('btn-booth-arm');
+  const btnBoothRec = document.getElementById('btn-booth-rec');
+  const boothRecTime = document.getElementById('booth-rec-time');
+  const boothStatusNote = document.getElementById('booth-status-note');
+  const boothError = document.getElementById('booth-error');
+  const boothSyncBox = document.getElementById('booth-sync-box');
+  const btnBoothFx = document.getElementById('btn-booth-fx');
+  const boothSyncInfo = document.getElementById('booth-sync-info');
+  const btnBoothSnap = document.getElementById('btn-booth-snap');
+  const boothNudgeButtons = document.querySelectorAll('[data-nudge]');
+  const btnNudgeReset = document.getElementById('btn-nudge-reset');
+  const boothNudgeSlider = document.getElementById('booth-nudge-slider');
+  const boothNudgeVal = document.getElementById('booth-nudge-val');
+  const boothVocalVol = document.getElementById('booth-vocal-vol');
+  const boothBeatVol = document.getElementById('booth-beat-vol');
+  const boothTakesCount = document.getElementById('booth-takes-count');
+  const boothTakesEl = document.getElementById('booth-takes');
 
   function syncHUD() {
     camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === state.cameraKey));
@@ -880,6 +973,242 @@ function init() {
     }
   }
 
+  function formatTenthsClock(sec) {
+    const safe = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(safe / 60);
+    const rem = safe % 60;
+    const s = Math.floor(rem);
+    const tenth = Math.floor((rem - s) * 10);
+    return `${m}:${String(s).padStart(2, '0')}.${tenth}`;
+  }
+
+  function updateBoothLiveMeter(vocalTel) {
+    if (!boothPanel || !vocalTel) return;
+    const lvl = Math.min(1, Math.max(0, vocalTel.vocalLevel || 0));
+    boothMeterFill.style.width = `${Math.round(lvl * 100)}%`;
+    boothClipLed.classList.toggle('hot', Boolean(vocalTel.peakClip));
+
+    if (boothWaveCtx && boothWaveCanvas) {
+      const w = boothWaveCanvas.width;
+      const h = boothWaveCanvas.height;
+      const cy = h * 0.5;
+      boothWaveCtx.clearRect(0, 0, w, h);
+
+      boothWaveCtx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+      boothWaveCtx.lineWidth = 1;
+      boothWaveCtx.beginPath();
+      boothWaveCtx.moveTo(0, cy);
+      boothWaveCtx.lineTo(w, cy);
+      boothWaveCtx.stroke();
+
+      const wave = vocalTel.waveform64;
+      const activeSignal = vocalTel.isRecording || vocalTel.isArmed || vocalTel.isPlayingVocal;
+      if (wave && activeSignal) {
+        const barW = w / wave.length;
+        boothWaveCtx.fillStyle = vocalTel.isRecording
+          ? '#ef5944'
+          : vocalTel.isPlayingVocal
+          ? '#38d9f5'
+          : '#27d980';
+        for (let i = 0; i < wave.length; i++) {
+          const amp = Math.min(1, Math.abs(wave[i]) * 2.2);
+          const barH = Math.max(2, amp * (h - 6));
+          const x = i * barW + 0.5;
+          boothWaveCtx.fillRect(x, cy - barH * 0.5, Math.max(1.5, barW - 1.2), barH);
+        }
+      }
+    }
+  }
+
+  let renderedTakesSig = '';
+
+  function syncBoothPanel() {
+    if (!boothPanel) return;
+    const bs = vocalBooth.getState();
+    const inBooth = character.isInBooth() || bs.isRecording || bs.isCountingIn;
+
+    boothPanel.classList.toggle('open', inBooth);
+    boothPanel.classList.toggle('minimized', state.boothMinimized);
+    btnBoothMin.textContent = state.boothMinimized ? 'Expand' : 'Minimize';
+
+    if (bs.isRecording) {
+      boothStatusPill.textContent = 'REC';
+      boothLed.style.background = '#ef5944';
+      boothLed.style.boxShadow = '0 0 10px rgba(239, 89, 68, 0.90)';
+    } else if (bs.isCountingIn) {
+      boothStatusPill.textContent = `COUNT ${bs.countInBeat}/4`;
+      boothLed.style.background = '#f5a642';
+      boothLed.style.boxShadow = '0 0 10px rgba(245, 166, 66, 0.85)';
+    } else if (bs.isPlayingVocal) {
+      boothStatusPill.textContent = bs.isPlayingSolo ? 'SOLO' : 'PLAYING';
+      boothLed.style.background = '#38d9f5';
+      boothLed.style.boxShadow = '0 0 10px rgba(56, 217, 245, 0.85)';
+    } else if (bs.isArmed) {
+      boothStatusPill.textContent = 'ARMED';
+      boothLed.style.background = '#27d980';
+      boothLed.style.boxShadow = '0 0 10px rgba(39, 217, 128, 0.85)';
+    } else {
+      boothStatusPill.textContent = 'READY';
+      boothLed.style.background = '#5e6673';
+      boothLed.style.boxShadow = 'none';
+    }
+
+    const snap = musicEngine.getPlaybackSnapshot ? musicEngine.getPlaybackSnapshot() : null;
+    if (snap && snap.trackId) {
+      boothTrackTitle.textContent = snap.title;
+      boothTrackSub.textContent = `${snap.source === 'catalog' ? 'HV Catalog' : 'You-Mix'} · ${Math.round(snap.bpm || 100)} BPM · ${snap.isPlaying ? 'Playing' : 'Cued'}`;
+      btnBoothStartBeat.textContent = snap.isPlaying ? 'Beat Live' : 'Play Beat';
+    } else {
+      boothTrackTitle.textContent = 'Acapella Mode';
+      boothTrackSub.textContent = 'Start a beat or record voice only';
+      btnBoothStartBeat.textContent = 'Start Beat';
+    }
+
+    boothMobileTip.textContent = bs.isMobile
+      ? 'Mobile Booth: Wired headphones (Pro Raw) disable AEC + prevent Bluetooth delay; iOS/Android clock sync enabled.'
+      : 'Tip: Use wired headphones (Pro Raw) to avoid beat bleed & Bluetooth delay.';
+
+    btnMicHeadphones.classList.toggle('active', bs.micMode === 'headphones');
+    btnMicSpeaker.classList.toggle('active', bs.micMode === 'speaker');
+    btnMicMonitor.classList.toggle('active', bs.monitorEnabled);
+    btnMicMonitor.textContent = bs.monitorEnabled ? 'Monitor: On' : 'Monitor: Off';
+
+    btnCountIn1.classList.toggle('active', bs.countInBars === 1);
+    btnCountIn0.classList.toggle('active', bs.countInBars === 0);
+    btnStartBegin.classList.toggle('active', bs.startMode === 'beginning');
+    btnStartPunch.classList.toggle('active', bs.startMode === 'punch');
+
+    btnBoothArm.textContent = bs.isArmed ? 'Disarm Mic' : 'Arm Mic';
+    btnBoothArm.classList.toggle('active', bs.isArmed);
+    btnBoothArm.disabled = bs.isRecording || bs.isCountingIn;
+
+    btnBoothRec.classList.toggle('live', bs.isRecording || bs.isCountingIn);
+    if (bs.isRecording) {
+      btnBoothRec.textContent = '■ Stop Rec';
+    } else if (bs.isCountingIn) {
+      btnBoothRec.textContent = `■ Cancel (${bs.countInBeat}/4)`;
+    } else {
+      btnBoothRec.textContent = '● Record';
+    }
+    boothRecTime.textContent = formatTenthsClock(bs.recordingTimeSec || 0);
+
+    boothStatusNote.textContent = bs.statusNote || '';
+    boothStatusNote.classList.toggle('visible', Boolean(bs.statusNote));
+    boothError.textContent = bs.error || '';
+    boothError.classList.toggle('visible', Boolean(bs.error));
+
+    const hasTakes = bs.takes.length > 0;
+    boothSyncBox.style.display = hasTakes ? 'flex' : 'none';
+    btnBoothFx.classList.toggle('active', bs.polishEnabled);
+
+    const activeTake = bs.activeTake;
+    if (activeTake) {
+      const hasBeat = activeTake.trackMeta && activeTake.trackMeta.source !== 'none';
+      boothSyncInfo.textContent = hasBeat
+        ? `Anchor @ ${formatClock(activeTake.beatAnchorSec)} · Comp -${Math.round(activeTake.latencyCompSec * 1000)}ms · Trim ${Math.round(activeTake.trimStartSec * 1000)}ms`
+        : `Acapella · Trim ${Math.round(activeTake.trimStartSec * 1000)}ms`;
+      btnBoothSnap.disabled = !hasBeat;
+      btnBoothSnap.classList.toggle('active', Boolean(activeTake.snappedToBeat));
+      btnBoothSnap.textContent = activeTake.snappedToBeat ? 'Snapped ✓' : 'Snap to Beat';
+
+      const nudgeMs = Math.round((activeTake.userNudgeSec || 0) * 1000);
+      boothNudgeSlider.value = String(Math.max(-300, Math.min(300, nudgeMs)));
+      boothNudgeVal.textContent = `${nudgeMs >= 0 ? '+' : ''}${nudgeMs} ms`;
+    }
+    boothVocalVol.value = String(Math.round((bs.vocalLevel ?? 0.92) * 100));
+    boothBeatVol.value = String(Math.round((bs.beatLevel ?? 0.78) * 100));
+
+    boothTakesCount.textContent = `${bs.takes.length} ${bs.takes.length === 1 ? 'take' : 'takes'}`;
+    const sig =
+      bs.takes
+        .map((t) => `${t.id}:${Math.round((t.userNudgeSec || 0) * 1000)}:${t.snappedToBeat ? 1 : 0}`)
+        .join(',') +
+      `|${bs.activeTakeId}|${bs.playingTakeId}|${bs.isPlayingVocal ? 1 : 0}|${bs.isPlayingSolo ? 1 : 0}`;
+    if (sig !== renderedTakesSig) {
+      renderedTakesSig = sig;
+      boothTakesEl.innerHTML = '';
+      if (bs.takes.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cp-row-meta';
+        empty.style.padding = '8px 4px';
+        empty.textContent = 'No booth takes yet. Arm mic or hit Record.';
+        boothTakesEl.appendChild(empty);
+      } else {
+        bs.takes.forEach((t) => {
+          const isActive = t.id === bs.activeTakeId;
+          const isThisPlaying = bs.isPlayingVocal && bs.playingTakeId === t.id;
+          const playingBeat = isThisPlaying && !bs.isPlayingSolo;
+          const playingSolo = isThisPlaying && bs.isPlayingSolo;
+          const hasBeat = t.trackMeta && t.trackMeta.source !== 'none';
+
+          const row = document.createElement('div');
+          row.className = `bp-take-row${isActive ? ' active' : ''}`;
+
+          const top = document.createElement('div');
+          top.className = 'bp-take-top';
+          top.title = 'Select take for Beat Sync controls';
+          top.addEventListener('click', () => vocalBooth.setActiveTake(t.id));
+
+          const nameSpan = document.createElement('span');
+          nameSpan.style.overflow = 'hidden';
+          nameSpan.style.textOverflow = 'ellipsis';
+          nameSpan.style.whiteSpace = 'nowrap';
+          nameSpan.textContent = t.name;
+
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'cp-row-meta';
+          const nMs = Math.round((t.userNudgeSec || 0) * 1000);
+          metaSpan.textContent = `${t.duration.toFixed(1)}s${nMs ? ` · ${nMs > 0 ? '+' : ''}${nMs}ms` : ''}`;
+
+          top.append(nameSpan, metaSpan);
+
+          const actions = document.createElement('div');
+          actions.className = 'bp-take-actions';
+
+          const btnPlayTake = document.createElement('button');
+          btnPlayTake.type = 'button';
+          btnPlayTake.className = `cp-tbtn${playingBeat ? ' play' : ''}`;
+          btnPlayTake.textContent = playingBeat ? 'Stop' : hasBeat ? 'Play w/ Beat' : 'Play';
+          btnPlayTake.addEventListener('click', () => {
+            if (playingBeat) vocalBooth.stopPlayback({ restoreBeatScale: true });
+            else vocalBooth.playTake(t.id, { solo: !hasBeat });
+          });
+          actions.appendChild(btnPlayTake);
+
+          if (hasBeat) {
+            const btnSolo = document.createElement('button');
+            btnSolo.type = 'button';
+            btnSolo.className = `cp-mini-btn${playingSolo ? ' active' : ''}`;
+            btnSolo.textContent = playingSolo ? 'Stop Solo' : 'Solo';
+            btnSolo.addEventListener('click', () => {
+              if (playingSolo) vocalBooth.stopPlayback({ restoreBeatScale: true });
+              else vocalBooth.playTake(t.id, { solo: true });
+            });
+            actions.appendChild(btnSolo);
+          }
+
+          const btnWav = document.createElement('button');
+          btnWav.type = 'button';
+          btnWav.className = 'cp-mini-btn';
+          btnWav.textContent = 'WAV';
+          btnWav.addEventListener('click', () => vocalBooth.downloadTakeWav(t.id));
+
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'cp-mini-btn';
+          btnDel.textContent = 'Del';
+          btnDel.addEventListener('click', () => vocalBooth.deleteTake(t.id));
+
+          actions.append(btnWav, btnDel);
+          row.append(top, actions);
+          boothTakesEl.appendChild(row);
+        });
+      }
+    }
+
+    updateBoothLiveMeter(vocalBooth.getVocalTelemetry());
+  }
+
   // Event bindings
   camButtons.forEach((b) => b.addEventListener('click', () => setCamera(b.dataset.cam)));
   moodButtons.forEach((b) => b.addEventListener('click', () => setMood(b.dataset.mood)));
@@ -912,6 +1241,7 @@ function init() {
       character.setMode('console', { instant: slowMode });
       setCamera('console');
       syncConsolePanel();
+      syncBoothPresence();
     } else {
       deactivateConsole();
     }
@@ -946,6 +1276,67 @@ function init() {
   btnYoumixRandom.addEventListener('click', () => musicEngine.loadRandomYouMixBeat(true));
   if (btnYoumixClear) {
     btnYoumixClear.addEventListener('click', () => musicEngine.clearYouMixQueue());
+  }
+
+  // Booth Panel Event Bindings
+  if (boothPanel) {
+    btnBoothMin.addEventListener('click', () => {
+      state.boothMinimized = !state.boothMinimized;
+      syncBoothPanel();
+    });
+    btnBoothStartBeat.addEventListener('click', () => {
+      const ms = musicEngine.getState();
+      if (!ms.activated) {
+        musicEngine.activate({ source: 'youmix' });
+      } else if (!ms.isPlaying) {
+        musicEngine.togglePlay();
+      }
+      syncConsolePanel();
+      syncCharHUD();
+      syncBoothPanel();
+      if (slowMode) {
+        requestRender({ instantLight: true, forceScreens: true });
+        syncSlowMusicTicker();
+      }
+    });
+    btnMicHeadphones.addEventListener('click', () => vocalBooth.setMicMode('headphones'));
+    btnMicSpeaker.addEventListener('click', () => vocalBooth.setMicMode('speaker'));
+    btnMicMonitor.addEventListener('click', () => {
+      vocalBooth.setMonitorEnabled(!vocalBooth.getState().monitorEnabled);
+    });
+    btnCountIn1.addEventListener('click', () => vocalBooth.setCountInBars(1));
+    btnCountIn0.addEventListener('click', () => vocalBooth.setCountInBars(0));
+    btnStartBegin.addEventListener('click', () => vocalBooth.setStartMode('beginning'));
+    btnStartPunch.addEventListener('click', () => vocalBooth.setStartMode('punch'));
+    btnBoothArm.addEventListener('click', () => {
+      const bs = vocalBooth.getState();
+      if (bs.isArmed) vocalBooth.disarmMic();
+      else vocalBooth.armMic();
+    });
+    btnBoothRec.addEventListener('click', () => {
+      const bs = vocalBooth.getState();
+      if (bs.isRecording || bs.isCountingIn) vocalBooth.stopRecording();
+      else vocalBooth.startRecording();
+    });
+    btnBoothFx.addEventListener('click', () => {
+      vocalBooth.setPolishEnabled(!vocalBooth.getState().polishEnabled);
+    });
+    btnBoothSnap.addEventListener('click', () => vocalBooth.toggleSnapToBeat());
+    boothNudgeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vocalBooth.nudgeTakeMs(null, Number(btn.dataset.nudge || 0));
+      });
+    });
+    btnNudgeReset.addEventListener('click', () => vocalBooth.setTakeNudge(null, 0));
+    boothNudgeSlider.addEventListener('input', (e) => {
+      vocalBooth.setTakeNudge(null, Number(e.target.value) / 1000);
+    });
+    boothVocalVol.addEventListener('input', (e) => {
+      vocalBooth.setVocalLevel(Number(e.target.value) / 100);
+    });
+    boothBeatVol.addEventListener('input', (e) => {
+      vocalBooth.setBeatLevel(Number(e.target.value) / 100);
+    });
   }
 
   // Keyboard Controls (WASD/Arrows walk, E activate console, 1-7 cams, H HUD, Space REC)
@@ -1021,6 +1412,9 @@ function init() {
     if (mx !== 0 || mz !== 0) {
       character.moveByDirection(mx, mz, dt);
       syncCharHUD();
+      if (character.isInBooth() !== wasInBooth) {
+        syncBoothPresence();
+      }
       return true;
     }
     return false;
@@ -1053,6 +1447,7 @@ function init() {
     walkTo: (x, z) => {
       character.walkTo(x, z);
       syncCharHUD();
+      syncBoothPresence();
       requestRender({ refreshShadows: true });
     },
     focusCharacter,
@@ -1073,16 +1468,28 @@ function init() {
       activePose: character.getActivePose(),
       isMoving: character.isMoving(),
       isSeatedAtConsole: character.isSeatedAtConsole(),
+      isInBooth: character.isInBooth(),
       position: character.getPosition().toArray(),
       rotationY: character.getRotationY(),
     }),
     getMusicState: () => musicEngine.getState(),
+    getBoothState: () => vocalBooth.getState(),
+    armMic: () => vocalBooth.armMic(),
+    disarmMic: () => vocalBooth.disarmMic(),
+    startVocalRecord: () => vocalBooth.startRecording(),
+    stopVocalRecord: () => vocalBooth.stopRecording(),
+    playVocalTake: (takeId, opts) => vocalBooth.playTake(takeId, opts),
+    stopVocalPlayback: () => vocalBooth.stopPlayback({ restoreBeatScale: true }),
+    nudgeVocalSync: (ms, takeId) => vocalBooth.nudgeTakeMs(takeId, ms),
+    snapVocalToBeat: (takeId) => vocalBooth.toggleSnapToBeat(takeId),
+    deleteVocalTake: (takeId) => vocalBooth.deleteTake(takeId),
     getState: () => ({ ...state, slowMode, lowPowerRender }),
   };
 
   syncHUD();
   syncCharHUD();
   syncConsolePanel();
+  syncBoothPanel();
 
   if (slowMode) {
     renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });

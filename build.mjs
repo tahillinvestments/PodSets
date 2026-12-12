@@ -48,7 +48,7 @@ const STUDIOS = [
     hintText: 'WASD / Click floor to walk · E Activate Console · Keys 1–7',
     accent: '#38d9f5',
     description:
-      'Urban masculine minimalist music studio with selectable 3D producer avatars (Troy Hill & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
+      'Urban masculine minimalist music studio with selectable 3D producer avatars (HV & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
     tags: ['Music Studio', '3D Avatar', 'Real Audio Reactive', 'Booth & Lounge', '7 Cameras'],
     cams: [
       { key: 'wide', label: 'Wide', active: true },
@@ -357,7 +357,8 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden .hud-top,
   body.ui-hidden .dock-wrap,
   body.ui-hidden .char-dock,
-  body.ui-hidden .console-panel {
+  body.ui-hidden .console-panel,
+  body.ui-hidden .booth-panel {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
@@ -377,7 +378,8 @@ function renderStudioHtml(studio, bundledJs) {
   body.perf-lite .collection-switch,
   body.perf-lite .dock,
   body.perf-lite .char-dock,
-  body.perf-lite .console-panel {
+  body.perf-lite .console-panel,
+  body.perf-lite .booth-panel {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: none;
@@ -785,6 +787,219 @@ function renderStudioHtml(studio, bundledJs) {
     cursor: pointer;
   }
   .cp-random-btn:hover { background: rgba(212, 163, 106, 0.28); color: #ffffff; }
+
+  /* Studio 05 Vocal Booth Mic Recorder Panel */
+  .booth-panel {
+    position: fixed;
+    top: 74px;
+    left: 24px;
+    width: 344px;
+    max-height: calc(100vh - 208px);
+    display: none;
+    flex-direction: column;
+    border-radius: 12px;
+    background: rgba(11, 13, 18, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    z-index: 23;
+    overflow: hidden;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .booth-panel.open { display: flex; }
+  .booth-panel.minimized .bp-body { display: none; }
+  .bp-led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef5944;
+    box-shadow: 0 0 10px rgba(239, 89, 68, 0.85);
+  }
+  .bp-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 11px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bp-box {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .bp-track-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .bp-track-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .bp-track-main {
+    font-size: 12px;
+    font-weight: 600;
+    color: #f4efe8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bp-track-sub {
+    font-size: 10px;
+    color: #88909c;
+    margin-top: 2px;
+  }
+  .bp-tip {
+    font-size: 10px;
+    line-height: 1.4;
+    color: #a9b2c0;
+    padding: 6px 9px;
+    border-radius: 7px;
+    background: rgba(56, 217, 245, 0.08);
+    border: 1px solid rgba(56, 217, 245, 0.20);
+  }
+  .bp-meter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .bp-meter-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .bp-meter-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #27d980 0%, #f5a642 75%, #ef5944 100%);
+    transition: width 0.05s linear;
+  }
+  .bp-clip {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #6f7785;
+  }
+  .bp-clip.hot {
+    background: rgba(239, 89, 68, 0.28);
+    color: #ff8e80;
+    box-shadow: 0 0 8px rgba(239, 89, 68, 0.55);
+  }
+  .bp-wave {
+    display: block;
+    width: 100%;
+    height: 38px;
+    border-radius: 6px;
+    background: rgba(5, 8, 12, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .bp-transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bp-rec-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(239, 89, 68, 0.55);
+    background: rgba(239, 89, 68, 0.20);
+    color: #ffd3cc;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .bp-rec-btn:hover { background: rgba(239, 89, 68, 0.32); color: #ffffff; }
+  .bp-rec-btn.live {
+    background: #ef5944;
+    border-color: #ff8676;
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(239, 89, 68, 0.48);
+  }
+  .bp-rec-time {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f4efe8;
+    min-width: 54px;
+    text-align: right;
+  }
+  .bp-status-note {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    color: #8ee6f8;
+    display: none;
+  }
+  .bp-status-note.visible { display: block; }
+  .bp-error {
+    font-size: 11px;
+    color: #ff9c8e;
+    background: rgba(239, 89, 68, 0.14);
+    border: 1px solid rgba(239, 89, 68, 0.36);
+    border-radius: 7px;
+    padding: 7px 9px;
+    display: none;
+  }
+  .bp-error.visible { display: block; }
+  .bp-nudge-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .bp-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: #9ba3b0;
+  }
+  .bp-slider-row input[type="range"] {
+    flex: 1;
+    accent-color: #38d9f5;
+    cursor: pointer;
+  }
+  .bp-take-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 9px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .bp-take-row.active {
+    border-color: rgba(56, 217, 245, 0.45);
+    background: rgba(56, 217, 245, 0.08);
+  }
+  .bp-take-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #eef3f9;
+    cursor: pointer;
+  }
+  .bp-take-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
   #yt-beats-host {
     position: fixed;
     bottom: 0;
@@ -808,6 +1023,11 @@ function renderStudioHtml(studio, bundledJs) {
     .dock-wrap { bottom: 12px; width: calc(100vw - 24px); }
     .char-dock { bottom: 58px; padding: 5px 8px; }
     .console-panel { top: 64px; left: 12px; right: 12px; width: auto; max-height: 55vh; }
+    .booth-panel { top: 64px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 185px); }
+    .booth-panel .cp-chip,
+    .booth-panel .cp-tbtn,
+    .booth-panel .cp-mini-btn,
+    .booth-panel .bp-rec-btn { min-height: 38px; }
     .mobile-toggle { display: block; }
     .dock {
       display: none;
@@ -853,7 +1073,7 @@ function renderStudioHtml(studio, bundledJs) {
   <div id="char-dock" class="char-dock" aria-label="Character actions and console activation">
     <span class="dock-label">Avatar</span>
     <div class="char-switcher" role="group" aria-label="Choose Studio Character">
-      <button class="pill-btn active" type="button" data-avatar="troy" aria-pressed="true">Troy Hill</button>
+      <button class="pill-btn active" type="button" data-avatar="troy" aria-pressed="true">HV</button>
       <button class="pill-btn" type="button" data-avatar="ac" aria-pressed="false">AC</button>
     </div>
     <div class="dock-sep"></div>
@@ -956,6 +1176,109 @@ function renderStudioHtml(studio, bundledJs) {
       </div>
     </div>
   </aside>
+
+  <aside id="booth-panel" class="booth-panel" aria-label="Studio 05 Vocal Booth Mic Recorder">
+    <div class="cp-head">
+      <div class="cp-title-wrap">
+        <span id="booth-led" class="bp-led"></span>
+        <span class="cp-title">VOCAL BOOTH · MIC</span>
+        <span id="booth-status-pill" class="cp-badge">READY</span>
+      </div>
+      <div class="cp-head-btns">
+        <button id="btn-booth-min" class="cp-mini-btn" type="button" title="Minimize booth panel">Minimize</button>
+      </div>
+    </div>
+
+    <div class="bp-body">
+      <div class="bp-box bp-track-bar">
+        <div class="bp-track-text">
+          <div id="booth-track-title" class="bp-track-main">Acapella Mode</div>
+          <div id="booth-track-sub" class="bp-track-sub">Start a beat or record voice only</div>
+        </div>
+        <button id="btn-booth-start-beat" class="cp-mini-btn" type="button" title="Activate console & load You-Mix beat">Start Beat</button>
+      </div>
+
+      <div id="booth-mobile-tip" class="bp-tip">
+        Tip: Use wired headphones (Pro Raw) to avoid beat bleed &amp; Bluetooth delay.
+      </div>
+
+      <div>
+        <div class="cp-section-label" style="margin-bottom:5px;">Mic Input Profile</div>
+        <div class="cp-chip-grid">
+          <button id="btn-mic-headphones" class="cp-chip active" type="button">Headphones · Pro</button>
+          <button id="btn-mic-speaker" class="cp-chip" type="button">Speakers · AEC</button>
+          <button id="btn-mic-monitor" class="cp-chip" type="button" title="Direct mic monitoring (use wired headphones only)">Monitor: Off</button>
+        </div>
+      </div>
+
+      <div class="bp-box">
+        <div class="bp-meter-row">
+          <span class="cp-section-label">Mic</span>
+          <div class="bp-meter-track">
+            <div id="booth-meter-fill" class="bp-meter-fill"></div>
+          </div>
+          <span id="booth-clip-led" class="bp-clip">CLIP</span>
+        </div>
+        <canvas id="booth-wave-canvas" class="bp-wave" width="310" height="38"></canvas>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+        <div class="cp-chip-grid">
+          <button id="btn-countin-1" class="cp-chip active" type="button">1-Bar Count-In</button>
+          <button id="btn-countin-0" class="cp-chip" type="button">Instant</button>
+        </div>
+        <div class="cp-chip-grid">
+          <button id="btn-start-begin" class="cp-chip active" type="button">From Start</button>
+          <button id="btn-start-punch" class="cp-chip" type="button">Punch-In</button>
+        </div>
+      </div>
+
+      <div class="bp-transport">
+        <button id="btn-booth-arm" class="cp-tbtn" type="button">Arm Mic</button>
+        <button id="btn-booth-rec" class="bp-rec-btn" type="button">● Record</button>
+        <div id="booth-rec-time" class="bp-rec-time">0:00.0</div>
+      </div>
+
+      <div id="booth-status-note" class="bp-status-note"></div>
+      <div id="booth-error" class="bp-error"></div>
+
+      <div id="booth-sync-box" class="bp-box" style="display:none; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span class="cp-section-label">Beat Sync &amp; Vocal Mix</span>
+          <button id="btn-booth-fx" class="cp-chip active" type="button">Booth Polish</button>
+        </div>
+        <div id="booth-sync-info" class="cp-row-meta">Anchored @ 0:00.00</div>
+        <div class="bp-nudge-row">
+          <button id="btn-booth-snap" class="cp-chip" type="button">Snap to Beat</button>
+          <button class="cp-mini-btn" type="button" data-nudge="-25">-25ms</button>
+          <button class="cp-mini-btn" type="button" data-nudge="-5">-5ms</button>
+          <button id="btn-nudge-reset" class="cp-mini-btn" type="button">0</button>
+          <button class="cp-mini-btn" type="button" data-nudge="5">+5ms</button>
+          <button class="cp-mini-btn" type="button" data-nudge="25">+25ms</button>
+        </div>
+        <div class="bp-slider-row">
+          <span>Sync</span>
+          <input id="booth-nudge-slider" type="range" min="-300" max="300" step="5" value="0" />
+          <span id="booth-nudge-val" class="cp-row-meta" style="min-width:44px; text-align:right;">0 ms</span>
+        </div>
+        <div class="bp-slider-row">
+          <span>Vocal</span>
+          <input id="booth-vocal-vol" type="range" min="0" max="140" value="92" />
+          <span>Beat</span>
+          <input id="booth-beat-vol" type="range" min="0" max="100" value="78" />
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span class="cp-section-label">Booth Takes</span>
+          <span id="booth-takes-count" class="cp-row-meta">0 takes</span>
+        </div>
+        <div id="booth-takes" class="cp-list" style="max-height:150px;"></div>
+      </div>
+    </div>
+  </aside>
+
   <div id="yt-beats-host"></div>
   ` : ''}
 

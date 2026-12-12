@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export const CHARACTER_PROFILES = [
-  { id: 'troy', label: 'Troy Hill', shortLabel: 'Troy' },
+  { id: 'troy', label: 'HV', shortLabel: 'HV' },
   { id: 'ac', label: 'AC', shortLabel: 'AC' },
 ];
 
@@ -2157,6 +2157,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   }
 
   function setCharacter(nextId) {
+    nextId = nextId === 'hv' ? 'troy' : nextId;
     if (nextId !== 'troy' && nextId !== 'ac') return activeCharId;
     if (nextId === activeCharId) return activeCharId;
 
@@ -2183,6 +2184,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
     if (nextMode === 'walk') {
       charState.mode = 'walk';
+      const inBoothNow = charState.poseBlend.perform > 0.35 || isInsideBooth(root.position.x, root.position.z);
       if (charState.poseBlend.lounge > 0.35) {
         charState.waypoints = [{ x: -1.02, z: 2.25 }];
         charState.finalRotY = -Math.PI * 0.75;
@@ -2191,11 +2193,23 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         charState.waypoints = [{ x: -1.05, z: -0.42 }];
         charState.finalRotY = 0;
         charState.isMoving = true;
+      } else if (inBoothNow) {
+        charState.waypoints = [
+          { x: 2.34, z: 0.25 },
+          { x: 2.40, z: 1.48 },
+        ];
+        charState.finalRotY = 0;
+        charState.isMoving = true;
       } else {
         charState.waypoints = [];
         charState.isMoving = false;
       }
       if (instant) {
+        if (inBoothNow) {
+          root.position.set(2.40, getFloorY(2.40, 1.48), 1.48);
+          root.rotation.y = 0;
+          charState.finalRotY = 0;
+        }
         charState.poseBlend.lounge = 0;
         charState.poseBlend.perform = 0;
         charState.poseBlend.console = 0;

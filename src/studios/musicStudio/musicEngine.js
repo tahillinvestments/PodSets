@@ -174,6 +174,21 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   let timeData = null;
   let catalogUrlList = [];
   let catalogUrlAttempt = 0;
+  let beatMixScale = 1;
+
+  function applyOutputVolume() {
+    const eff = Math.max(0, Math.min(1, state.volume * beatMixScale));
+    if (gainNode) {
+      gainNode.gain.value = eff;
+    } else {
+      audio.volume = eff;
+    }
+    if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+      try {
+        ytPlayer.setVolume(Math.round(eff * 100));
+      } catch (_) {}
+    }
+  }
 
   function ensureAudioGraph() {
     if (audioCtx) return;
@@ -184,7 +199,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     analyser.fftSize = 256;
     analyser.smoothingTimeConstant = 0.78;
     gainNode = audioCtx.createGain();
-    gainNode.gain.value = state.volume;
+    gainNode.gain.value = Math.max(0, Math.min(1, state.volume * beatMixScale));
     try {
       mediaSrc = audioCtx.createMediaElementSource(audio);
       mediaSrc.connect(analyser);
@@ -194,7 +209,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       timeData = new Uint8Array(analyser.fftSize);
     } catch (err) {
       console.warn('[musicEngine] MediaElementAudioSource fallback:', err);
-      audio.volume = state.volume;
+      audio.volume = Math.max(0, Math.min(1, state.volume * beatMixScale));
     }
   }
 
@@ -308,6 +323,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   let ytApiLoading = false;
   let ytPlayer = null;
   let pendingVideoId = '';
+  let pendingStartSeconds = 0;
   let wantAutoplayAfterReady = false;
   let errorRetryCount = 0;
   let ytPollLastTime = 0;
@@ -374,16 +390,17 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         },
         events: {
           onReady: () => {
-            try {
-              ytPlayer.setVolume(Math.round(state.volume * 100));
-            } catch (_) {}
+            applyOutputVolume();
             const targetId = pendingVideoId || initialVideoId;
             if (targetId && state.source === 'youmix') {
               try {
+                const payload = pendingStartSeconds > 0
+                  ? { videoId: targetId, startSeconds: pendingStartSeconds }
+                  : { videoId: targetId };
                 if (wantAutoplayAfterReady && state.activated) {
-                  ytPlayer.loadVideoById({ videoId: targetId });
+                  ytPlayer.loadVideoById(payload);
                 } else {
-                  ytPlayer.cueVideoById({ videoId: targetId });
+                  ytPlayer.cueVideoById(payload);
                 }
               } catch (_) {}
             }
@@ -544,19 +561,21 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
   }
 
-  function applyYouMixBeat(beat, autoplay = true, { fromRetry = false } = {}) {
+  function applyYouMixBeat(beat, autoplay = true, { fromRetry = false, startSeconds = 0 } = {}) {
     if (!beat) return;
     if (!fromRetry) errorRetryCount = 0;
     const seq = ++beatLoadSeq;
+    const startSec = Math.max(0, Number(startSeconds) || 0);
     state.currentBeat = beat;
-    state.currentTime = 0;
+    state.currentTime = startSec;
     state.duration = beat.durationSeconds || 180;
     state.error = '';
-    ytPollLastTime = 0;
+    ytPollLastTime = startSec;
     ytPollTimestamp = performance.now();
 
     audio.pause();
     pendingVideoId = beat.id;
+    pendingStartSeconds = startSec;
     wantAutoplayAfterReady = Boolean(autoplay && state.activated);
 
     if (autoplay && state.activated) {
@@ -573,10 +592,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         ensureYouTubePlayer(beat.id);
       } else if (typeof ytPlayer.loadVideoById === 'function') {
         try {
+          const payload = startSec > 0 ? { videoId: beat.id, startSeconds: startSec } : { videoId: beat.id };
           if (wantAutoplayAfterReady) {
-            ytPlayer.loadVideoById({ videoId: beat.id });
+            ytPlayer.loadVideoById(payload);
           } else {
-            ytPlayer.cueVideoById({ videoId: beat.id });
+            ytPlayer.cueVideoById(payload);
           }
         } catch (_) {}
       }
@@ -854,6 +874,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     playedIds.clear();
     pageTracker.clear();
     pendingVideoId = '';
+    pendingStartSeconds = 0;
     wantAutoplayAfterReady = false;
     errorRetryCount = 0;
 
@@ -901,17 +922,179 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function setVolume(vol) {
     const v = Math.max(0, Math.min(1, Number(vol)));
     state.volume = v;
-    if (gainNode) {
-      gainNode.gain.value = v;
-    } else {
-      audio.volume = v;
+    applyOutputVolume();
+    emitChange();
+  }
+
+  function setBeatMixScale(scale) {
+    const s = Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 1;
+    beatMixScale = s;
+    applyOutputVolume();
+  }
+
+  function getPlaybackSnapshot() {
+    if (state.source === 'catalog') {
+      const tr = state.catalogTrack || HV_CATALOG[0];
+      const rawTime = audio.currentTime || 0;
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (tr?.duration || state.duration || 0);
+      const isAdvancing = Boolean(state.activated && state.isPlaying && !audio.paused && !audio.ended && audio.readyState >= 2);
+      return {
+        activated: state.activated,
+        source: 'catalog',
+        isPlaying: state.isPlaying,
+        isLoading: state.isLoading,
+        currentTime: rawTime,
+        rawTime,
+        duration: dur,
+        bpm: tr?.bpm || 100,
+        downbeatOffset: tr?.downbeatOffset || 0,
+        trackId: tr?.id || '',
+        title: tr?.title || 'HV Catalog',
+        artist: tr?.artist || 'Troy Hill',
+        genre: 'catalog',
+        targetBpm: tr?.bpm || 100,
+        isAdvancing,
+      };
     }
-    if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+
+    const b = state.currentBeat;
+    let rawTime = 0;
+    let ytState = -1;
+    if (b && ytPlayer) {
       try {
-        ytPlayer.setVolume(Math.round(v * 100));
+        if (typeof ytPlayer.getPlayerState === 'function') {
+          ytState = ytPlayer.getPlayerState();
+        }
+        if (typeof ytPlayer.getCurrentTime === 'function') {
+          const ytT = ytPlayer.getCurrentTime();
+          if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
+            rawTime = ytT;
+            if (state.isPlaying && Math.abs(ytT - ytPollLastTime) > 0.005) {
+              ytPollLastTime = ytT;
+              ytPollTimestamp = performance.now();
+            }
+          }
+        }
+        const ytD = ytPlayer.getDuration?.();
+        if (typeof ytD === 'number' && ytD > 0) {
+          state.duration = ytD;
+        }
       } catch (_) {}
     }
-    emitChange();
+
+    const isAdvancing = Boolean(b && state.activated && state.isPlaying && ytState === 1);
+    const interpOffset = isAdvancing ? Math.max(0, Math.min(0.35, (performance.now() - ytPollTimestamp) * 0.001)) : 0;
+    const liveTime = b ? Math.min(state.duration || 300, ytPollLastTime + interpOffset) : 0;
+
+    return {
+      activated: state.activated,
+      source: 'youmix',
+      isPlaying: state.isPlaying,
+      isLoading: state.isLoading,
+      currentTime: liveTime,
+      rawTime,
+      duration: b ? (state.duration || b.durationSeconds || 180) : 0,
+      bpm: b?.bpm || state.targetBpm,
+      downbeatOffset: 0,
+      trackId: b?.id || '',
+      title: b?.title || '',
+      artist: b?.author || 'You-Mix Beats',
+      genre: b?.genre || state.genre,
+      targetBpm: state.targetBpm,
+      isAdvancing,
+    };
+  }
+
+  function prepareTrackForTake(meta, { startSec = 0, autoplay = false } = {}) {
+    if (!meta || meta.source === 'none' || !meta.trackId) return false;
+    const seekPos = Math.max(0, Number(startSec) || 0);
+    state.activated = true;
+    state.error = '';
+
+    if (meta.source === 'catalog') {
+      state.source = 'catalog';
+      pauseYouTubeInternal();
+      let idx = HV_CATALOG.findIndex((t) => t.id === meta.trackId);
+      if (idx < 0) idx = 0;
+      const targetTrack = HV_CATALOG[idx];
+      if (state.catalogTrack?.id !== targetTrack.id || !audio.src) {
+        loadCatalogIndex(idx, false);
+      }
+
+      const applySeek = () => {
+        try {
+          audio.currentTime = seekPos;
+        } catch (_) {}
+      };
+      if (audio.readyState >= 1) {
+        applySeek();
+      } else {
+        const onMeta = () => {
+          audio.removeEventListener('loadedmetadata', onMeta);
+          applySeek();
+        };
+        audio.addEventListener('loadedmetadata', onMeta);
+      }
+
+      state.currentTime = seekPos;
+      if (autoplay) {
+        resumeAudioGraph();
+        state.isPlaying = true;
+        state.isLoading = audio.readyState < 2;
+        audio.play().catch(() => {
+          state.isPlaying = false;
+          state.isLoading = false;
+          emitChange();
+        });
+      } else {
+        audio.pause();
+        state.isPlaying = false;
+        state.isLoading = false;
+      }
+      emitChange();
+      return true;
+    }
+
+    if (meta.source === 'youmix') {
+      state.source = 'youmix';
+      audio.pause();
+
+      if (state.currentBeat?.id === meta.trackId && ytPlayer) {
+        state.currentTime = seekPos;
+        ytPollLastTime = seekPos;
+        ytPollTimestamp = performance.now();
+        try {
+          ytPlayer.seekTo?.(seekPos, true);
+          if (autoplay) {
+            wantAutoplayAfterReady = true;
+            ytPlayer.playVideo?.();
+            state.isPlaying = true;
+            state.isLoading = false;
+          } else {
+            wantAutoplayAfterReady = false;
+            ytPlayer.pauseVideo?.();
+            state.isPlaying = false;
+            state.isLoading = false;
+          }
+        } catch (_) {}
+        emitChange();
+        return true;
+      }
+
+      const existingBeat = state.sessionHistory.find((b) => b.id === meta.trackId);
+      const beatObj = existingBeat || {
+        id: meta.trackId,
+        title: meta.title || 'Recorded Beat',
+        author: meta.artist || 'You-Mix Beats',
+        bpm: meta.bpm || state.targetBpm,
+        durationSeconds: meta.duration || 180,
+        genre: meta.genre || state.genre,
+      };
+      applyYouMixBeat(beatObj, autoplay, { startSeconds: seekPos });
+      return true;
+    }
+
+    return false;
   }
 
   // ---------------------------------------------------------------------------
@@ -1198,6 +1381,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     clearYouMixQueue,
     seekTo,
     setVolume,
+    setBeatMixScale,
+    getPlaybackSnapshot,
+    prepareTrackForTake,
     getTelemetry,
     getState,
   };
