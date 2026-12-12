@@ -368,6 +368,7 @@
     right: 24px;
     width: 344px;
     max-height: calc(100vh - 208px);
+    max-height: calc(100dvh - 208px);
     display: none;
     flex-direction: column;
     border-radius: 12px;
@@ -420,7 +421,7 @@
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -708,6 +709,7 @@
     left: 24px;
     width: 344px;
     max-height: calc(100vh - 208px);
+    max-height: calc(100dvh - 208px);
     display: none;
     flex-direction: column;
     border-radius: 12px;
@@ -967,8 +969,35 @@
     .collection-switch { display: none; }
     .dock-wrap { bottom: 12px; width: calc(100vw - 24px); }
     .char-dock { bottom: 58px; padding: 5px 8px; }
-    .console-panel { top: 64px; left: 12px; right: 12px; width: auto; max-height: 55vh; }
-    .booth-panel { top: 64px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 185px); }
+    /* Portrait phones: panels fit between the HUD and the bottom docks and never overlap */
+    .console-panel,
+    .booth-panel {
+      top: 60px;
+      left: 8px;
+      right: 8px;
+      width: auto;
+      max-height: calc(100vh - 190px);
+      max-height: calc(100dvh - 190px);
+      -webkit-overflow-scrolling: touch;
+    }
+    .console-panel .cp-body,
+    .booth-panel .bp-body {
+      overscroll-behavior: contain;
+      padding-bottom: 20px;
+    }
+    .cp-tabs { padding: 8px 10px 6px; gap: 4px; }
+    .cp-tab { font-size: 9.5px; padding: 8px 2px; }
+    .cp-head { padding-left: 10px; padding-right: 10px; }
+    /* When both panels are open, split the space; each scrolls internally */
+    body:has(.console-panel.open):has(.booth-panel.open) .console-panel,
+    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
+      max-height: calc((100vh - 200px) / 2);
+      max-height: calc((100dvh - 200px) / 2);
+    }
+    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
+      top: calc(60px + (100vh - 200px) / 2 + 8px);
+      top: calc(60px + (100dvh - 200px) / 2 + 8px);
+    }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
     .booth-panel .cp-mini-btn,
