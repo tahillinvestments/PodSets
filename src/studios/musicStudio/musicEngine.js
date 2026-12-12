@@ -214,10 +214,49 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     applyYouMixBeat(entry, true);
   }
 
+  // Media Session: lock-screen / notification controls and background-audio hints
+  let mediaSessionBound = false;
+  let lastMediaKey = '';
+  function updateMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      if (!mediaSessionBound) {
+        mediaSessionBound = true;
+        const set = (a, fn) => {
+          try { navigator.mediaSession.setActionHandler(a, fn); } catch (_) {}
+        };
+        set('play', () => { if (!state.isPlaying) togglePlay(); });
+        set('pause', () => { if (state.isPlaying) togglePlay(); });
+        set('nexttrack', () => nextTrack());
+        set('previoustrack', () => prevTrack());
+        set('seekto', (d) => { if (d && typeof d.seekTime === 'number') seekTo(d.seekTime); });
+      }
+      const isCat = state.source === 'catalog';
+      const title = isCat ? state.catalogTrack?.title : state.currentBeat?.title;
+      if (!title || !state.activated) return;
+      const artist = isCat ? 'HV' : state.currentBeat?.author || 'You-Mix Beats';
+      const key = `${title}|${artist}`;
+      if (key !== lastMediaKey) {
+        lastMediaKey = key;
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist,
+          album: isCat ? 'HV Catalog' : 'You-Mix Beats',
+          artwork: [
+            { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          ],
+        });
+      }
+      navigator.mediaSession.playbackState = state.isPlaying ? 'playing' : 'paused';
+    } catch (_) {}
+  }
+
   function emitChange() {
     if (typeof onStateChange === 'function') {
       onStateChange(getState());
     }
+    updateMediaSession();
   }
 
   // ---------------------------------------------------------------------------

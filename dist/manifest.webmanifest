@@ -1,0 +1,19 @@
+{
+  "name": "PodSets Studio 05 — Music & Recording Studio",
+  "short_name": "Studio 05",
+  "description": "Interactive 3D music studio with You-Mix instrumentals, HV catalog and vocal booth.",
+  "id": "./music_studio.html",
+  "start_url": "./music_studio.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06080c",
+  "theme_color": "#06080c",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

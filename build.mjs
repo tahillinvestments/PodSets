@@ -93,7 +93,13 @@ function renderStudioHtml(studio, bundledJs) {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="icon-192.png" type="image/png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#06080c" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Studio 05" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <title>${studio.title}</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -1431,6 +1437,14 @@ function renderStudioHtml(studio, bundledJs) {
   </div>
 
   <script>${bundledJs}</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>
 `;
@@ -1463,6 +1477,13 @@ function renderCollectionIndexHtml() {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PodSets — Interactive 3D Studio Architecture Collection</title>
+<link rel="icon" href="icon-192.png" type="image/png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#06080c" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Studio 05" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   html, body {
@@ -1631,6 +1652,14 @@ function renderCollectionIndexHtml() {
       ${cards}
     </section>
   </main>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>
 `;
@@ -1653,6 +1682,14 @@ for (const studio of STUDIOS) {
   fs.writeFileSync(outPath, html, 'utf8');
   const sizeKb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1);
   console.log(`Built ${outPath} (${sizeKb} KB)`);
+}
+
+// Copy PWA assets (manifest, service worker, icons) into dist
+const publicDir = path.resolve('public');
+if (fs.existsSync(publicDir)) {
+  for (const f of fs.readdirSync(publicDir)) {
+    fs.copyFileSync(path.join(publicDir, f), path.join(outDir, f));
+  }
 }
 
 const indexHtml = renderCollectionIndexHtml();
