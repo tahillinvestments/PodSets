@@ -153,6 +153,60 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     } catch (_) {}
   }
 
+  // Favorite instrumentals (persist across sessions)
+  const FAVORITES_STORAGE_KEY = 'studio05_youmix_favorites_v1';
+  let favorites = [];
+  try {
+    const rawFav = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (rawFav) {
+      const parsed = JSON.parse(rawFav);
+      if (Array.isArray(parsed)) favorites = parsed.filter((b) => b && b.id);
+    }
+  } catch (_) {}
+
+  function persistFavorites() {
+    try {
+      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites));
+    } catch (_) {}
+  }
+
+  function isFavorite(id) {
+    return favorites.some((b) => b.id === id);
+  }
+
+  function toggleFavorite(beat) {
+    const target = beat || state.currentBeat;
+    if (!target || !target.id) return false;
+    const idx = favorites.findIndex((b) => b.id === target.id);
+    if (idx >= 0) {
+      favorites.splice(idx, 1);
+    } else {
+      favorites.unshift({ ...target, favoritedAt: Date.now() });
+    }
+    persistFavorites();
+    emitChange();
+    return idx < 0;
+  }
+
+  function playFavorite(id) {
+    const fav = favorites.find((b) => b.id === id);
+    if (!fav) return;
+    state.source = 'youmix';
+    if (!state.activated) state.activated = true;
+    resumeAudioGraph();
+    if (fav.genre) state.genre = fav.genre;
+    if (fav.targetBpm) state.targetBpm = fav.targetBpm;
+    const entry = { ...fav, playedAt: Date.now() };
+    if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
+      state.sessionHistory = state.sessionHistory.slice(0, state.historyIndex + 1);
+    }
+    state.sessionHistory.push(entry);
+    state.historyIndex = state.sessionHistory.length - 1;
+    playedIds.add(entry.id);
+    persistSession();
+    applyYouMixBeat(entry, true);
+  }
+
   function emitChange() {
     if (typeof onStateChange === 'function') {
       onStateChange(getState());
@@ -1376,6 +1430,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       targetBpm: state.targetBpm,
       currentBeat: state.currentBeat,
       sessionHistory: [...state.sessionHistory],
+      favorites: [...favorites],
       historyIndex: state.historyIndex,
       canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
       canGoNext: true,
@@ -1448,6 +1503,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     prevTrack,
     jumpToSessionIndex,
     clearYouMixQueue,
+    toggleFavorite,
+    isFavorite,
+    playFavorite,
     seekTo,
     setVolume,
     setBeatMixScale,

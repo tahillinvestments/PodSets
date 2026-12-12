@@ -1423,14 +1423,6 @@ function buildTroyRig(sharedMats) {
   cranium.castShadow = true;
   head.add(cranium);
 
-  // Very subtle ultra-close buzz shadow around lower nape/temples (matching troy-hill.png close shave)
-  const napeShadow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.1066, 20, 12, Math.PI * 0.65, Math.PI * 0.70, Math.PI * 0.40, Math.PI * 0.26),
-    buzzShadowMat
-  );
-  napeShadow.scale.set(0.955, 1.15, 0.995);
-  head.add(napeShadow);
-
   const jawGroup = new THREE.Group();
   jawGroup.position.set(0, -0.035, 0.015);
   head.add(jawGroup);

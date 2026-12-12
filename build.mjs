@@ -1136,6 +1136,7 @@ function renderStudioHtml(studio, bundledJs) {
     <div class="cp-tabs">
       <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">You-Mix Beats</button>
       <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog</button>
+      <button id="tab-favorites" class="cp-tab" type="button" data-source="favorites">&#9733; Favorites (0)</button>
       <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
     </div>
 
@@ -1165,6 +1166,7 @@ function renderStudioHtml(studio, bundledJs) {
           <button id="btn-prev" class="cp-tbtn" type="button" title="Previous Track">Prev</button>
           <button id="btn-play" class="cp-tbtn play" type="button">Play</button>
           <button id="btn-next" class="cp-tbtn" type="button" title="Next Track">Next</button>
+          <button id="btn-fav" class="cp-tbtn" type="button" title="Favorite this instrumental" aria-pressed="false">&#9734;</button>
         </div>
         <label class="cp-vol">
           <span>Vol</span>
@@ -1210,6 +1212,11 @@ function renderStudioHtml(studio, bundledJs) {
           </div>
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
         </div>
+      </div>
+
+      <div id="panel-favorites" style="display:none; flex-direction:column; gap:8px;">
+        <div class="cp-section-label">Favorite Instrumentals</div>
+        <div id="favorites-list" class="cp-list" style="max-height:300px;"></div>
       </div>
 
       <div id="panel-takes" style="display:none; flex-direction:column; gap:10px;">

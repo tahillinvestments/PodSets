@@ -731,6 +731,10 @@ function init() {
   const panelCatalog = document.getElementById('panel-catalog');
   const panelYoumix = document.getElementById('panel-youmix');
   const panelTakes = document.getElementById('panel-takes');
+  const tabFavorites = document.getElementById('tab-favorites');
+  const panelFavorites = document.getElementById('panel-favorites');
+  const favoritesListEl = document.getElementById('favorites-list');
+  const btnFav = document.getElementById('btn-fav');
   const consoleTakesSettings = document.getElementById('console-takes-settings');
   const btnConsoleGoBooth = document.getElementById('btn-console-go-booth');
   const consoleTakesList = document.getElementById('console-takes-list');
@@ -1095,9 +1099,82 @@ function init() {
     });
   }
 
+  let renderedFavoritesSig = '';
+
+  function renderFavorites(ms) {
+    const favs = ms.favorites || [];
+    const favIds = new Set(favs.map((f) => f.id));
+    const curId = ms.source === 'youmix' ? ms.currentBeat?.id : null;
+
+    if (tabFavorites) {
+      tabFavorites.textContent = `\u2605 Favorites (${favs.length})`;
+      tabFavorites.classList.toggle('active', state.consoleTab === 'favorites');
+    }
+    if (panelFavorites) {
+      panelFavorites.style.display = state.consoleTab === 'favorites' ? 'flex' : 'none';
+    }
+    if (btnFav) {
+      const canFav = ms.source === 'youmix' && Boolean(ms.currentBeat);
+      const isFav = canFav && favIds.has(ms.currentBeat.id);
+      btnFav.style.display = ms.source === 'youmix' ? '' : 'none';
+      btnFav.disabled = !canFav;
+      btnFav.textContent = isFav ? '\u2605' : '\u2606';
+      btnFav.classList.toggle('play', isFav);
+      btnFav.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+      btnFav.title = isFav ? 'Remove from favorites' : 'Favorite this instrumental';
+    }
+
+    const sig = favs.map((f) => f.id).join(',') + '|' + curId;
+    if (!favoritesListEl || sig === renderedFavoritesSig) return;
+    renderedFavoritesSig = sig;
+    favoritesListEl.innerHTML = '';
+    if (favs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'cp-row-meta';
+      empty.style.padding = '8px 4px';
+      empty.textContent = 'No favorites yet. Tap the star on a You-Mix beat to save it.';
+      favoritesListEl.appendChild(empty);
+      return;
+    }
+    favs.forEach((fav) => {
+      const row = document.createElement('div');
+      row.className = `cp-row${fav.id === curId ? ' active' : ''}`;
+      row.style.cursor = 'pointer';
+      row.title = 'Play favorite';
+
+      const titleSpan = document.createElement('span');
+      titleSpan.style.overflow = 'hidden';
+      titleSpan.style.textOverflow = 'ellipsis';
+      titleSpan.style.whiteSpace = 'nowrap';
+      titleSpan.textContent = fav.title;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'cp-row-meta';
+      metaSpan.textContent = `${fav.bpm || fav.targetBpm || ''} BPM`;
+
+      const btnRemove = document.createElement('button');
+      btnRemove.type = 'button';
+      btnRemove.className = 'cp-mini-btn off';
+      btnRemove.textContent = '\u2605';
+      btnRemove.title = 'Remove from favorites';
+      btnRemove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        musicEngine.toggleFavorite(fav);
+      });
+
+      row.append(titleSpan, metaSpan, btnRemove);
+      row.addEventListener('click', () => {
+        stopVocalForMusicChange();
+        musicEngine.playFavorite(fav.id);
+      });
+      favoritesListEl.appendChild(row);
+    });
+  }
+
   function syncConsolePanel() {
     const ms = musicEngine.getState();
     const bs = vocalBooth.getState();
+    renderFavorites(ms);
     consolePanel.classList.toggle('open', ms.activated);
     consolePanel.classList.toggle('minimized', state.panelMinimized);
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
@@ -1518,6 +1595,17 @@ function init() {
     musicEngine.setSource('youmix');
     syncConsolePanel();
   });
+  if (tabFavorites) {
+    tabFavorites.addEventListener('click', () => {
+      state.consoleTab = 'favorites';
+      syncConsolePanel();
+    });
+  }
+  if (btnFav) {
+    btnFav.addEventListener('click', () => {
+      musicEngine.toggleFavorite();
+    });
+  }
   if (tabTakes) {
     tabTakes.addEventListener('click', () => {
       state.consoleTab = 'takes';
@@ -1816,9 +1904,9 @@ function init() {
       }
     },
     setConsoleTab: (tab) => {
-      if (tab === 'youmix' || tab === 'catalog' || tab === 'takes') {
+      if (tab === 'youmix' || tab === 'catalog' || tab === 'takes' || tab === 'favorites') {
         state.consoleTab = tab;
-        if (tab !== 'takes') {
+        if (tab === 'youmix' || tab === 'catalog') {
           stopVocalForMusicChange();
           musicEngine.setSource(tab);
         }
