@@ -192,10 +192,11 @@ export function createRecordingSignTexture(active = true) {
 
 /**
  * Live animated displays for Studio 05:
- *  - dawTexture: ultrawide DAW timeline, multi-track waveforms, piano roll & playhead
- *  - meterBridgeTexture: 32-ch console meter bridge + FFT spectrum + phase scope
- *  - sideScreenTexture: mastering analyzer / parametric EQ / LUFS readout
- *  - padMatrixTexture: 8x4 illuminated beat-pad grid controller
+ *  - dawTex: ultrawide DAW timeline, active track header, waveforms & playhead
+ *  - mbTex: 24-ch console meter bridge + FFT spectrum + LUFS readout
+ *  - sideTex: mastering analyzer / parametric EQ / real-time FFT underlay
+ *  - padTex: 8x4 illuminated beat-pad grid controller synced to beat & bands
+ *  - vuTex: warm backlit analog outboard VU meter with bouncing needle & peak LED
  */
 export function createMusicStudioScreens() {
   // 1. Main Ultrawide DAW Display (1024 x 384)
@@ -222,69 +223,113 @@ export function createMusicStudioScreens() {
   padTex.colorSpace = THREE.SRGBColorSpace;
   padTex.anisotropy = 4;
 
+  // 5. Outboard Rack Analog VU Meter (256 x 128)
+  const [vuC, vuCtx] = makeCanvas(256, 128);
+  const vuTex = new THREE.CanvasTexture(vuC);
+  vuTex.colorSpace = THREE.SRGBColorSpace;
+  vuTex.anisotropy = 4;
+
   const trackDefs = [
-    { name: '01 DRUMS BUS', color: '#38d9f5', seed: 1.1 },
-    { name: '02 808 SUB', color: '#f5a642', seed: 2.3 },
-    { name: '03 LEAD VOX', color: '#ff5e4d', seed: 3.7 },
-    { name: '04 VOX DUB', color: '#ff8a65', seed: 4.5 },
-    { name: '05 RHODES', color: '#52e3b6', seed: 5.9 },
-    { name: '06 ANALOG SYN', color: '#8f7aff', seed: 7.2 },
-    { name: '07 GTR AMBIENT', color: '#d4a36a', seed: 8.4 },
-    { name: '08 MASTER STEM', color: '#38d9f5', seed: 9.8 },
+    { name: '01 DRUMS BUS', color: '#38d9f5', band: 1 },
+    { name: '02 808 SUB', color: '#f5a642', band: 0 },
+    { name: '03 LEAD VOX', color: '#ff5e4d', band: 12 },
+    { name: '04 VOX DUB', color: '#ff8a65', band: 14 },
+    { name: '05 RHODES', color: '#52e3b6', band: 8 },
+    { name: '06 ANALOG SYN', color: '#8f7aff', band: 16 },
+    { name: '07 GTR AMBIENT', color: '#d4a36a', band: 10 },
+    { name: '08 MASTER STEM', color: '#38d9f5', band: 5 },
   ];
 
+  const peakCaps = new Float32Array(24);
   let lastUpdate = -1;
 
-  function drawDAW(time, isRecording, accentHex) {
+  function formatClock(seconds) {
+    const s = Math.max(0, Math.floor(seconds || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function truncate(str, maxLen) {
+    const s = String(str || '');
+    return s.length > maxLen ? s.slice(0, maxLen - 1) + '…' : s;
+  }
+
+  function drawDAW(time, isRecording, accentHex, telemetry) {
     const w = dawC.width;
     const h = dawC.height;
     dawCtx.fillStyle = '#070a0f';
     dawCtx.fillRect(0, 0, w, h);
 
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const bpm = telemetry?.bpm || 118;
+    const curT = activated ? (telemetry.currentTime || 0) : time;
+    const durT = telemetry?.duration || 180;
+
     // Top transport bar
-    dawCtx.fillStyle = '#0e131b';
-    dawCtx.fillRect(0, 0, w, 34);
+    dawCtx.fillStyle = activated ? '#0e141e' : '#0b0e14';
+    dawCtx.fillRect(0, 0, w, 36);
     dawCtx.fillStyle = 'rgba(255,255,255,0.08)';
-    dawCtx.fillRect(0, 33, w, 1);
+    dawCtx.fillRect(0, 35, w, 1);
 
-    // Transport status & timecode
-    const sec = Math.floor(time) % 60;
-    const min = Math.floor(time / 60) % 60;
-    const bars = (Math.floor(time * 2) % 64) + 1;
-    const beats = (Math.floor(time * 4) % 4) + 1;
-    dawCtx.font = '600 13px monospace';
-    dawCtx.fillStyle = isRecording ? '#ff5c48' : '#7a8494';
-    dawCtx.fillText(isRecording ? '● REC  96kHz / 32-BIT' : '■ STANDBY  96kHz', 18, 22);
+    if (activated) {
+      const srcTag = telemetry.source === 'youmix' ? 'YOU-MIX BEATS' : 'HV CATALOG';
+      dawCtx.fillStyle = playing ? '#38d9f5' : '#f5a642';
+      dawCtx.font = '700 12px monospace';
+      dawCtx.fillText(playing ? `▶ ${srcTag}` : `❚❚ ${srcTag}`, 16, 23);
 
-    dawCtx.fillStyle = '#e7edf5';
-    dawCtx.font = '700 15px monospace';
-    dawCtx.fillText(
-      `BAR ${String(bars).padStart(3, '0')}.${beats}  |  00:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`,
-      310,
-      22
-    );
+      const label = truncate(`${telemetry.title || ''} — ${telemetry.artist || ''}`, 36);
+      dawCtx.fillStyle = '#eef4fa';
+      dawCtx.font = '600 13px monospace';
+      dawCtx.fillText(label, 165, 23);
 
-    dawCtx.fillStyle = accentHex;
-    dawCtx.font = '600 13px monospace';
-    dawCtx.fillText('118.0 BPM   4/4   STUDIO 05 MASTER', 730, 22);
+      const beats = Math.floor((curT * bpm) / 60);
+      const bar = Math.floor(beats / 4) + 1;
+      const beat = (beats % 4) + 1;
+      dawCtx.fillStyle = '#c5d1df';
+      dawCtx.font = '700 13px monospace';
+      dawCtx.fillText(
+        `BAR ${String(bar).padStart(3, '0')}.${beat}  ${formatClock(curT)}/${formatClock(durT)}`,
+        595,
+        23
+      );
 
-    // Left track header sidebar
+      dawCtx.fillStyle = isRecording ? '#ff5c48' : accentHex;
+      dawCtx.font = '700 13px monospace';
+      dawCtx.fillText(`${bpm.toFixed(0)} BPM  ${isRecording ? '● REC' : 'ACTIVE'}`, 865, 23);
+    } else {
+      dawCtx.font = '600 13px monospace';
+      dawCtx.fillStyle = isRecording ? '#ff5c48' : '#7a8494';
+      dawCtx.fillText(isRecording ? '● REC READY · STANDBY' : '■ CONSOLE STANDBY', 18, 23);
+
+      dawCtx.fillStyle = '#9aa6b8';
+      dawCtx.font = '600 13px monospace';
+      dawCtx.fillText('SIT AT CONSOLE & ACTIVATE FOR LIVE MUSIC', 310, 23);
+
+      dawCtx.fillStyle = accentHex;
+      dawCtx.font = '600 12px monospace';
+      dawCtx.fillText('96kHz / 32-BIT  STUDIO 05', 800, 23);
+    }
+
     const headerW = 148;
-    const rowH = (h - 40) / trackDefs.length;
+    const rowH = (h - 42) / trackDefs.length;
 
     // Grid lines
     dawCtx.strokeStyle = 'rgba(130, 160, 195, 0.09)';
     dawCtx.lineWidth = 1;
     for (let gx = headerW; gx < w; gx += 48) {
       dawCtx.beginPath();
-      dawCtx.moveTo(gx, 36);
+      dawCtx.moveTo(gx, 38);
       dawCtx.lineTo(gx, h);
       dawCtx.stroke();
     }
 
+    const bands = telemetry?.bands24;
+    const wave64 = telemetry?.waveform64;
+
     trackDefs.forEach((tr, idx) => {
-      const y0 = 38 + idx * rowH;
-      // Track sidebar
+      const y0 = 40 + idx * rowH;
       dawCtx.fillStyle = idx % 2 === 0 ? '#0c1118' : '#0a0e14';
       dawCtx.fillRect(0, y0, headerW, rowH - 2);
       dawCtx.fillStyle = tr.color;
@@ -294,60 +339,74 @@ export function createMusicStudioScreens() {
       dawCtx.font = '600 11px monospace';
       dawCtx.fillText(tr.name, 12, y0 + rowH * 0.56);
 
-      // Tiny track activity meter
-      const lvl = isRecording
-        ? 0.35 + 0.55 * Math.abs(Math.sin(time * (2.6 + idx * 0.43) + tr.seed))
-        : 0.12;
+      const bandEnergy = bands ? bands[(tr.band + idx) % 24] : 0;
+      const lvl = activated && playing
+        ? Math.min(1, 0.14 + bandEnergy * 0.88)
+        : (activated ? 0.1 : 0.06);
+
       dawCtx.fillStyle = '#18202c';
       dawCtx.fillRect(headerW - 14, y0 + 6, 6, rowH - 14);
       dawCtx.fillStyle = tr.color;
       const barH = (rowH - 14) * lvl;
       dawCtx.fillRect(headerW - 14, y0 + rowH - 8 - barH, 6, barH);
 
-      // Clip background
       dawCtx.fillStyle = 'rgba(20, 28, 40, 0.55)';
       dawCtx.fillRect(headerW + 4, y0 + 3, w - headerW - 10, rowH - 8);
 
-      // Glowing multi-track waveform
       dawCtx.strokeStyle = tr.color;
+      dawCtx.globalAlpha = activated ? 0.95 : 0.42;
       dawCtx.lineWidth = 1.6;
       dawCtx.beginPath();
       const midY = y0 + rowH * 0.5;
-      const ampMax = rowH * 0.34;
-      const scroll = isRecording ? time * 3.8 : 0;
-      for (let x = headerW + 8; x < w - 10; x += 5) {
-        const p = (x - headerW) * 0.032 + scroll + tr.seed * 4.0;
-        const env = 0.45 + 0.55 * Math.sin(p * 0.23 + idx);
-        const wave = Math.sin(p * 1.9) * Math.cos(p * 0.67) * env * ampMax;
+      const ampMax = rowH * 0.36;
+      const scroll = playing ? time * 3.8 : 0;
+
+      for (let x = headerW + 8, step = 0; x < w - 10; x += 5, step++) {
+        let wave;
+        if (activated && playing && wave64) {
+          const sample = wave64[(step + idx * 7) % 64];
+          const env = 0.35 + bandEnergy * 0.9;
+          wave = sample * env * ampMax;
+        } else {
+          const p = (x - headerW) * 0.032 + scroll + idx * 4.0;
+          const env = activated ? 0.3 : 0.12;
+          wave = Math.sin(p * 1.9) * Math.cos(p * 0.67) * env * ampMax;
+        }
         if (x === headerW + 8) dawCtx.moveTo(x, midY + wave);
         else dawCtx.lineTo(x, midY + wave);
       }
       dawCtx.stroke();
+      dawCtx.globalAlpha = 1;
     });
 
-    // Glowing scrolling playhead
-    const playheadX = headerW + 12 + ((time * (isRecording ? 76 : 0)) % (w - headerW - 24));
+    // Playhead tied to real playback progress when activated
+    const frac = activated && durT > 0 ? (curT % durT) / durT : 0.08;
+    const playheadX = headerW + 12 + frac * (w - headerW - 24);
     dawCtx.strokeStyle = isRecording ? '#ff5c48' : accentHex;
     dawCtx.lineWidth = 2;
     dawCtx.beginPath();
-    dawCtx.moveTo(playheadX, 34);
+    dawCtx.moveTo(playheadX, 36);
     dawCtx.lineTo(playheadX, h);
     dawCtx.stroke();
   }
 
-  function drawMeterBridge(time, isRecording, accentHex) {
+  function drawMeterBridge(time, isRecording, accentHex, telemetry) {
     const w = mbC.width;
     const h = mbC.height;
     mbCtx.fillStyle = '#05070b';
     mbCtx.fillRect(0, 0, w, h);
 
-    // Subtle top cyan/amber digital hairline
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const bands = telemetry?.bands24;
+    const spec = telemetry?.spectrum32;
+
     mbCtx.fillStyle = accentHex;
-    mbCtx.globalAlpha = 0.65;
+    mbCtx.globalAlpha = activated ? 0.8 : 0.35;
     mbCtx.fillRect(0, 0, w, 2);
     mbCtx.globalAlpha = 1;
 
-    // 24 Channel LED Bar-Graph Meters on Left (0..640)
+    // 24 Channel LED Bar-Graph Meters on Left
     const chCount = 24;
     const chW = 18;
     const gap = 8;
@@ -355,19 +414,19 @@ export function createMusicStudioScreens() {
     const segs = 12;
     for (let ch = 0; ch < chCount; ch++) {
       const x = startX + ch * (chW + gap);
-      const raw = isRecording
-        ? 0.25 +
-          0.68 *
-            Math.abs(
-              Math.sin(time * (3.1 + (ch % 5) * 0.7) + ch * 0.65) *
-                Math.cos(time * 1.45 + ch * 0.3)
-            )
-        : 0.08 + 0.05 * Math.sin(time * 1.2 + ch);
-      const litSegs = Math.floor(raw * segs);
+      const raw = bands ? bands[ch] : (activated ? 0.06 : 0.03);
+      if (raw >= peakCaps[ch]) {
+        peakCaps[ch] = raw;
+      } else {
+        peakCaps[ch] = Math.max(raw, peakCaps[ch] - 0.015);
+      }
+      const litSegs = Math.floor(Math.min(1, raw) * segs);
+      const capSeg = Math.min(segs - 1, Math.floor(peakCaps[ch] * segs));
 
       for (let s = 0; s < segs; s++) {
         const y = h - 22 - s * 10;
-        if (s < litSegs) {
+        const isLit = s < litSegs || (activated && playing && s === capSeg && peakCaps[ch] > 0.12);
+        if (isLit) {
           if (s >= 10) mbCtx.fillStyle = '#ff4b3a';
           else if (s >= 7) mbCtx.fillStyle = '#f5a642';
           else mbCtx.fillStyle = accentHex;
@@ -382,7 +441,7 @@ export function createMusicStudioScreens() {
       mbCtx.fillText(String(ch + 1).padStart(2, '0'), x, h - 6);
     }
 
-    // Center-Right Real-Time FFT Spectrum Curve (660..885)
+    // Center-Right Real-Time FFT Spectrum Curve
     mbCtx.strokeStyle = 'rgba(255,255,255,0.08)';
     mbCtx.strokeRect(656, 14, 224, h - 28);
 
@@ -391,15 +450,8 @@ export function createMusicStudioScreens() {
     mbCtx.moveTo(662, specBaseY);
     for (let i = 0; i <= 32; i++) {
       const fx = 662 + (i / 32) * 212;
-      const fNorm = i / 32;
-      const energy = isRecording
-        ? Math.max(
-            0.08,
-            (1 - fNorm * 0.55) *
-              (0.45 + 0.52 * Math.sin(time * 4.2 + i * 0.55) * Math.cos(time * 2.1 - i * 0.22))
-          )
-        : 0.08;
-      const fy = specBaseY - energy * (h - 54);
+      const energy = spec ? Math.max(0.03, spec[Math.min(31, i)]) : 0.03;
+      const fy = specBaseY - energy * (h - 50);
       mbCtx.lineTo(fx, fy);
     }
     mbCtx.lineTo(874, specBaseY);
@@ -414,7 +466,7 @@ export function createMusicStudioScreens() {
     mbCtx.lineWidth = 2;
     mbCtx.stroke();
 
-    // Far-Right LUFS & Master Readout (892..1010)
+    // Far-Right LUFS & Master Readout
     mbCtx.fillStyle = '#0d131c';
     mbCtx.fillRect(892, 14, 118, h - 28);
     mbCtx.fillStyle = '#7c8b9e';
@@ -422,20 +474,29 @@ export function createMusicStudioScreens() {
     mbCtx.fillText('INTEGRATED', 904, 34);
     mbCtx.fillStyle = '#eef4fa';
     mbCtx.font = '700 24px monospace';
-    const lufs = isRecording ? (-9.2 + Math.sin(time * 1.4) * 0.4).toFixed(1) : '-∞ ';
-    mbCtx.fillText(`${lufs}`, 904, 68);
+    const lufsVal = telemetry && Number.isFinite(telemetry.lufs) && playing
+      ? telemetry.lufs.toFixed(1)
+      : '-∞ ';
+    mbCtx.fillText(`${lufsVal}`, 904, 68);
     mbCtx.fillStyle = accentHex;
     mbCtx.font = '600 11px monospace';
-    mbCtx.fillText('LUFS  -0.3 TP', 904, 92);
-    mbCtx.fillStyle = isRecording ? '#ff5c48' : '#4a5566';
-    mbCtx.fillText(isRecording ? '● LOCKED 96K' : '○ IDLE', 904, 124);
+    mbCtx.fillText(activated ? `${Math.round(telemetry?.bpm || 120)} BPM` : 'LUFS  -0.3 TP', 904, 92);
+    mbCtx.fillStyle = playing ? '#38d9f5' : (activated ? '#f5a642' : '#4a5566');
+    mbCtx.fillText(playing ? '● ACTIVE 96K' : (activated ? '❚❚ PAUSED' : '○ STANDBY'), 904, 124);
   }
 
-  function drawSideScreen(time, isRecording, accentHex) {
+  function drawSideScreen(time, isRecording, accentHex, telemetry) {
     const w = sideC.width;
     const h = sideC.height;
     sideCtx.fillStyle = '#06090e';
     sideCtx.fillRect(0, 0, w, h);
+
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const spec = telemetry?.spectrum32;
+    const sub = telemetry?.sub || 0;
+    const mid = telemetry?.mid || 0;
+    const high = telemetry?.high || 0;
 
     // Parametric EQ Grid
     sideCtx.strokeStyle = 'rgba(130, 165, 200, 0.11)';
@@ -453,20 +514,33 @@ export function createMusicStudioScreens() {
       sideCtx.stroke();
     }
 
-    // Header
     sideCtx.fillStyle = accentHex;
     sideCtx.font = '600 12px monospace';
-    sideCtx.fillText('MASTERING EQ · DYNAMIC SPECTRAL ENGINE', 20, 20);
+    sideCtx.fillText(
+      activated ? `REAL-TIME SPECTRAL EQ · ${Math.round(telemetry.bpm || 120)} BPM` : 'MASTERING EQ · STANDBY',
+      20,
+      20
+    );
+
+    // Real-time FFT bar underlay
+    if (spec && activated) {
+      const barW = (w - 44) / 32;
+      sideCtx.fillStyle = 'rgba(56, 217, 245, 0.18)';
+      for (let i = 0; i < 32; i++) {
+        const bh = spec[i] * (h - 70);
+        sideCtx.fillRect(22 + i * barW, h - 32 - bh, barW - 3, bh);
+      }
+    }
 
     // Glowing EQ Transfer Curve
     sideCtx.beginPath();
     for (let x = 20; x <= w - 20; x += 4) {
       const t = (x - 20) / (w - 40);
-      const lowShelf = Math.exp(-Math.pow((t - 0.16) / 0.12, 2)) * 34;
-      const midDip = -Math.exp(-Math.pow((t - 0.44) / 0.11, 2)) * 26;
-      const airLift = Math.exp(-Math.pow((t - 0.82) / 0.16, 2)) * 42;
-      const mod = isRecording ? Math.sin(time * 2.4 + t * 5.0) * 6 : 0;
-      const y = h * 0.54 - (lowShelf + midDip + airLift + mod);
+      const lowShelf = Math.exp(-Math.pow((t - 0.16) / 0.12, 2)) * (26 + sub * 32);
+      const midDip = -Math.exp(-Math.pow((t - 0.44) / 0.11, 2)) * (20 + mid * 24);
+      const airLift = Math.exp(-Math.pow((t - 0.82) / 0.16, 2)) * (28 + high * 34);
+      const mod = playing ? Math.sin(time * 2.4 + t * 5.0) * (3 + mid * 6) : 0;
+      const y = h * 0.56 - (lowShelf + midDip + airLift + mod);
       if (x === 20) sideCtx.moveTo(x, y);
       else sideCtx.lineTo(x, y);
     }
@@ -478,22 +552,21 @@ export function createMusicStudioScreens() {
     sideCtx.beginPath();
     for (let x = 20; x <= w - 20; x += 6) {
       const t = (x - 20) / (w - 40);
-      const wave = isRecording
-        ? Math.sin(time * 5.0 + t * 18) * 18 * Math.sin(t * Math.PI)
-        : 2;
-      const y = h * 0.62 - wave - Math.sin(t * 7 + time * 1.6) * (isRecording ? 14 : 2);
+      const sIdx = Math.min(31, Math.floor(t * 32));
+      const specLift = spec && playing ? spec[sIdx] * 55 : 0;
+      const y = h * 0.72 - specLift;
       if (x === 20) sideCtx.moveTo(x, y);
       else sideCtx.lineTo(x, y);
     }
     sideCtx.strokeStyle = accentHex;
-    sideCtx.lineWidth = 1.8;
+    sideCtx.lineWidth = 1.9;
     sideCtx.stroke();
 
     // Control node dots
     const nodes = [
-      { x: 20 + (w - 40) * 0.16, y: h * 0.54 - 34, c: '#f5a642' },
-      { x: 20 + (w - 40) * 0.44, y: h * 0.54 + 26, c: '#38d9f5' },
-      { x: 20 + (w - 40) * 0.82, y: h * 0.54 - 42, c: '#ff6e54' },
+      { x: 20 + (w - 40) * 0.16, y: h * 0.56 - (26 + sub * 32), c: '#f5a642' },
+      { x: 20 + (w - 40) * 0.44, y: h * 0.56 + (20 + mid * 24), c: '#38d9f5' },
+      { x: 20 + (w - 40) * 0.82, y: h * 0.56 - (28 + high * 34), c: '#ff6e54' },
     ];
     nodes.forEach((n) => {
       sideCtx.beginPath();
@@ -503,7 +576,7 @@ export function createMusicStudioScreens() {
     });
   }
 
-  function drawPadMatrix(time, isRecording, accentHex) {
+  function drawPadMatrix(time, isRecording, accentHex, telemetry) {
     const w = padC.width;
     const h = padC.height;
     padCtx.fillStyle = '#090b0f';
@@ -515,12 +588,18 @@ export function createMusicStudioScreens() {
     const padH = (h - 20) / rows;
     const palette = [accentHex, '#f5a642', '#ff5e4d', '#6e7aff'];
 
-    const activeStep = Math.floor(time * 5.2) % cols;
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const bands = telemetry?.bands24;
+    const stepCol = telemetry ? telemetry.stepIndex % cols : Math.floor(time * 4) % cols;
+
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const x = 14 + c * padW + 3;
         const y = 10 + r * padH + 3;
-        const hit = isRecording && (c === activeStep || (c + r * 3) % 5 === Math.floor(time * 2) % 5);
+        const bandIdx = (r * cols + c) % 24;
+        const bEnergy = bands ? bands[bandIdx] : 0;
+        const hit = activated && playing && (bEnergy > 0.42 || (c === stepCol && (telemetry.beatPulse > 0.28 || r === 0)));
         padCtx.fillStyle = hit ? palette[r % palette.length] : '#1c212b';
         padCtx.fillRect(x, y, padW - 6, padH - 6);
         padCtx.strokeStyle = hit ? '#ffffff' : 'rgba(255,255,255,0.08)';
@@ -530,22 +609,106 @@ export function createMusicStudioScreens() {
     }
   }
 
+  function drawAnalogVU(telemetry) {
+    const w = vuC.width;
+    const h = vuC.height;
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const level = activated ? Math.min(1.0, Math.max(0, telemetry.vuLeft || 0)) : 0;
+
+    // Warm vintage analog meter faceplate
+    const bg = vuCtx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, activated ? '#ffcf86' : '#6c583e');
+    bg.addColorStop(1, activated ? '#d98e3b' : '#4a3c2b');
+    vuCtx.fillStyle = bg;
+    vuCtx.fillRect(0, 0, w, h);
+
+    // Subtle bezel border
+    vuCtx.strokeStyle = '#181410';
+    vuCtx.lineWidth = 6;
+    vuCtx.strokeRect(3, 3, w - 6, h - 6);
+
+    // Scale arc
+    const cx = w * 0.5;
+    const cy = h * 1.12;
+    const r = h * 0.86;
+    const startA = -Math.PI * 0.72;
+    const endA = -Math.PI * 0.28;
+    const redA = -Math.PI * 0.39;
+
+    vuCtx.strokeStyle = '#241a12';
+    vuCtx.lineWidth = 3;
+    vuCtx.beginPath();
+    vuCtx.arc(cx, cy, r, startA, redA);
+    vuCtx.stroke();
+
+    vuCtx.strokeStyle = '#b91c22';
+    vuCtx.lineWidth = 4;
+    vuCtx.beginPath();
+    vuCtx.arc(cx, cy, r, redA, endA);
+    vuCtx.stroke();
+
+    // Scale ticks & labels
+    const ticks = ['-20', '-10', '-5', '-3', '0', '+3'];
+    ticks.forEach((lbl, idx) => {
+      const a = startA + (idx / (ticks.length - 1)) * (endA - startA);
+      const tx0 = cx + Math.cos(a) * (r - 6);
+      const ty0 = cy + Math.sin(a) * (r - 6);
+      const tx1 = cx + Math.cos(a) * (r + 7);
+      const ty1 = cy + Math.sin(a) * (r + 7);
+      vuCtx.strokeStyle = idx >= 4 ? '#b91c22' : '#241a12';
+      vuCtx.lineWidth = 2;
+      vuCtx.beginPath();
+      vuCtx.moveTo(tx0, ty0);
+      vuCtx.lineTo(tx1, ty1);
+      vuCtx.stroke();
+
+      vuCtx.fillStyle = idx >= 4 ? '#a1161c' : '#241a12';
+      vuCtx.font = '700 12px monospace';
+      vuCtx.textAlign = 'center';
+      vuCtx.fillText(lbl, cx + Math.cos(a) * (r - 18), cy + Math.sin(a) * (r - 18));
+    });
+
+    vuCtx.fillStyle = '#241a12';
+    vuCtx.font = '700 14px sans-serif';
+    vuCtx.textAlign = 'center';
+    vuCtx.fillText('VU', cx, h * 0.68);
+
+    // Peak LED indicator
+    vuCtx.beginPath();
+    vuCtx.arc(w - 26, 24, 6, 0, Math.PI * 2);
+    vuCtx.fillStyle = playing && level > 0.78 ? '#ff2a1f' : '#3d221c';
+    vuCtx.fill();
+
+    // Pivoting dark needle
+    const needleA = startA + level * (endA - startA);
+    vuCtx.strokeStyle = '#120f0c';
+    vuCtx.lineWidth = 3.2;
+    vuCtx.beginPath();
+    vuCtx.moveTo(cx, cy);
+    vuCtx.lineTo(cx + Math.cos(needleA) * (r + 5), cy + Math.sin(needleA) * (r + 5));
+    vuCtx.stroke();
+  }
+
   return {
     dawTex,
     mbTex,
     sideTex,
     padTex,
-    update(time, isRecording = true, accentHex = '#38d9f5') {
-      if (lastUpdate >= 0 && time - lastUpdate < 0.065) return;
+    vuTex,
+    update(time, isRecording = true, accentHex = '#38d9f5', telemetry = null, force = false) {
+      if (!force && lastUpdate >= 0 && time - lastUpdate < 0.033) return;
       lastUpdate = time;
-      drawDAW(time, isRecording, accentHex);
-      drawMeterBridge(time, isRecording, accentHex);
-      drawSideScreen(time, isRecording, accentHex);
-      drawPadMatrix(time, isRecording, accentHex);
+      drawDAW(time, isRecording, accentHex, telemetry);
+      drawMeterBridge(time, isRecording, accentHex, telemetry);
+      drawSideScreen(time, isRecording, accentHex, telemetry);
+      drawPadMatrix(time, isRecording, accentHex, telemetry);
+      drawAnalogVU(telemetry);
       dawTex.needsUpdate = true;
       mbTex.needsUpdate = true;
       sideTex.needsUpdate = true;
       padTex.needsUpdate = true;
+      vuTex.needsUpdate = true;
     },
   };
 }

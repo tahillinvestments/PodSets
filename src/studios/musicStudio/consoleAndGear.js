@@ -69,10 +69,17 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
 
   const cyanGlowMat = roomMaterials.digitalLineCyan;
   const amberGlowMat = roomMaterials.digitalLineAmber;
-  const vuGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffd79e,
-    emissive: new THREE.Color('#ff9d3b'),
-    emissiveIntensity: 1.9,
+  const vuMeterMat = new THREE.MeshStandardMaterial({
+    map: screens.vuTex,
+    emissiveMap: screens.vuTex,
+    emissive: new THREE.Color('#ffbe73'),
+    emissiveIntensity: 1.45,
+    roughness: 0.22,
+  });
+  const rackEqMat = new THREE.MeshStandardMaterial({
+    color: 0x38d9f5,
+    emissive: new THREE.Color('#38d9f5'),
+    emissiveIntensity: 1.4,
     roughness: 0.25,
   });
 
@@ -154,12 +161,15 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
   const rotaryKnobs = new THREE.InstancedMesh(knobGeo, brassMat, 72);
   const chLeds = new THREE.InstancedMesh(ledDotGeo, cyanGlowMat, 24);
 
+  const faderXs = [];
+  const faderOffsets = new Float32Array(24);
   const dummy = new THREE.Object3D();
   let kIdx = 0;
   for (let i = 0; i < 24; i++) {
     const isRight = i >= 12;
     const localIdx = isRight ? i - 12 : i;
     const x = isRight ? 0.24 + localIdx * 0.078 : -1.10 + localIdx * 0.078;
+    faderXs.push(x);
 
     // Fader slot
     dummy.position.set(x, 0.858, 0.23);
@@ -169,6 +179,7 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
 
     // Motorized fader cap positioned in a musical mixing curve
     const faderOffset = Math.sin(i * 0.55 + 0.8) * 0.062;
+    faderOffsets[i] = faderOffset;
     dummy.position.set(x, 0.869 - faderOffset * 0.14, 0.23 + faderOffset);
     dummy.rotation.set(0.14, 0, 0);
     dummy.updateMatrix();
@@ -205,16 +216,16 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
 
   // Backlit Transport Buttons (Play, Rec, Loop, Stop)
   const transportColors = [0x38d9f5, 0xff4b3a, 0xf5a642, 0x7c8696];
+  let playBtnMat = null;
   transportColors.forEach((hex, idx) => {
-    const btn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.032, 0.012, 0.024),
-      new THREE.MeshStandardMaterial({
-        color: hex,
-        emissive: new THREE.Color(hex),
-        emissiveIntensity: idx === 1 ? 2.2 : 1.1,
-        roughness: 0.3,
-      })
-    );
+    const mat = new THREE.MeshStandardMaterial({
+      color: hex,
+      emissive: new THREE.Color(hex),
+      emissiveIntensity: idx === 1 ? 2.2 : 1.0,
+      roughness: 0.3,
+    });
+    if (idx === 0) playBtnMat = mat;
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.024), mat);
     btn.position.set(-0.075 + idx * 0.05, 0.888, 0.06);
     btn.rotation.x = 0.14;
     desk.add(btn);
@@ -281,6 +292,8 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
   // =========================================================================
   // 3. DUAL ANGLED 19" 10U OUTBOARD MASTERING RACK WINGS (Flanking Desk)
   // =========================================================================
+  const rackEqBars = [];
+
   function buildOutboardRack(side) {
     const rack = new THREE.Group();
     rack.position.set(side * 1.78, 0, -0.02);
@@ -304,7 +317,7 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
       rack.add(railLed);
     }
 
-    // 7 Rack Units (Tube Compressors with VU meters, Mastering EQ, Preamp, Patchbay)
+    // 7 Rack Units (Tube Compressors with live Analog VU meters, Mastering EQ, Preamp, Patchbay)
     for (let u = 0; u < 7; u++) {
       const uy = 0.14 + u * 0.115;
       const plate = new THREE.Mesh(
@@ -314,11 +327,15 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
       plate.position.set(0, uy, 0.322);
       rack.add(plate);
 
-      // Glowing Analog VU Meters on top 3 units
+      // Glowing Live Analog VU Meters on top 3 units
       if (u >= 4) {
         for (const vx of [-0.15, 0.15]) {
-          const vuWindow = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.052, 0.014), vuGlowMat);
-          vuWindow.position.set(vx, uy, 0.334);
+          const vuHousing = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.056, 0.012), chassisMat);
+          vuHousing.position.set(vx, uy, 0.333);
+          rack.add(vuHousing);
+
+          const vuWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.090, 0.048), vuMeterMat);
+          vuWindow.position.set(vx, uy, 0.341);
           rack.add(vuWindow);
         }
         // Brass mastering detent knobs between VUs
@@ -329,10 +346,11 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
           rack.add(knob);
         }
       } else if (u === 2 || u === 3) {
-        // Digital Mastering EQ / Limiter with glowing cyan horizontal bar & encoders
-        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.012), cyanGlowMat);
+        // Digital Mastering EQ / Limiter with audio-reactive cyan bar & encoders
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.012), rackEqMat);
         ledBar.position.set(-0.08, uy, 0.334);
         rack.add(ledBar);
+        rackEqBars.push(ledBar);
         for (let k = 0; k < 4; k++) {
           const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.02, 10), faderCapMat);
           knob.rotation.x = Math.PI / 2;
@@ -391,6 +409,8 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
   // =========================================================================
   // 5. NEARFIELD REFERENCE MONITORS ON ISOLATED STEEL STANDS + SOFFIT MAINS
   // =========================================================================
+  const wooferParts = [];
+
   function createStudioMonitor(scale = 1.0) {
     const mon = new THREE.Group();
     const cab = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.42 * scale, 0.32 * scale), chassisMat);
@@ -400,12 +420,16 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
     // Copper/brass Kevlar woofer cone
     const woofer = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * scale, 0.055 * scale, 0.025 * scale, 24), copperConeMat);
     woofer.rotation.x = Math.PI / 2;
-    woofer.position.set(0, -0.07 * scale, 0.155 * scale);
+    const baseWooferZ = 0.155 * scale;
+    woofer.position.set(0, -0.07 * scale, baseWooferZ);
     mon.add(woofer);
 
     const dustCap = new THREE.Mesh(new THREE.SphereGeometry(0.03 * scale, 16, 12), chassisMat);
-    dustCap.position.set(0, -0.07 * scale, 0.165 * scale);
+    const baseCapZ = 0.165 * scale;
+    dustCap.position.set(0, -0.07 * scale, baseCapZ);
     mon.add(dustCap);
+
+    wooferParts.push({ woofer, dustCap, baseWooferZ, baseCapZ, scale });
 
     // Ribbon / Waveguide Tweeter with subtle cyan status line
     const tweeter = new THREE.Mesh(new THREE.BoxGeometry(0.075 * scale, 0.068 * scale, 0.015 * scale), darkAnodizedMat);
@@ -518,7 +542,59 @@ export function createConsoleAndGear(textures, screens, roomMaterials) {
 
   group.add(desk);
 
+  function update(dt, time, telemetry = null, { characterSeatedAtConsole = false } = {}) {
+    const activated = Boolean(telemetry && telemetry.activated);
+    const playing = Boolean(telemetry && telemetry.playing);
+    const bands = telemetry?.bands24;
+
+    // 1. Motorized faders respond dynamically to active track frequencies
+    for (let i = 0; i < 24; i++) {
+      const targetOff = activated
+        ? (playing ? 0.055 - (bands ? bands[i] : 0.25) * 0.125 : Math.sin(i * 0.55 + 0.8) * 0.045)
+        : 0.068;
+      faderOffsets[i] += (targetOff - faderOffsets[i]) * Math.min(1, dt * 11);
+      const off = faderOffsets[i];
+      dummy.position.set(faderXs[i], 0.869 - off * 0.14, 0.23 + off);
+      dummy.rotation.set(0.14, 0, 0);
+      dummy.updateMatrix();
+      faderCaps.setMatrixAt(i, dummy.matrix);
+    }
+    faderCaps.instanceMatrix.needsUpdate = true;
+
+    // 2. Center jog wheel & Play button glow
+    if (playing) {
+      jogWheel.rotation.y -= dt * 1.6;
+    }
+    if (playBtnMat) {
+      playBtnMat.emissiveIntensity = playing ? 2.8 : (activated ? 1.4 : 0.55);
+    }
+
+    // 3. Outboard analog VU backlighting & EQ bar meters
+    vuMeterMat.emissiveIntensity = activated ? (playing ? 1.45 + (telemetry.rms || 0) * 0.85 : 1.15) : 0.28;
+    const eqEnergy = activated && playing ? Math.max(0.18, telemetry.mid * 0.8 + telemetry.high * 0.5) : (activated ? 0.25 : 0.08);
+    rackEqMat.emissiveIntensity = activated ? (0.9 + eqEnergy * 1.9) : 0.25;
+    rackEqBars.forEach((bar, idx) => {
+      const bVal = bands ? bands[(idx * 5 + 4) % 24] : 0;
+      const sx = activated && playing ? Math.max(0.22, Math.min(1.15, 0.25 + bVal * 0.92)) : (activated ? 0.35 : 0.15);
+      bar.scale.x = sx;
+    });
+
+    // 4. Studio monitor woofers pump on sub-bass
+    const pump = activated && playing ? (telemetry.sub || 0) * 0.009 : 0;
+    wooferParts.forEach((w) => {
+      w.woofer.position.z = w.baseWooferZ + pump * w.scale;
+      w.dustCap.position.z = w.baseCapZ + pump * w.scale;
+    });
+
+    // 5. Align producer chair cleanly when character sits at console
+    const targetChairZ = characterSeatedAtConsole ? 0.94 : 1.05;
+    const targetChairRot = characterSeatedAtConsole ? Math.PI : Math.PI + 0.16;
+    chair.position.z = THREE.MathUtils.lerp(chair.position.z, targetChairZ, Math.min(1, dt * 7));
+    chair.rotation.y = THREE.MathUtils.lerp(chair.rotation.y, targetChairRot, Math.min(1, dt * 7));
+  }
+
   return {
     group,
+    update,
   };
 }

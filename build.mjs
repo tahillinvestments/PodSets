@@ -45,11 +45,11 @@ const STUDIOS = [
     statusBtnId: 'btn-rec',
     statusLabel: 'RECORDING',
     statusTitle: 'Toggle RECORDING status [Space]',
-    hintText: 'Drag to orbit · Scroll to zoom · Keys 1–6',
+    hintText: 'WASD / Click floor to walk · E Activate Console · Keys 1–7',
     accent: '#38d9f5',
     description:
-      'Urban masculine minimalist music studio with animated architectural LEDs & digital lines, 32-ch hybrid mixing console, live DAW & meter bridge, dual outboard mastering racks, cozy cognac-leather lounge, and a large glass-walled recording booth.',
-    tags: ['Music Studio', 'Large Recording Booth', 'Digital LEDs', 'Cozy Lounge', '6 Cameras'],
+      'Urban masculine minimalist music studio with an interactive 3D producer avatar, animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (HV Catalog & You-Mix Beats), cozy lounge, and glass recording booth.',
+    tags: ['Music Studio', '3D Avatar', 'Real Audio Reactive', 'Booth & Lounge', '7 Cameras'],
     cams: [
       { key: 'wide', label: 'Wide', active: true },
       { key: 'console', label: 'Console' },
@@ -57,6 +57,7 @@ const STUDIOS = [
       { key: 'booth', label: 'Booth' },
       { key: 'gear', label: 'Rack & Gear' },
       { key: 'overview', label: 'Overview' },
+      { key: 'follow', label: 'Follow' },
     ],
     moods: [
       { key: 'midnight', label: 'Midnight Session', active: true },
@@ -92,6 +93,7 @@ function renderStudioHtml(studio, bundledJs) {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="data:," />
 <title>${studio.title}</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -353,12 +355,15 @@ function renderStudioHtml(studio, bundledJs) {
   }
 
   body.ui-hidden .hud-top,
-  body.ui-hidden .dock-wrap {
+  body.ui-hidden .dock-wrap,
+  body.ui-hidden .char-dock,
+  body.ui-hidden .console-panel {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
   }
-  body.ui-hidden .dock-wrap {
+  body.ui-hidden .dock-wrap,
+  body.ui-hidden .char-dock {
     transform: translate(-50%, 14px);
   }
   body.ui-hidden #btn-show {
@@ -370,10 +375,406 @@ function renderStudioHtml(studio, bundledJs) {
   body.perf-lite .hint-chip,
   body.perf-lite .icon-btn,
   body.perf-lite .collection-switch,
-  body.perf-lite .dock {
+  body.perf-lite .dock,
+  body.perf-lite .char-dock,
+  body.perf-lite .console-panel {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: rgba(12, 14, 18, 0.90);
+    box-shadow: none;
+    transition: none;
+    background: rgba(12, 14, 18, 0.94);
+  }
+
+  /* Studio 05 Character Action Bar */
+  .char-dock {
+    position: fixed;
+    bottom: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(12, 14, 18, 0.80);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .activate-btn {
+    padding: 6px 13px;
+    border-radius: 7px;
+    border: 1px solid rgba(56, 217, 245, 0.42);
+    background: rgba(56, 217, 245, 0.12);
+    color: #9ae9f8;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .activate-btn:hover {
+    background: rgba(56, 217, 245, 0.22);
+    color: #ffffff;
+  }
+  .activate-btn.active {
+    background: rgba(56, 217, 245, 0.26);
+    border-color: #38d9f5;
+    color: #ffffff;
+    box-shadow: 0 0 16px rgba(56, 217, 245, 0.26);
+  }
+
+  /* Studio 05 Activated Console Music Panel */
+  .console-panel {
+    position: fixed;
+    top: 74px;
+    right: 24px;
+    width: 344px;
+    max-height: calc(100vh - 208px);
+    display: none;
+    flex-direction: column;
+    border-radius: 12px;
+    background: rgba(11, 13, 18, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    z-index: 22;
+    overflow: hidden;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .console-panel.open { display: flex; }
+  .cp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(16, 20, 27, 0.85);
+  }
+  .cp-title-wrap { display: flex; align-items: center; gap: 8px; }
+  .cp-led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #38d9f5;
+    box-shadow: 0 0 10px rgba(56, 217, 245, 0.85);
+  }
+  .cp-title {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #ece7df;
+  }
+  .cp-head-btns { display: flex; gap: 6px; }
+  .cp-mini-btn {
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.04);
+    color: #9ba3b0;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cp-mini-btn:hover { color: #ffffff; border-color: rgba(255, 255, 255, 0.25); }
+  .cp-mini-btn.off:hover { color: #ff8e80; border-color: rgba(239, 89, 68, 0.5); }
+
+  .cp-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .cp-tab {
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #8f97a4;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .cp-tab:hover { color: #ece7df; }
+  .cp-tab.active {
+    color: #f3e4cf;
+    background: rgba(212, 163, 106, 0.18);
+    border-color: rgba(212, 163, 106, 0.5);
+  }
+
+  .cp-now {
+    padding: 11px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(8, 10, 14, 0.55);
+  }
+  .cp-np-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .cp-badges { display: flex; align-items: center; gap: 6px; }
+  .cp-badge {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(56, 217, 245, 0.14);
+    color: #7ee6f8;
+    border: 1px solid rgba(56, 217, 245, 0.30);
+  }
+  .cp-badge.bpm {
+    background: rgba(212, 163, 106, 0.15);
+    color: #e8be8b;
+    border-color: rgba(212, 163, 106, 0.35);
+  }
+  .cp-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+  }
+  .cp-bars span {
+    width: 3px;
+    height: 3px;
+    border-radius: 2px;
+    background: #38d9f5;
+    transition: height 0.08s ease;
+  }
+  .cp-track-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f4efe8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cp-track-artist {
+    font-size: 11px;
+    color: #88909c;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cp-status {
+    margin-top: 6px;
+    font-size: 10px;
+    color: #f0b26c;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    display: none;
+  }
+  .cp-status.visible { display: block; }
+
+  .cp-prog-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .cp-prog-bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.10);
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .cp-prog-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #d4a36a, #38d9f5);
+  }
+  .cp-time {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    color: #8f98a6;
+    min-width: 72px;
+    text-align: right;
+  }
+  .cp-transport {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .cp-tbtns { display: flex; align-items: center; gap: 6px; }
+  .cp-tbtn {
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ece7df;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cp-tbtn:hover:not(:disabled) { border-color: #d4a36a; color: #ffffff; }
+  .cp-tbtn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .cp-tbtn.play {
+    background: rgba(56, 217, 245, 0.20);
+    border-color: rgba(56, 217, 245, 0.45);
+    color: #ffffff;
+    min-width: 68px;
+  }
+  .cp-vol {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: #88909c;
+  }
+  .cp-vol input[type="range"] {
+    width: 72px;
+    accent-color: #38d9f5;
+    cursor: pointer;
+  }
+
+  .cp-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 11px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .console-panel.minimized .cp-tabs,
+  .console-panel.minimized .cp-body {
+    display: none;
+  }
+  .cp-input {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(0, 0, 0, 0.35);
+    color: #ece7df;
+    font-size: 12px;
+    outline: none;
+    user-select: text;
+  }
+  .cp-input:focus { border-color: rgba(56, 217, 245, 0.55); }
+  .cp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 235px;
+    overflow-y: auto;
+  }
+  .cp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.03);
+    color: #c8cdd6;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .cp-row:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+  .cp-row.active {
+    background: rgba(212, 163, 106, 0.17);
+    border-color: rgba(212, 163, 106, 0.45);
+    color: #f6e7d3;
+  }
+  .cp-row-meta {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    color: #828a97;
+    white-space: nowrap;
+  }
+  .cp-section-label {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #7c8492;
+    text-transform: uppercase;
+  }
+  .cp-chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .cp-chip {
+    padding: 5px 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.03);
+    color: #9ba2ae;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .cp-chip:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+  .cp-chip.active {
+    color: #081216;
+    background: #38d9f5;
+    border-color: #38d9f5;
+    font-weight: 700;
+  }
+  .cp-bpm-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .cp-bpm-center { text-align: center; }
+  .cp-bpm-main {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: #f4efe8;
+  }
+  .cp-bpm-sub {
+    font-size: 10px;
+    color: #838c99;
+    margin-top: 2px;
+  }
+  .cp-random-btn {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(212, 163, 106, 0.45);
+    background: rgba(212, 163, 106, 0.16);
+    color: #f3e4cf;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cp-random-btn:hover { background: rgba(212, 163, 106, 0.28); color: #ffffff; }
+  #yt-beats-host {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    width: 200px;
+    height: 200px;
+    opacity: 0.001;
+    pointer-events: none;
+    z-index: -1;
   }
 
   @media (max-width: 1020px) {
@@ -386,6 +787,8 @@ function renderStudioHtml(studio, bundledJs) {
     .brand-sub { display: none; }
     .collection-switch { display: none; }
     .dock-wrap { bottom: 12px; width: calc(100vw - 24px); }
+    .char-dock { bottom: 58px; padding: 5px 8px; }
+    .console-panel { top: 64px; left: 12px; right: 12px; width: auto; max-height: 55vh; }
     .mobile-toggle { display: block; }
     .dock {
       display: none;
@@ -426,6 +829,108 @@ function renderStudioHtml(studio, bundledJs) {
   </header>
 
   <button id="btn-show" class="icon-btn" type="button">Show HUD [H]</button>
+
+  ${studio.id === 'music' ? `
+  <div id="char-dock" class="char-dock" aria-label="Character actions and console activation">
+    <span class="dock-label">Avatar</span>
+    <button class="pill-btn active" type="button" data-char="walk">Walk</button>
+    <button class="pill-btn" type="button" data-char="lounge">Lounge</button>
+    <button class="pill-btn" type="button" data-char="perform">Perform</button>
+    <button class="pill-btn" type="button" data-char="console">Console</button>
+    <div class="dock-sep"></div>
+    <button id="btn-activate-console" class="activate-btn" type="button" title="Sit at console & activate music [E]">Activate Console</button>
+  </div>
+
+  <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">
+    <div class="cp-head">
+      <div class="cp-title-wrap">
+        <span class="cp-led"></span>
+        <span class="cp-title">CONSOLE · LIVE AUDIO</span>
+      </div>
+      <div class="cp-head-btns">
+        <button id="btn-panel-min" class="cp-mini-btn" type="button" title="Minimize console panel">Minimize</button>
+        <button id="btn-panel-off" class="cp-mini-btn off" type="button" title="Deactivate console">Power Off</button>
+      </div>
+    </div>
+
+    <div class="cp-tabs">
+      <button id="tab-catalog" class="cp-tab active" type="button" data-source="catalog">HV Catalog (45)</button>
+      <button id="tab-youmix" class="cp-tab" type="button" data-source="youmix">You-Mix Beats</button>
+    </div>
+
+    <div class="cp-now">
+      <div class="cp-np-top">
+        <div class="cp-badges">
+          <span id="np-source" class="cp-badge">HV CATALOG</span>
+          <span id="np-bpm" class="cp-badge bpm">92 BPM</span>
+        </div>
+        <div id="np-bars" class="cp-bars">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div id="np-title" class="cp-track-title">500</div>
+      <div id="np-artist" class="cp-track-artist">Troy Hill</div>
+      <div id="np-status" class="cp-status"></div>
+
+      <div class="cp-prog-row">
+        <div id="np-progress-wrap" class="cp-prog-bar" title="Seek track">
+          <div id="np-progress-fill" class="cp-prog-fill"></div>
+        </div>
+        <div id="np-time" class="cp-time">0:00 / 4:11</div>
+      </div>
+
+      <div class="cp-transport">
+        <div class="cp-tbtns">
+          <button id="btn-prev" class="cp-tbtn" type="button" title="Previous Track">Prev</button>
+          <button id="btn-play" class="cp-tbtn play" type="button">Play</button>
+          <button id="btn-next" class="cp-tbtn" type="button" title="Next Track">Next</button>
+        </div>
+        <label class="cp-vol">
+          <span>Vol</span>
+          <input id="vol-slider" type="range" min="0" max="100" value="78" />
+        </label>
+      </div>
+    </div>
+
+    <div class="cp-body">
+      <div id="panel-catalog">
+        <input id="catalog-filter" class="cp-input" type="search" placeholder="Filter 45 HV catalog tracks..." style="margin-bottom:8px;" />
+        <div id="catalog-list" class="cp-list"></div>
+      </div>
+
+      <div id="panel-youmix" style="display:none; flex-direction:column; gap:10px;">
+        <div>
+          <div class="cp-section-label" style="margin-bottom:6px;">Instrumental Genre</div>
+          <div id="youmix-genres" class="cp-chip-grid"></div>
+        </div>
+
+        <div>
+          <div class="cp-section-label" style="margin-bottom:6px;">Target BPM (Steps of 10 · ±5 BPM Match)</div>
+          <div class="cp-bpm-box">
+            <button id="btn-bpm-dec" class="cp-tbtn" type="button">-10</button>
+            <div class="cp-bpm-center">
+              <div id="youmix-bpm-val" class="cp-bpm-main">140 BPM</div>
+              <div id="youmix-bpm-range" class="cp-bpm-sub">Random beat within 135–145 BPM</div>
+            </div>
+            <button id="btn-bpm-inc" class="cp-tbtn" type="button">+10</button>
+          </div>
+          <div id="youmix-bpm-pills" class="cp-chip-grid" style="margin-top:6px;"></div>
+        </div>
+
+        <button id="btn-youmix-random" class="cp-random-btn" type="button">Load Random Instrumental Beat</button>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span class="cp-section-label">Session Track Memory</span>
+            <span id="youmix-session-count" class="cp-row-meta">0 / 0</span>
+          </div>
+          <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div id="yt-beats-host"></div>
+  ` : ''}
 
   <div class="dock-wrap">
     <button id="btn-drawer" class="mobile-toggle" type="button">Studio Controls</button>

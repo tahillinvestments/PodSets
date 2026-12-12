@@ -549,7 +549,7 @@ export function createMusicRoom(textures) {
   doorTransom.position.set(2.40, 2.82, bZ1);
   boothGroup.add(doorTransom);
 
-  // Acoustic Glass Door (slightly ajar or closed with crisp steel frame & long brass pull bar)
+  // Acoustic Glass Door mounted on hinged pivot at x = 1.86 so it swings open cleanly
   const doorFrameTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.10), blackenedSteelMat);
   doorFrameTop.position.set(2.40, 2.40, bZ1);
   boothGroup.add(doorFrameTop);
@@ -559,14 +559,33 @@ export function createMusicRoom(textures) {
     jamb.position.set(dx, 1.21, bZ1);
     boothGroup.add(jamb);
   }
+
+  const boothDoorPivot = new THREE.Group();
+  boothDoorPivot.position.set(1.86, 0, bZ1);
+
   const doorGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 2.28), studioGlassMat);
-  doorGlass.position.set(2.40, 1.22, bZ1);
-  boothGroup.add(doorGlass);
+  doorGlass.position.set(0.54, 1.22, 0);
+  boothDoorPivot.add(doorGlass);
+
+  // Slim blackened-steel perimeter rails on swinging glass door leaf
+  const leafTop = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.045, 0.04), blackenedSteelMat);
+  leafTop.position.set(0.54, 2.34, 0);
+  boothDoorPivot.add(leafTop);
+
+  const leafBot = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.045, 0.04), blackenedSteelMat);
+  leafBot.position.set(0.54, 0.08, 0);
+  boothDoorPivot.add(leafBot);
+
+  const leafStile = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.30, 0.04), blackenedSteelMat);
+  leafStile.position.set(1.06, 1.21, 0);
+  boothDoorPivot.add(leafStile);
 
   // Vertical brushed-brass studio door pull handle
   const pullBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.72, 12), brushedBrassMat);
-  pullBar.position.set(2.84, 1.12, bZ1 + 0.08);
-  boothGroup.add(pullBar);
+  pullBar.position.set(0.98, 1.12, 0.075);
+  boothDoorPivot.add(pullBar);
+
+  boothGroup.add(boothDoorPivot);
 
   // Glowing RECORDING status sign above booth door
   const recSignBox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.07), blackenedSteelMat);
@@ -691,36 +710,36 @@ export function createMusicRoom(textures) {
     leg.position.set(Math.cos(a) * 0.16, 0.04, -Math.sin(a) * 0.16);
     micRig.add(leg);
   }
-  const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 1.56, 12), blackenedSteelMat);
-  standPole.position.y = 0.82;
+  const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 1.68, 12), blackenedSteelMat);
+  standPole.position.y = 0.88;
   standPole.castShadow = true;
   micRig.add(standPole);
 
   // Angled boom arm
   const boomArm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.72, 10), blackenedSteelMat);
-  boomArm.position.set(-0.18, 1.62, 0);
+  boomArm.position.set(-0.18, 1.74, 0);
   boomArm.rotation.z = Math.PI / 2 - 0.18;
   micRig.add(boomArm);
 
   // Suspended Large-Diaphragm Tube Condenser Mic (U47/U87-inspired)
   const micBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.026, 0.17, 18), brushedNickelMat);
-  micBody.position.set(-0.46, 1.54, 0);
+  micBody.position.set(-0.46, 1.66, 0);
   micRig.add(micBody);
 
   const micCapsule = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.075, 18), brushedBrassMat);
-  micCapsule.position.set(-0.46, 1.43, 0);
+  micCapsule.position.set(-0.46, 1.55, 0);
   micRig.add(micCapsule);
 
   // Shockmount spider ring
   const shockRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.006, 10, 24), blackenedSteelMat);
   shockRing.rotation.x = Math.PI / 2;
-  shockRing.position.set(-0.46, 1.56, 0);
+  shockRing.position.set(-0.46, 1.68, 0);
   micRig.add(shockRing);
 
   // Circular Mesh Pop Filter in front of mic
   const popRing = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.005, 10, 24), blackenedSteelMat);
   popRing.rotation.y = Math.PI / 2;
-  popRing.position.set(-0.56, 1.45, 0);
+  popRing.position.set(-0.56, 1.57, 0);
   micRig.add(popRing);
 
   const popMesh = new THREE.Mesh(
@@ -734,7 +753,7 @@ export function createMusicRoom(textures) {
     })
   );
   popMesh.rotation.y = Math.PI / 2;
-  popMesh.position.set(-0.56, 1.45, 0);
+  popMesh.position.set(-0.56, 1.57, 0);
   micRig.add(popMesh);
 
   boothGroup.add(micRig);
@@ -876,8 +895,11 @@ export function createMusicRoom(textures) {
 
   group.add(boothGroup);
 
+  let currentDoorAngle = 0;
+
   return {
     group,
+    walkableMeshes: [floor, boothPlatform, boothRug],
     materials: {
       warmLedMat,
       boothLedMat,
@@ -893,9 +915,27 @@ export function createMusicRoom(textures) {
       digitalLineCyan.uniforms.uActive.value = active ? 1.0 : 0.15;
       digitalLineAmber.uniforms.uActive.value = active ? 1.0 : 0.15;
     },
-    update(time) {
+    update(time, opts = {}) {
+      const dt = typeof opts.dt === 'number' ? opts.dt : 0.016;
+      const doorOpen = Boolean(opts.doorOpen);
+      const telemetry = opts.telemetry || null;
+
+      const targetAngle = doorOpen ? -Math.PI * 0.48 : 0;
+      currentDoorAngle = THREE.MathUtils.lerp(currentDoorAngle, targetAngle, Math.min(1, dt * 7.5));
+      boothDoorPivot.rotation.y = currentDoorAngle;
+
       digitalLineCyan.uniforms.uTime.value = time;
       digitalLineAmber.uniforms.uTime.value = time;
+
+      if (telemetry && telemetry.activated && telemetry.playing) {
+        digitalLineCyan.uniforms.uSpeed.value = 0.42 + (telemetry.rms || 0) * 0.72;
+        digitalLineAmber.uniforms.uSpeed.value = 0.32 + (telemetry.beatPulse || 0) * 0.65;
+        digitalLineCyan.uniforms.uActive.value = 1.0 + (telemetry.beatPulse || 0) * 0.55;
+        digitalLineAmber.uniforms.uActive.value = 1.0 + (telemetry.rms || 0) * 0.48;
+      } else {
+        digitalLineCyan.uniforms.uSpeed.value = 0.42;
+        digitalLineAmber.uniforms.uSpeed.value = 0.32;
+      }
     },
   };
 }

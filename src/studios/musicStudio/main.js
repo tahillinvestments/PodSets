@@ -22,6 +22,13 @@ import { createMusicRoom } from './room.js';
 import { createConsoleAndGear } from './consoleAndGear.js';
 import { createLoungeSpace } from './lounge.js';
 import { createMusicLighting } from './lighting.js';
+import { createStudioCharacter } from './character.js';
+import { HV_CATALOG } from './hvCatalog.js';
+import {
+  createStudioMusicEngine,
+  YOUMIX_GENRES,
+  YOUMIX_BPM_STEPS,
+} from './musicEngine.js';
 
 const CAMERA_PRESETS = {
   wide: {
@@ -32,21 +39,21 @@ const CAMERA_PRESETS = {
   },
   console: {
     label: 'Console',
-    pos: [-1.55, 1.52, 0.35],
-    target: [-1.65, 1.12, -2.15],
-    fov: 46,
+    pos: [-0.82, 1.58, 0.48],
+    target: [-1.65, 1.12, -2.05],
+    fov: 50,
   },
   lounge: {
     label: 'Lounge',
-    pos: [1.35, 1.56, 2.95],
-    target: [-2.65, 0.85, 1.55],
-    fov: 46,
+    pos: [0.35, 1.46, 1.15],
+    target: [-2.05, 0.82, 2.55],
+    fov: 48,
   },
   booth: {
     label: 'Booth',
-    pos: [5.15, 1.62, 0.58],
-    target: [2.75, 1.18, -1.85],
-    fov: 52,
+    pos: [3.85, 1.72, -0.35],
+    target: [2.40, 1.44, -1.75],
+    fov: 48,
   },
   gear: {
     label: 'Rack & Gear',
@@ -60,7 +67,20 @@ const CAMERA_PRESETS = {
     target: [-0.25, 0.85, -1.25],
     fov: 54,
   },
+  follow: {
+    label: 'Follow',
+    pos: [0.95, 1.32, 2.15],
+    target: [0.15, 0.92, -0.15],
+    fov: 48,
+  },
 };
+
+function formatClock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
 
 function init() {
   const container = document.getElementById('canvas-wrap');
@@ -115,7 +135,7 @@ function init() {
   controls.target.set(...CAMERA_PRESETS.wide.target);
   controls.enableDamping = !slowMode;
   controls.dampingFactor = 0.055;
-  controls.minDistance = 0.7;
+  controls.minDistance = 0.65;
   controls.maxDistance = 8.4;
   controls.minPolarAngle = 0.16;
   controls.maxPolarAngle = Math.PI * 0.492;
@@ -146,7 +166,7 @@ function init() {
 
   // Assemble scene layers
   const skyline = createSkyline(textures.buildings);
-  skyline.group.position.x = -1.8; // Offset to sit cleanly outside left wall at x = -5.8
+  skyline.group.position.x = -1.8;
   scene.add(skyline.group);
 
   const room = createMusicRoom(textures);
@@ -157,6 +177,9 @@ function init() {
 
   const lounge = createLoungeSpace(textures, room.materials);
   scene.add(lounge.group);
+
+  const character = createStudioCharacter();
+  scene.add(character.group);
 
   const lighting = createMusicLighting(scene, room.materials, skyline);
 
@@ -192,7 +215,28 @@ function init() {
     userInteracting: false,
     lastUserAction: -10,
     shadowRefreshUntil: 0,
+    panelMinimized: false,
+    catalogFilter: '',
   };
+
+  // Music Engine
+  let slowPlayRenderTimer = 0;
+  const musicEngine = createStudioMusicEngine({
+    onStateChange: (ms) => {
+      syncConsolePanel();
+      syncCharHUD();
+      if (slowMode) {
+        requestRender({ instantLight: true, forceScreens: true });
+        if (ms.activated && ms.isPlaying) {
+          if (slowPlayRenderTimer) clearTimeout(slowPlayRenderTimer);
+          slowPlayRenderTimer = setTimeout(() => {
+            slowPlayRenderTimer = 0;
+            requestRender({ forceScreens: true });
+          }, 800);
+        }
+      }
+    },
+  });
 
   // Smooth Camera Transition State
   const transition = {
@@ -218,16 +262,30 @@ function init() {
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, -3.75, 3.82);
   }
 
-  function renderFrame({ instantLight = false, refreshShadows = false } = {}) {
-    const now = performance.now() * 0.001;
-    clampCamera();
+  function stepWorld(dt, now, { instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
+    const telemetry = musicEngine.getTelemetry(now);
 
-    screens.update(now, state.isRecording, lighting.getAccentHex());
-    room.update(now);
-    lighting.update(0.016, now, renderer, instantLight);
-    if (refreshShadows || now < state.shadowRefreshUntil) {
+    character.update(dt, now, telemetry);
+    const doorOpen = character.isNearBoothDoor();
+
+    screens.update(now, state.isRecording, lighting.getAccentHex(), telemetry, forceScreens);
+    room.update(now, { dt, doorOpen, telemetry });
+    consoleAndGear.update(dt, now, telemetry, {
+      characterSeatedAtConsole: character.isSeatedAtConsole(),
+    });
+    lounge.update(dt, telemetry.activated && telemetry.playing);
+    lighting.update(dt, now, renderer, instantLight);
+
+    if (refreshShadows || now < state.shadowRefreshUntil || character.isMoving()) {
       renderer.shadowMap.needsUpdate = true;
     }
+    return telemetry;
+  }
+
+  function renderFrame({ instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
+    const now = performance.now() * 0.001;
+    clampCamera();
+    stepWorld(0.016, now, { instantLight, refreshShadows, forceScreens });
 
     if (composer && !slowMode) {
       composer.render();
@@ -236,7 +294,7 @@ function init() {
     }
   }
 
-  function requestRender({ instantLight = false, refreshShadows = false } = {}) {
+  function requestRender({ instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
     if (instantLight) pendingInstantLight = true;
     if (refreshShadows) pendingShadowRefresh = true;
     if (!slowMode) return;
@@ -247,31 +305,99 @@ function init() {
       const shd = pendingShadowRefresh;
       pendingInstantLight = false;
       pendingShadowRefresh = false;
-      renderFrame({ instantLight: inst, refreshShadows: shd });
+      renderFrame({ instantLight: inst, refreshShadows: shd, forceScreens: true });
     });
+  }
+
+  function getFollowTargetAndPos() {
+    const p = character.getPosition();
+    const rot = character.getRotationY();
+    if (character.isSeatedAtConsole()) {
+      return {
+        pos: new THREE.Vector3(
+          THREE.MathUtils.clamp(p.x + 1.12, -5.2, 5.2),
+          p.y + 1.48,
+          THREE.MathUtils.clamp(p.z + 1.32, -3.5, 3.6)
+        ),
+        target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
+      };
+    }
+    const angle = rot + 0.36;
+    const fx = Math.sin(angle);
+    const fz = Math.cos(angle);
+    const target = new THREE.Vector3(p.x, p.y + 0.92, p.z);
+    const pos = new THREE.Vector3(
+      THREE.MathUtils.clamp(p.x + fx * 2.45, -5.2, 5.2),
+      p.y + 1.32,
+      THREE.MathUtils.clamp(p.z + fz * 2.45, -3.5, 3.6)
+    );
+    return { pos, target };
   }
 
   function setCamera(key) {
     const preset = CAMERA_PRESETS[key];
     if (!preset) return;
     state.cameraKey = key;
+
+    let destPos = new THREE.Vector3(...preset.pos);
+    let destTarget = new THREE.Vector3(...preset.target);
+    if (key === 'follow') {
+      const f = getFollowTargetAndPos();
+      destPos = f.pos;
+      destTarget = f.target;
+    }
+
     if (slowMode) {
       transition.active = false;
-      camera.position.set(...preset.pos);
-      controls.target.set(...preset.target);
+      camera.position.copy(destPos);
+      controls.target.copy(destTarget);
       camera.fov = preset.fov;
       camera.updateProjectionMatrix();
       controls.update();
-      requestRender();
+      requestRender({ forceScreens: true });
     } else {
       transition.active = true;
       transition.progress = 0;
       transition.fromPos.copy(camera.position);
-      transition.toPos.set(...preset.pos);
+      transition.toPos.copy(destPos);
       transition.fromTarget.copy(controls.target);
-      transition.toTarget.set(...preset.target);
+      transition.toTarget.copy(destTarget);
       transition.fromFov = camera.fov;
       transition.toFov = preset.fov;
+    }
+    syncHUD();
+  }
+
+  function focusCharacter({ yawOffset = 0.25, distance = 1.65, height = 1.15, targetHeight = 1.05, fov = 44 } = {}) {
+    const p = character.getPosition();
+    const rot = character.getRotationY() + yawOffset;
+    const fx = Math.sin(rot);
+    const fz = Math.cos(rot);
+    const destPos = new THREE.Vector3(
+      THREE.MathUtils.clamp(p.x + fx * distance, -5.25, 5.25),
+      p.y + height,
+      THREE.MathUtils.clamp(p.z + fz * distance, -3.6, 3.65)
+    );
+    const destTarget = new THREE.Vector3(p.x, p.y + targetHeight, p.z);
+    state.cameraKey = 'follow';
+
+    if (slowMode) {
+      transition.active = false;
+      camera.position.copy(destPos);
+      controls.target.copy(destTarget);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      controls.update();
+      requestRender({ forceScreens: true });
+    } else {
+      transition.active = true;
+      transition.progress = 0;
+      transition.fromPos.copy(camera.position);
+      transition.toPos.copy(destPos);
+      transition.fromTarget.copy(controls.target);
+      transition.toTarget.copy(destTarget);
+      transition.fromFov = camera.fov;
+      transition.toFov = fov;
     }
     syncHUD();
   }
@@ -290,7 +416,7 @@ function init() {
   function setRecording(val) {
     state.isRecording = Boolean(val);
     room.setRecording(state.isRecording);
-    requestRender();
+    requestRender({ forceScreens: true });
     syncHUD();
   }
 
@@ -314,6 +440,46 @@ function init() {
     syncHUD();
   }
 
+  function setCharacterMode(mode, { instant = false, moveCamera = true } = {}) {
+    character.setMode(mode, { instant: instant || slowMode });
+    if (mode === 'perform') {
+      setRecording(true);
+    }
+    if (moveCamera) {
+      if (mode === 'lounge') setCamera('lounge');
+      else if (mode === 'perform') setCamera('booth');
+      else if (mode === 'console') setCamera('console');
+    }
+    if (!slowMode) {
+      state.shadowRefreshUntil = performance.now() * 0.001 + 2.5;
+    } else {
+      requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
+    }
+    syncCharHUD();
+  }
+
+  function activateConsole({ instant = false, source } = {}) {
+    character.setMode('console', { instant: instant || slowMode });
+    state.panelMinimized = false;
+    musicEngine.activate({ source });
+    setCamera('console');
+    syncCharHUD();
+    syncConsolePanel();
+    if (!slowMode) {
+      state.shadowRefreshUntil = performance.now() * 0.001 + 2.0;
+    } else {
+      requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
+    }
+  }
+
+  function deactivateConsole() {
+    musicEngine.deactivate();
+    syncCharHUD();
+    syncConsolePanel();
+    requestRender({ forceScreens: true });
+  }
+
+  // OrbitControls events
   controls.addEventListener('start', () => {
     transition.active = false;
     state.userInteracting = true;
@@ -334,7 +500,45 @@ function init() {
     if (slowMode) requestRender();
   });
 
-  // Wire HUD controls
+  // Floor Click-to-Walk Raycasting (only when not dragging OrbitControls)
+  const raycaster = new THREE.Raycaster();
+  const pointerNDC = new THREE.Vector2();
+  let pointerDownPos = null;
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+  });
+
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!pointerDownPos) return;
+    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    pointerDownPos = null;
+    if (dist >= 6) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointerNDC, camera);
+    const targets = [...room.walkableMeshes, ...lounge.walkableMeshes];
+    const hits = raycaster.intersectObjects(targets, false);
+    if (hits.length > 0) {
+      const pt = hits[0].point;
+      character.walkTo(pt.x, pt.z);
+      if (slowMode) {
+        // Snap walk step cleanly in slowMode so click-to-walk works immediately
+        for (let i = 0; i < 60 && character.isMoving(); i++) {
+          character.update(0.1, performance.now() * 0.001);
+        }
+        requestRender({ refreshShadows: true });
+      } else {
+        state.shadowRefreshUntil = performance.now() * 0.001 + 3.0;
+      }
+      syncCharHUD();
+    }
+  });
+
+  // Wire Standard HUD Controls
   const camButtons = document.querySelectorAll('[data-cam]');
   const moodButtons = document.querySelectorAll('[data-mood]');
   const btnRec = document.getElementById('btn-rec');
@@ -345,6 +549,42 @@ function init() {
   const btnMobileDrawer = document.getElementById('btn-drawer');
   const dockEl = document.getElementById('dock');
 
+  // Wire Character Action Bar & Console Panel
+  const charButtons = document.querySelectorAll('[data-char]');
+  const btnActivateConsole = document.getElementById('btn-activate-console');
+  const consolePanel = document.getElementById('console-panel');
+  const btnPanelMin = document.getElementById('btn-panel-min');
+  const btnPanelOff = document.getElementById('btn-panel-off');
+  const tabCatalog = document.getElementById('tab-catalog');
+  const tabYoumix = document.getElementById('tab-youmix');
+  const panelCatalog = document.getElementById('panel-catalog');
+  const panelYoumix = document.getElementById('panel-youmix');
+  const catalogFilterEl = document.getElementById('catalog-filter');
+  const catalogListEl = document.getElementById('catalog-list');
+  const youmixGenresEl = document.getElementById('youmix-genres');
+  const youmixBpmValEl = document.getElementById('youmix-bpm-val');
+  const youmixBpmRangeEl = document.getElementById('youmix-bpm-range');
+  const youmixBpmPillsEl = document.getElementById('youmix-bpm-pills');
+  const btnBpmDec = document.getElementById('btn-bpm-dec');
+  const btnBpmInc = document.getElementById('btn-bpm-inc');
+  const btnYoumixRandom = document.getElementById('btn-youmix-random');
+  const youmixSessionCountEl = document.getElementById('youmix-session-count');
+  const youmixHistoryEl = document.getElementById('youmix-history');
+
+  const npSourceEl = document.getElementById('np-source');
+  const npBpmEl = document.getElementById('np-bpm');
+  const npTitleEl = document.getElementById('np-title');
+  const npArtistEl = document.getElementById('np-artist');
+  const npStatusEl = document.getElementById('np-status');
+  const npProgressWrap = document.getElementById('np-progress-wrap');
+  const npProgressFill = document.getElementById('np-progress-fill');
+  const npTimeEl = document.getElementById('np-time');
+  const npBarEls = document.querySelectorAll('#np-bars span');
+  const btnPrev = document.getElementById('btn-prev');
+  const btnPlay = document.getElementById('btn-play');
+  const btnNext = document.getElementById('btn-next');
+  const volSlider = document.getElementById('vol-slider');
+
   function syncHUD() {
     camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === state.cameraKey));
     moodButtons.forEach((b) => b.classList.toggle('active', b.dataset.mood === state.moodKey));
@@ -354,6 +594,202 @@ function init() {
     btnDrift.classList.toggle('active', state.drift);
   }
 
+  function syncCharHUD() {
+    const mode = character.getMode();
+    charButtons.forEach((b) => b.classList.toggle('active', b.dataset.char === mode));
+    const ms = musicEngine.getState();
+    btnActivateConsole.classList.toggle('active', ms.activated);
+    btnActivateConsole.textContent = ms.activated ? 'Console Active' : 'Activate Console';
+  }
+
+  let renderedFilter = null;
+
+  function renderCatalogList(ms) {
+    const q = state.catalogFilter.trim().toLowerCase();
+    if (renderedFilter !== q || catalogListEl.childElementCount === 0) {
+      renderedFilter = q;
+      const filtered = HV_CATALOG.filter(
+        (t) =>
+          !q ||
+          t.title.toLowerCase().includes(q) ||
+          t.artist.toLowerCase().includes(q) ||
+          String(t.bpm).includes(q)
+      );
+      catalogListEl.innerHTML = '';
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cp-row-meta';
+        empty.style.padding = '12px';
+        empty.textContent = 'No matching tracks in HV Catalog.';
+        catalogListEl.appendChild(empty);
+      } else {
+        filtered.forEach((tr) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.trackId = tr.id;
+          btn.className = 'cp-row';
+          const nameSpan = document.createElement('span');
+          nameSpan.style.overflow = 'hidden';
+          nameSpan.style.textOverflow = 'ellipsis';
+          nameSpan.style.whiteSpace = 'nowrap';
+          nameSpan.textContent = tr.title;
+
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'cp-row-meta';
+          metaSpan.textContent = `${tr.bpm} BPM · ${formatClock(tr.duration)}`;
+
+          btn.append(nameSpan, metaSpan);
+          btn.addEventListener('click', () => {
+            musicEngine.selectCatalogTrack(tr.id, true);
+          });
+          catalogListEl.appendChild(btn);
+        });
+      }
+    }
+    const activeId = ms.source === 'catalog' ? ms.catalogTrack?.id : '';
+    catalogListEl.querySelectorAll('button.cp-row').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.trackId === activeId);
+    });
+  }
+
+  let chipsInitialized = false;
+  let renderedHistorySig = '';
+
+  function renderYouMixControls(ms) {
+    if (!chipsInitialized) {
+      chipsInitialized = true;
+      youmixGenresEl.innerHTML = '';
+      YOUMIX_GENRES.forEach((g) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.dataset.genre = g.id;
+        chip.className = 'cp-chip';
+        chip.textContent = g.label;
+        chip.addEventListener('click', () => musicEngine.setYouMixGenre(g.id));
+        youmixGenresEl.appendChild(chip);
+      });
+
+      youmixBpmPillsEl.innerHTML = '';
+      YOUMIX_BPM_STEPS.forEach((bpmVal) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.dataset.bpm = String(bpmVal);
+        pill.className = 'cp-chip';
+        pill.textContent = String(bpmVal);
+        pill.addEventListener('click', () => musicEngine.setYouMixBpm(bpmVal));
+        youmixBpmPillsEl.appendChild(pill);
+      });
+    }
+
+    youmixGenresEl.querySelectorAll('.cp-chip').forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.genre === ms.genre);
+    });
+    youmixBpmPillsEl.querySelectorAll('.cp-chip').forEach((pill) => {
+      pill.classList.toggle('active', Number(pill.dataset.bpm) === ms.targetBpm);
+    });
+
+    youmixBpmValEl.textContent = `${ms.targetBpm} BPM`;
+    youmixBpmRangeEl.textContent = `Random beat within ${ms.targetBpm - 5}–${ms.targetBpm + 5} BPM`;
+    btnBpmDec.disabled = ms.targetBpm <= 70;
+    btnBpmInc.disabled = ms.targetBpm >= 160;
+
+    // Session Memory History
+    const total = ms.sessionHistory.length;
+    const curNum = total > 0 && ms.historyIndex >= 0 ? ms.historyIndex + 1 : 0;
+    youmixSessionCountEl.textContent = `${curNum} / ${total}`;
+
+    const sig = ms.sessionHistory.map((e) => e.id).join(',') + '|' + ms.historyIndex;
+    if (sig !== renderedHistorySig) {
+      renderedHistorySig = sig;
+      youmixHistoryEl.innerHTML = '';
+      if (total === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cp-row-meta';
+        empty.style.padding = '8px 4px';
+        empty.textContent = 'No beats played yet in this session.';
+        youmixHistoryEl.appendChild(empty);
+      } else {
+        ms.sessionHistory.forEach((entry, idx) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = `cp-row${idx === ms.historyIndex ? ' active' : ''}`;
+
+          const titleSpan = document.createElement('span');
+          titleSpan.style.overflow = 'hidden';
+          titleSpan.style.textOverflow = 'ellipsis';
+          titleSpan.style.whiteSpace = 'nowrap';
+          titleSpan.textContent = `${idx + 1}. ${entry.title}`;
+
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'cp-row-meta';
+          metaSpan.textContent = `${entry.bpm} BPM`;
+
+          row.append(titleSpan, metaSpan);
+          row.addEventListener('click', () => musicEngine.jumpToSessionIndex(idx));
+          youmixHistoryEl.appendChild(row);
+        });
+      }
+    }
+  }
+
+  function syncConsolePanel() {
+    const ms = musicEngine.getState();
+    consolePanel.classList.toggle('open', ms.activated);
+    consolePanel.classList.toggle('minimized', state.panelMinimized);
+    btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
+
+    tabCatalog.classList.toggle('active', ms.source === 'catalog');
+    tabYoumix.classList.toggle('active', ms.source === 'youmix');
+    panelCatalog.style.display = ms.source === 'catalog' ? 'block' : 'none';
+    panelYoumix.style.display = ms.source === 'youmix' ? 'flex' : 'none';
+
+    if (ms.source === 'catalog') {
+      const tr = ms.catalogTrack;
+      npSourceEl.textContent = 'HV CATALOG';
+      npBpmEl.textContent = `${tr?.bpm || 100} BPM`;
+      npTitleEl.textContent = tr?.title || 'Select Track';
+      npArtistEl.textContent = tr?.artist || 'Troy Hill';
+    } else {
+      const b = ms.currentBeat;
+      npSourceEl.textContent = 'YOU-MIX BEATS';
+      npBpmEl.textContent = b ? `${b.bpm} BPM` : `${ms.targetBpm} BPM`;
+      npTitleEl.textContent = b ? b.title : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`;
+      npArtistEl.textContent = b ? b.author : 'Instrumental Beats Engine';
+    }
+
+    const statusMsg = ms.error || (ms.isLoading ? 'Loading audio stream...' : '');
+    npStatusEl.textContent = statusMsg;
+    npStatusEl.classList.toggle('visible', Boolean(statusMsg));
+
+    btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
+    btnPrev.disabled = !ms.canGoPrev;
+    volSlider.value = String(Math.round(ms.volume * 100));
+
+    updateNowPlayingProgress(ms, null);
+    renderCatalogList(ms);
+    renderYouMixControls(ms);
+  }
+
+  function updateNowPlayingProgress(ms, telemetry) {
+    const cur = telemetry ? telemetry.currentTime : ms.currentTime;
+    const dur = telemetry ? telemetry.duration : ms.duration;
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+    npProgressFill.style.width = `${pct.toFixed(1)}%`;
+    npTimeEl.textContent = `${formatClock(cur)} / ${formatClock(dur)}`;
+
+    if (telemetry && telemetry.playing) {
+      npBarEls.forEach((bar, i) => {
+        const val = telemetry.bands24[(i * 3) % 24] || 0.1;
+        bar.style.height = `${Math.round(3 + val * 11)}px`;
+      });
+    } else {
+      npBarEls.forEach((bar) => {
+        bar.style.height = '3px';
+      });
+    }
+  }
+
+  // Event bindings
   camButtons.forEach((b) => b.addEventListener('click', () => setCamera(b.dataset.cam)));
   moodButtons.forEach((b) => b.addEventListener('click', () => setMood(b.dataset.mood)));
   btnRec.addEventListener('click', () => setRecording(!state.isRecording));
@@ -361,20 +797,134 @@ function init() {
   btnDrift.addEventListener('click', () => setDrift(!state.drift));
   btnHide.addEventListener('click', () => toggleUI(true));
   btnShow.addEventListener('click', () => toggleUI(false));
-  btnMobileDrawer.addEventListener('click', () => {
-    dockEl.classList.toggle('open');
+  btnMobileDrawer.addEventListener('click', () => dockEl.classList.toggle('open'));
+
+  charButtons.forEach((b) => {
+    b.addEventListener('click', () => {
+      const m = b.dataset.char;
+      setCharacterMode(m, { moveCamera: true });
+    });
   });
 
+  btnActivateConsole.addEventListener('click', () => {
+    const ms = musicEngine.getState();
+    if (!ms.activated) {
+      activateConsole();
+    } else if (state.panelMinimized) {
+      state.panelMinimized = false;
+      character.setMode('console', { instant: slowMode });
+      setCamera('console');
+      syncConsolePanel();
+    } else {
+      deactivateConsole();
+    }
+  });
+
+  btnPanelMin.addEventListener('click', () => {
+    state.panelMinimized = !state.panelMinimized;
+    syncConsolePanel();
+  });
+  btnPanelOff.addEventListener('click', () => deactivateConsole());
+  tabCatalog.addEventListener('click', () => musicEngine.setSource('catalog'));
+  tabYoumix.addEventListener('click', () => musicEngine.setSource('youmix'));
+  btnPrev.addEventListener('click', () => musicEngine.prevTrack());
+  btnPlay.addEventListener('click', () => musicEngine.togglePlay());
+  btnNext.addEventListener('click', () => musicEngine.nextTrack());
+  volSlider.addEventListener('input', (e) => musicEngine.setVolume(Number(e.target.value) / 100));
+
+  npProgressWrap.addEventListener('click', (e) => {
+    const rect = npProgressWrap.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const ms = musicEngine.getState();
+    musicEngine.seekTo(frac * (ms.duration || 1));
+  });
+
+  catalogFilterEl.addEventListener('input', (e) => {
+    state.catalogFilter = e.target.value;
+    renderCatalogList(musicEngine.getState());
+  });
+
+  btnBpmDec.addEventListener('click', () => musicEngine.stepYouMixBpm(-10));
+  btnBpmInc.addEventListener('click', () => musicEngine.stepYouMixBpm(10));
+  btnYoumixRandom.addEventListener('click', () => musicEngine.loadRandomYouMixBeat(true));
+
+  // Keyboard Controls (WASD/Arrows walk, E activate console, 1-7 cams, H HUD, Space REC)
+  const keysDown = new Set();
+
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const lower = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(lower)) {
+      keysDown.add(lower);
+      if (slowMode) {
+        handleKeyboardWalk(0.08);
+        requestRender({ refreshShadows: true });
+      }
+      return;
+    }
+
     const keys = Object.keys(CAMERA_PRESETS);
-    if (e.key >= '1' && e.key <= '6') setCamera(keys[Number(e.key) - 1]);
-    else if (e.key.toLowerCase() === 'h') toggleUI();
-    else if (e.code === 'Space') {
+    if (e.key >= '1' && e.key <= String(keys.length)) {
+      setCamera(keys[Number(e.key) - 1]);
+    } else if (lower === 'h') {
+      toggleUI();
+    } else if (lower === 'e') {
+      const ms = musicEngine.getState();
+      if (ms.activated && character.isSeatedAtConsole()) {
+        deactivateConsole();
+      } else {
+        activateConsole();
+      }
+    } else if (e.code === 'Space') {
       e.preventDefault();
       setRecording(!state.isRecording);
     }
   });
+
+  window.addEventListener('keyup', (e) => {
+    keysDown.delete(e.key.toLowerCase());
+  });
+
+  const camForward = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
+  const upVec = new THREE.Vector3(0, 1, 0);
+
+  function handleKeyboardWalk(dt) {
+    if (keysDown.size === 0) return false;
+    camera.getWorldDirection(camForward);
+    camForward.y = 0;
+    if (camForward.lengthSq() < 1e-5) camForward.set(0, 0, -1);
+    camForward.normalize();
+    camRight.crossVectors(camForward, upVec).normalize();
+
+    let mx = 0;
+    let mz = 0;
+    if (keysDown.has('w') || keysDown.has('arrowup')) {
+      mx += camForward.x;
+      mz += camForward.z;
+    }
+    if (keysDown.has('s') || keysDown.has('arrowdown')) {
+      mx -= camForward.x;
+      mz -= camForward.z;
+    }
+    if (keysDown.has('d') || keysDown.has('arrowright')) {
+      mx += camRight.x;
+      mz += camRight.z;
+    }
+    if (keysDown.has('a') || keysDown.has('arrowleft')) {
+      mx -= camRight.x;
+      mz -= camRight.z;
+    }
+
+    if (mx !== 0 || mz !== 0) {
+      character.moveByDirection(mx, mz, dt);
+      syncCharHUD();
+      return true;
+    }
+    return false;
+  }
 
   function handleResize() {
     const w = window.innerWidth;
@@ -397,19 +947,57 @@ function init() {
     setHaze,
     setDrift,
     toggleUI,
+    setCharacterMode,
+    walkTo: (x, z) => {
+      character.walkTo(x, z);
+      syncCharHUD();
+      requestRender({ refreshShadows: true });
+    },
+    focusCharacter,
+    activateConsole,
+    deactivateConsole,
+    setMusicSource: (src) => musicEngine.setSource(src),
+    selectCatalogTrack: (idOrIdx, autoplay = true) => musicEngine.selectCatalogTrack(idOrIdx, autoplay),
+    setYouMixGenre: (g) => musicEngine.setYouMixGenre(g),
+    setYouMixBpm: (b) => musicEngine.setYouMixBpm(b),
+    loadRandomYouMixBeat: (autoplay = true) => musicEngine.loadRandomYouMixBeat(autoplay),
+    nextTrack: () => musicEngine.nextTrack(),
+    prevTrack: () => musicEngine.prevTrack(),
+    togglePlay: () => musicEngine.togglePlay(),
+    getCharacterState: () => ({
+      mode: character.getMode(),
+      activePose: character.getActivePose(),
+      isMoving: character.isMoving(),
+      isSeatedAtConsole: character.isSeatedAtConsole(),
+      position: character.getPosition().toArray(),
+      rotationY: character.getRotationY(),
+    }),
+    getMusicState: () => musicEngine.getState(),
     getState: () => ({ ...state, slowMode }),
   };
 
   syncHUD();
+  syncCharHUD();
+  syncConsolePanel();
 
   if (slowMode) {
-    renderFrame({ instantLight: true, refreshShadows: true });
+    renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });
+    // Lightweight DOM progress update only in slowMode so software WebGL stays responsive
+    setInterval(() => {
+      const ms = musicEngine.getState();
+      if (ms.activated && ms.isPlaying) {
+        const now = performance.now() * 0.001;
+        const tel = musicEngine.getTelemetry(now);
+        updateNowPlayingProgress(ms, tel);
+      }
+    }, 500);
     return;
   }
 
   let lastTime = performance.now() * 0.001;
   let prevRafStart = 0;
   let slowFrames = 0;
+  let lastUiProgressSync = 0;
 
   function animate() {
     if (slowMode) return;
@@ -424,7 +1012,15 @@ function init() {
         controls.enableDamping = false;
         state.drift = false;
         syncHUD();
-        renderFrame({ instantLight: true, refreshShadows: true });
+        renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });
+        setInterval(() => {
+          const ms = musicEngine.getState();
+          if (ms.activated && ms.isPlaying) {
+            const now = performance.now() * 0.001;
+            const tel = musicEngine.getTelemetry(now);
+            updateNowPlayingProgress(ms, tel);
+          }
+        }, 500);
         return;
       }
     }
@@ -433,6 +1029,8 @@ function init() {
     const now = t0 * 0.001;
     const dt = Math.min(0.05, Math.max(0.001, now - lastTime));
     lastTime = now;
+
+    handleKeyboardWalk(dt);
 
     if (transition.active) {
       transition.progress = Math.min(1, transition.progress + dt / transition.duration);
@@ -446,6 +1044,10 @@ function init() {
         camera.updateProjectionMatrix();
       }
       if (t >= 1) transition.active = false;
+    } else if (state.cameraKey === 'follow' && !state.userInteracting) {
+      const f = getFollowTargetAndPos();
+      camera.position.lerp(f.pos, Math.min(1, dt * 3.8));
+      controls.target.lerp(f.target, Math.min(1, dt * 5.2));
     } else if (state.drift && !state.userInteracting && now - state.lastUserAction > 4.0) {
       camera.position.x += Math.cos(now * 0.34) * 0.00045;
       camera.position.y += Math.sin(now * 0.26) * 0.00018;
@@ -454,11 +1056,10 @@ function init() {
     controls.update();
     clampCamera();
 
-    screens.update(now, state.isRecording, lighting.getAccentHex());
-    room.update(now);
-    lighting.update(dt, now, renderer, false);
-    if (now < state.shadowRefreshUntil) {
-      renderer.shadowMap.needsUpdate = true;
+    const telemetry = stepWorld(dt, now);
+    if (telemetry.activated && now - lastUiProgressSync > 0.12) {
+      lastUiProgressSync = now;
+      updateNowPlayingProgress(musicEngine.getState(), telemetry);
     }
 
     composer.render();

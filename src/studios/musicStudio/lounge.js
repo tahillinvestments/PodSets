@@ -443,5 +443,15 @@ export function createLoungeSpace(textures, roomMaterials) {
 
   group.add(planter);
 
-  return { group };
+  return {
+    group,
+    walkableMeshes: [rug],
+    update(dt = 0.016, isPlaying = false) {
+      if (isPlaying) {
+        const spin = dt * 1.85;
+        vinylDisc.rotation.y -= spin;
+        vinylLabel.rotation.y -= spin;
+      }
+    },
+  };
 }

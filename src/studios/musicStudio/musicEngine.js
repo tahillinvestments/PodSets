@@ -1,0 +1,1142 @@
+import { HV_CATALOG, getCatalogTrackUrls } from './hvCatalog.js';
+
+export const YOUMIX_GENRES = [
+  { id: 'all', label: 'All' },
+  { id: 'trap', label: 'Trap' },
+  { id: 'hiphop', label: 'Hip Hop' },
+  { id: 'rnb', label: 'R&B' },
+  { id: 'pop', label: 'Pop' },
+  { id: '70s', label: '70s Soul' },
+  { id: '80s', label: '80s R&B' },
+  { id: '90s', label: '90s R&B' },
+  { id: 'lofi', label: 'Lo-Fi' },
+  { id: 'afrobeats', label: 'Afrobeats' },
+];
+
+export const YOUMIX_BPM_STEPS = [70, 80, 90, 100, 110, 120, 130, 140, 150, 160];
+
+const YOUMIX_SEARCH_BASE = 'https://you-mix.vercel.app/api/search';
+const SESSION_STORAGE_KEY = 'studio05_youmix_session_v1';
+
+// Curated offline/fallback instrumental beats if network search returns <2 or offline
+const BACKUP_BEATS = [
+  { id: '18AuJunWPJo', title: 'Hard Trap Beat (140 BPM)', author: 'Deadbeat', bpm: 140, durationSeconds: 172, genre: 'trap' },
+  { id: '34VeDHWX1l0', title: 'Freestyle Type Beat - Easy (140 BPM)', author: 'Beatpatch', bpm: 140, durationSeconds: 155, genre: 'trap' },
+  { id: 'aqddv4Ufb3k', title: '808 Mafia Type Beat - TRENDSETTER', author: 'YMP Cash Beatz', bpm: 130, durationSeconds: 112, genre: 'trap' },
+  { id: '-qn13ClyIn0', title: 'Slum Village x J Dilla Type Beat - Flow', author: 'dLoraabeatz', bpm: 90, durationSeconds: 87, genre: 'hiphop' },
+  { id: 'kQ4Vp-4ucos', title: '90 BPM Old School Boom Bap Type Beat - ONE DAY', author: 'Cultxre', bpm: 90, durationSeconds: 171, genre: 'hiphop' },
+  { id: 'YFb4VJ1BA84', title: 'Soul Boom Bap x Chill Jazz Type Beat - One Chance', author: 'Rama Low', bpm: 85, durationSeconds: 200, genre: 'hiphop' },
+  { id: '5qap5aO4i9A', title: 'Lofi Hip Hop Study Beat (80 BPM)', author: 'Lofi Beats', bpm: 80, durationSeconds: 180, genre: 'lofi' },
+  { id: 'jfKfPfyJRdk', title: 'Chill Lofi Instrumental Beat (85 BPM)', author: 'Lofi Beats', bpm: 85, durationSeconds: 180, genre: 'lofi' },
+];
+
+function parseBpmFromTitle(title) {
+  if (!title) return null;
+  const patterns = [
+    /(\d{2,3})\s*bpm/i,
+    /bpm[:\s\-]*(\d{2,3})/i,
+    /tempo[:\s\-]*(\d{2,3})/i,
+    /(\d{2,3})\s*tempo/i,
+  ];
+  for (const p of patterns) {
+    const m = title.match(p);
+    if (m) {
+      const val = parseInt(m[1], 10);
+      if (val >= 40 && val <= 250) return val;
+    }
+  }
+  return null;
+}
+
+function isInstrumentalBeat(item) {
+  const title = String(item?.title || '');
+  if (!title) return false;
+  // Reject vocals, acapellas, mixes, compilations, and full official videos
+  if (/acapella|a\s*cappella|vocals?\s*only|isolated\s*vocals?|\bmix(es)?\b|playlist|non\s*stop|official\s*(music\s*)?video|lyrics/i.test(title)) {
+    return false;
+  }
+  if (item.contentType === 'beats') return true;
+  return /\bbeat\b|type\s*beat|instrumental|\binstr\b|loop\s*kit|drum\s*loop|drums?\s*loop/i.test(title);
+}
+
+function filterInstrumentalBeats(items, targetBpm, tolerance = 5) {
+  if (!Array.isArray(items)) return [];
+  const out = [];
+  for (const item of items) {
+    if (!item || !item.id) continue;
+    const dur = Number(item.durationSeconds ?? item.duration ?? 0);
+    if (dur < 60 || dur > 690) continue;
+    if (!isInstrumentalBeat(item)) continue;
+    const rawBpm = Number(item.bpm) || parseBpmFromTitle(item.title || '');
+    if (!rawBpm || Math.abs(rawBpm - targetBpm) > tolerance) continue;
+    out.push({
+      id: String(item.id),
+      title: String(item.title || 'Instrumental Beat'),
+      author: String(item.author || item.artist || 'YouTube Beats'),
+      bpm: Math.round(rawBpm),
+      durationSeconds: dur,
+      thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`,
+    });
+  }
+  return out;
+}
+
+export function createStudioMusicEngine({ onStateChange } = {}) {
+  const state = {
+    activated: false,
+    source: 'catalog', // 'catalog' | 'youmix'
+    isPlaying: false,
+    isLoading: false,
+    error: '',
+    volume: 0.78,
+    currentTime: 0,
+    duration: HV_CATALOG[0]?.duration || 0,
+
+    // HV Catalog
+    catalogIndex: 0,
+    catalogTrack: HV_CATALOG[0],
+
+    // You-Mix Simplified Beats
+    genre: 'trap',
+    targetBpm: 140,
+    sessionHistory: [],
+    historyIndex: -1,
+    currentBeat: null,
+  };
+
+  // Restore You-Mix session memory from sessionStorage
+  try {
+    const savedRaw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (savedRaw) {
+      const saved = JSON.parse(savedRaw);
+      if (Array.isArray(saved.sessionHistory) && saved.sessionHistory.length > 0) {
+        state.sessionHistory = saved.sessionHistory;
+        const idx = typeof saved.historyIndex === 'number' ? saved.historyIndex : saved.sessionHistory.length - 1;
+        state.historyIndex = Math.max(0, Math.min(saved.sessionHistory.length - 1, idx));
+        state.currentBeat = state.sessionHistory[state.historyIndex] || null;
+        if (saved.genre && YOUMIX_GENRES.some((g) => g.id === saved.genre)) {
+          state.genre = saved.genre;
+        }
+        if (saved.targetBpm && YOUMIX_BPM_STEPS.includes(saved.targetBpm)) {
+          state.targetBpm = saved.targetBpm;
+        }
+      }
+    }
+  } catch (_) {}
+
+  function persistSession() {
+    try {
+      sessionStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({
+          genre: state.genre,
+          targetBpm: state.targetBpm,
+          sessionHistory: state.sessionHistory,
+          historyIndex: state.historyIndex,
+        })
+      );
+    } catch (_) {}
+  }
+
+  function emitChange() {
+    if (typeof onStateChange === 'function') {
+      onStateChange(getState());
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. HV CATALOG WEB AUDIO + <audio> ELEMENT
+  // ---------------------------------------------------------------------------
+  const audio = document.createElement('audio');
+  audio.crossOrigin = 'anonymous';
+  audio.preload = 'metadata';
+
+  let audioCtx = null;
+  let analyser = null;
+  let gainNode = null;
+  let mediaSrc = null;
+  let freqData = null;
+  let timeData = null;
+  let catalogUrlList = [];
+  let catalogUrlAttempt = 0;
+
+  function ensureAudioGraph() {
+    if (audioCtx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioCtx = new AudioCtx();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.78;
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = state.volume;
+    try {
+      mediaSrc = audioCtx.createMediaElementSource(audio);
+      mediaSrc.connect(analyser);
+      analyser.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+      timeData = new Uint8Array(analyser.fftSize);
+    } catch (err) {
+      console.warn('[musicEngine] MediaElementAudioSource fallback:', err);
+      audio.volume = state.volume;
+    }
+  }
+
+  function resumeAudioGraph() {
+    ensureAudioGraph();
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (state.source === 'catalog' && Number.isFinite(audio.duration) && audio.duration > 0) {
+      state.duration = audio.duration;
+      emitChange();
+    }
+  });
+
+  audio.addEventListener('timeupdate', () => {
+    if (state.source === 'catalog') {
+      state.currentTime = audio.currentTime || 0;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        state.duration = audio.duration;
+      }
+    }
+  });
+
+  audio.addEventListener('playing', () => {
+    if (state.source === 'catalog') {
+      state.isLoading = false;
+      state.isPlaying = true;
+      state.error = '';
+      emitChange();
+    }
+  });
+
+  audio.addEventListener('pause', () => {
+    if (state.source === 'catalog' && !audio.ended) {
+      state.isPlaying = false;
+      emitChange();
+    }
+  });
+
+  audio.addEventListener('ended', () => {
+    if (state.source === 'catalog' && state.activated) {
+      nextTrack();
+    }
+  });
+
+  audio.addEventListener('error', () => {
+    if (state.source !== 'catalog') return;
+    if (catalogUrlAttempt + 1 < catalogUrlList.length) {
+      catalogUrlAttempt++;
+      audio.crossOrigin = 'anonymous';
+      audio.src = catalogUrlList[catalogUrlAttempt];
+      audio.load();
+      if (state.isPlaying) {
+        audio.play().catch(() => {});
+      }
+    } else {
+      state.isLoading = false;
+      state.isPlaying = false;
+      state.error = `Could not stream "${state.catalogTrack?.title || 'track'}"`;
+      emitChange();
+    }
+  });
+
+  function loadCatalogIndex(index, autoplay = true) {
+    const len = HV_CATALOG.length;
+    const normalized = ((index % len) + len) % len;
+    const track = HV_CATALOG[normalized];
+    state.catalogIndex = normalized;
+    state.catalogTrack = track;
+    state.currentTime = 0;
+    state.duration = track.duration || 0;
+    state.error = '';
+
+    catalogUrlList = getCatalogTrackUrls(track);
+    catalogUrlAttempt = 0;
+
+    pauseYouTubeInternal();
+    audio.pause();
+    audio.crossOrigin = 'anonymous';
+    audio.src = catalogUrlList[0] || '';
+    audio.load();
+
+    if (autoplay && state.activated) {
+      state.isLoading = true;
+      state.isPlaying = true;
+      resumeAudioGraph();
+      audio.play().catch((err) => {
+        if (err && err.name === 'NotAllowedError') {
+          state.isPlaying = false;
+          state.isLoading = false;
+          emitChange();
+        }
+      });
+    } else {
+      state.isLoading = false;
+      state.isPlaying = false;
+    }
+    emitChange();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. SIMPLIFIED YOU-MIX INSTRUMENTAL BEATS ENGINE + YOUTUBE IFRAME API
+  // ---------------------------------------------------------------------------
+  const candidateCache = new Map(); // `${genre}:${bpm}` -> Array<beat>
+  const playedIds = new Set();
+  const pageTracker = new Map(); // `${genre}:${bpm}` -> nextPageNumber
+  let ytApiReady = false;
+  let ytApiLoading = false;
+  let ytPlayer = null;
+  let pendingVideoId = '';
+  let wantAutoplayAfterReady = false;
+  let errorRetryCount = 0;
+  let ytPollLastTime = 0;
+  let ytPollTimestamp = 0;
+  let beatLoadSeq = 0;
+
+  function ensureYouTubeApi() {
+    if (window.YT && window.YT.Player) {
+      ytApiReady = true;
+      return Promise.resolve();
+    }
+    if (ytApiLoading) {
+      return new Promise((resolve) => {
+        const check = () => {
+          if (window.YT && window.YT.Player) {
+            ytApiReady = true;
+            resolve();
+          } else {
+            setTimeout(check, 80);
+          }
+        };
+        check();
+      });
+    }
+    ytApiLoading = true;
+    return new Promise((resolve) => {
+      const prevCb = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (typeof prevCb === 'function') prevCb();
+        ytApiReady = true;
+        resolve();
+      };
+      if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        tag.onerror = () => resolve();
+        document.head.appendChild(tag);
+      }
+      setTimeout(() => {
+        if (window.YT && window.YT.Player) ytApiReady = true;
+        resolve();
+      }, 4500);
+    });
+  }
+
+  function ensureYouTubePlayer(initialVideoId) {
+    if (ytPlayer) return;
+    if (!ytApiReady || !window.YT || !window.YT.Player) return;
+    const hostEl = document.getElementById('yt-beats-host');
+    if (!hostEl) return;
+
+    try {
+      ytPlayer = new window.YT.Player('yt-beats-host', {
+        height: '200',
+        width: '200',
+        videoId: initialVideoId || '',
+        playerVars: {
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+        },
+        events: {
+          onReady: () => {
+            try {
+              ytPlayer.setVolume(Math.round(state.volume * 100));
+            } catch (_) {}
+            const targetId = pendingVideoId || initialVideoId;
+            if (targetId && state.source === 'youmix') {
+              try {
+                if (wantAutoplayAfterReady && state.activated) {
+                  ytPlayer.loadVideoById({ videoId: targetId });
+                } else {
+                  ytPlayer.cueVideoById({ videoId: targetId });
+                }
+              } catch (_) {}
+            }
+          },
+          onStateChange: (e) => {
+            if (state.source !== 'youmix') return;
+            const YTState = window.YT?.PlayerState || { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+            if (e.data === YTState.PLAYING) {
+              errorRetryCount = 0;
+              state.isLoading = false;
+              state.isPlaying = true;
+              state.error = '';
+              try {
+                const dur = ytPlayer.getDuration();
+                if (dur > 0) state.duration = dur;
+                ytPollLastTime = ytPlayer.getCurrentTime() || 0;
+                ytPollTimestamp = performance.now();
+              } catch (_) {}
+              emitChange();
+            } else if (e.data === YTState.PAUSED) {
+              state.isLoading = false;
+              state.isPlaying = false;
+              emitChange();
+            } else if (e.data === YTState.ENDED) {
+              state.isPlaying = false;
+              if (state.activated) {
+                nextTrack();
+              } else {
+                emitChange();
+              }
+            } else if (e.data === YTState.BUFFERING) {
+              state.isLoading = true;
+              emitChange();
+            }
+          },
+          onError: (e) => {
+            if (state.source !== 'youmix') return;
+            const badId = state.currentBeat?.id;
+            if (badId) {
+              for (const [k, list] of candidateCache.entries()) {
+                candidateCache.set(
+                  k,
+                  list.filter((b) => b.id !== badId)
+                );
+              }
+            }
+            if (errorRetryCount < 4) {
+              errorRetryCount++;
+              loadRandomYouMixBeat(state.isPlaying || state.activated, { replaceCurrent: true });
+            } else {
+              state.isLoading = false;
+              state.isPlaying = false;
+              state.error = `YouTube error (${e?.data ?? 'unavailable'}) — try Next Beat`;
+              emitChange();
+            }
+          },
+        },
+      });
+    } catch (err) {
+      console.warn('[musicEngine] YT Player creation failed:', err);
+    }
+  }
+
+  function pauseYouTubeInternal() {
+    wantAutoplayAfterReady = false;
+    if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+      try {
+        ytPlayer.pauseVideo();
+      } catch (_) {}
+    }
+  }
+
+  async function fetchBeatCandidates(genre, targetBpm, page = 1) {
+    const key = `${genre}:${targetBpm}`;
+    const existing = candidateCache.get(key) || [];
+
+    const querySearch = async (queryBpm, pageNum) => {
+      const url = `${YOUMIX_SEARCH_BASE}?q=&genre=${encodeURIComponent(genre)}&mood=&contentType=beats&speedLockBpm=${encodeURIComponent(String(queryBpm))}&freestyle=false&page=${pageNum}`;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        return Array.isArray(json) ? json : [];
+      } finally {
+        clearTimeout(t);
+      }
+    };
+
+    try {
+      const rawPrimary = await querySearch(targetBpm, page);
+      let strictMatches = filterInstrumentalBeats(rawPrimary, targetBpm, 5);
+
+      // If < 4 strict matches within +-5 BPM, fetch page+1 AND an offset BPM inside [target-5, target+5]
+      let rawSecondary = [];
+      let rawNextPage = [];
+      if (strictMatches.length < 4) {
+        const offsets = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+        const randOffset = offsets[Math.floor(Math.random() * offsets.length)];
+        const [secRes, nextRes] = await Promise.allSettled([
+          querySearch(targetBpm + randOffset, 1),
+          querySearch(targetBpm, page + 1),
+        ]);
+        if (secRes.status === 'fulfilled') rawSecondary = secRes.value;
+        if (nextRes.status === 'fulfilled') rawNextPage = nextRes.value;
+
+        strictMatches = [
+          ...strictMatches,
+          ...filterInstrumentalBeats(rawSecondary, targetBpm, 5),
+          ...filterInstrumentalBeats(rawNextPage, targetBpm, 5),
+        ];
+      }
+
+      // Only if strict +-5 yields 0 after fetches, relax to +-8 BPM for that batch
+      let combinedNew = strictMatches;
+      if (combinedNew.length === 0) {
+        combinedNew = [
+          ...filterInstrumentalBeats(rawPrimary, targetBpm, 8),
+          ...filterInstrumentalBeats(rawSecondary, targetBpm, 8),
+          ...filterInstrumentalBeats(rawNextPage, targetBpm, 8),
+        ];
+      }
+
+      // Merge & deduplicate with existing cache
+      const seen = new Set(existing.map((b) => b.id));
+      const merged = [...existing];
+      for (const b of combinedNew) {
+        if (!seen.has(b.id)) {
+          seen.add(b.id);
+          merged.push(b);
+        }
+      }
+      // If still < 2 items, supplement with curated backups matching +-5 BPM
+      if (merged.length < 2) {
+        for (const b of BACKUP_BEATS) {
+          if (!seen.has(b.id) && (genre === 'all' || b.genre === genre) && Math.abs(b.bpm - targetBpm) <= 5) {
+            seen.add(b.id);
+            merged.push(b);
+          }
+        }
+      }
+      candidateCache.set(key, merged);
+      return merged;
+    } catch (err) {
+      console.warn('[musicEngine] YouMix search failed, using backup beats:', err?.message || err);
+      const strictBackup = BACKUP_BEATS.filter(
+        (b) => (genre === 'all' || b.genre === genre) && Math.abs(b.bpm - targetBpm) <= 5
+      );
+      if (strictBackup.length > 0) return strictBackup;
+      const bpmBackup = BACKUP_BEATS.filter((b) => Math.abs(b.bpm - targetBpm) <= 10);
+      return bpmBackup.length > 0 ? bpmBackup : BACKUP_BEATS;
+    }
+  }
+
+  function applyYouMixBeat(beat, autoplay = true, { fromRetry = false } = {}) {
+    if (!beat) return;
+    if (!fromRetry) errorRetryCount = 0;
+    const seq = ++beatLoadSeq;
+    state.currentBeat = beat;
+    state.currentTime = 0;
+    state.duration = beat.durationSeconds || 180;
+    state.error = '';
+    ytPollLastTime = 0;
+    ytPollTimestamp = performance.now();
+
+    audio.pause();
+    pendingVideoId = beat.id;
+    wantAutoplayAfterReady = Boolean(autoplay && state.activated);
+
+    if (autoplay && state.activated) {
+      state.isPlaying = true;
+      state.isLoading = true;
+    } else {
+      state.isPlaying = false;
+      state.isLoading = false;
+    }
+
+    ensureYouTubeApi().then(() => {
+      if (seq !== beatLoadSeq || state.source !== 'youmix') return;
+      if (!ytPlayer) {
+        ensureYouTubePlayer(beat.id);
+      } else if (typeof ytPlayer.loadVideoById === 'function') {
+        try {
+          if (wantAutoplayAfterReady) {
+            ytPlayer.loadVideoById({ videoId: beat.id });
+          } else {
+            ytPlayer.cueVideoById({ videoId: beat.id });
+          }
+        } catch (_) {}
+      }
+    });
+
+    emitChange();
+  }
+
+  async function loadRandomYouMixBeat(autoplay = true, { replaceCurrent = false } = {}) {
+    const reqGenre = state.genre;
+    const reqBpm = state.targetBpm;
+    const reqSeq = ++beatLoadSeq;
+
+    state.isLoading = true;
+    state.error = '';
+    emitChange();
+
+    const key = `${reqGenre}:${reqBpm}`;
+    const page = pageTracker.get(key) || 1;
+
+    let pool = candidateCache.get(key) || [];
+    let unplayed = pool.filter((b) => !playedIds.has(b.id) && b.id !== state.currentBeat?.id);
+
+    if (unplayed.length === 0) {
+      pool = await fetchBeatCandidates(reqGenre, reqBpm, page);
+      if (reqSeq !== beatLoadSeq) return null; // Newer track request took over
+      pageTracker.set(key, page + 1);
+      unplayed = pool.filter((b) => !playedIds.has(b.id) && b.id !== state.currentBeat?.id);
+    }
+
+    if (unplayed.length === 0 && pool.length > 0) {
+      const curId = state.currentBeat?.id;
+      pool.forEach((b) => playedIds.delete(b.id));
+      unplayed = pool.filter((b) => b.id !== curId);
+      if (unplayed.length === 0) unplayed = pool;
+    }
+
+    if (unplayed.length === 0) {
+      state.isLoading = false;
+      state.isPlaying = false;
+      state.error = `No instrumental beats found near ${reqBpm} BPM`;
+      emitChange();
+      return null;
+    }
+
+    const chosen = unplayed[Math.floor(Math.random() * unplayed.length)];
+    playedIds.add(chosen.id);
+
+    const entry = {
+      ...chosen,
+      genre: reqGenre,
+      targetBpm: reqBpm,
+      playedAt: Date.now(),
+    };
+
+    if (replaceCurrent && state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length) {
+      state.sessionHistory[state.historyIndex] = entry;
+    } else {
+      if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
+        state.sessionHistory = state.sessionHistory.slice(0, state.historyIndex + 1);
+      }
+      state.sessionHistory.push(entry);
+      state.historyIndex = state.sessionHistory.length - 1;
+    }
+    persistSession();
+
+    applyYouMixBeat(entry, autoplay, { fromRetry: replaceCurrent });
+    return entry;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. PUBLIC CONTROLS
+  // ---------------------------------------------------------------------------
+  function activate({ source } = {}) {
+    state.activated = true;
+    if (source && (source === 'catalog' || source === 'youmix')) {
+      state.source = source;
+    }
+    resumeAudioGraph();
+
+    if (state.source === 'catalog') {
+      if (!audio.src) {
+        loadCatalogIndex(state.catalogIndex, true);
+      } else {
+        state.isPlaying = true;
+        audio.play().catch(() => {});
+        emitChange();
+      }
+    } else {
+      if (state.currentBeat) {
+        applyYouMixBeat(state.currentBeat, true);
+      } else {
+        loadRandomYouMixBeat(true);
+      }
+    }
+  }
+
+  function deactivate() {
+    state.activated = false;
+    state.isPlaying = false;
+    state.isLoading = false;
+    audio.pause();
+    pauseYouTubeInternal();
+    emitChange();
+  }
+
+  function setSource(nextSource) {
+    if (nextSource !== 'catalog' && nextSource !== 'youmix') return;
+    if (state.source === nextSource) return;
+
+    state.source = nextSource;
+    state.error = '';
+
+    if (nextSource === 'catalog') {
+      pauseYouTubeInternal();
+      if (state.activated) {
+        loadCatalogIndex(state.catalogIndex, true);
+      } else {
+        state.duration = state.catalogTrack?.duration || 0;
+        state.currentTime = 0;
+        emitChange();
+      }
+    } else {
+      audio.pause();
+      if (state.activated) {
+        if (state.currentBeat) {
+          applyYouMixBeat(state.currentBeat, true);
+        } else {
+          loadRandomYouMixBeat(true);
+        }
+      } else {
+        state.currentTime = 0;
+        state.duration = state.currentBeat?.durationSeconds || 180;
+        emitChange();
+      }
+    }
+  }
+
+  function selectCatalogTrack(indexOrId, autoplay = true) {
+    let idx = typeof indexOrId === 'number' ? indexOrId : HV_CATALOG.findIndex((t) => t.id === indexOrId);
+    if (idx < 0) idx = 0;
+    state.source = 'catalog';
+    if (!state.activated) state.activated = true;
+    loadCatalogIndex(idx, autoplay);
+  }
+
+  function setYouMixGenre(nextGenre) {
+    if (!YOUMIX_GENRES.some((g) => g.id === nextGenre)) return;
+    state.genre = nextGenre;
+    state.source = 'youmix';
+    persistSession();
+    if (state.activated) {
+      loadRandomYouMixBeat(true);
+    } else {
+      emitChange();
+    }
+  }
+
+  function setYouMixBpm(nextBpm) {
+    const snapped = Math.max(70, Math.min(160, Math.round(Number(nextBpm) / 10) * 10));
+    state.targetBpm = snapped;
+    state.source = 'youmix';
+    persistSession();
+    if (state.activated) {
+      loadRandomYouMixBeat(true);
+    } else {
+      emitChange();
+    }
+  }
+
+  function stepYouMixBpm(delta) {
+    const next = Math.max(70, Math.min(160, state.targetBpm + delta));
+    if (next !== state.targetBpm) {
+      setYouMixBpm(next);
+    }
+  }
+
+  function togglePlay() {
+    if (!state.activated) {
+      activate();
+      return;
+    }
+    if (state.source === 'catalog') {
+      resumeAudioGraph();
+      if (!audio.src) {
+        loadCatalogIndex(state.catalogIndex, true);
+        return;
+      }
+      if (audio.paused) {
+        state.isPlaying = true;
+        audio.play().catch((err) => {
+          if (err && err.name === 'NotAllowedError') {
+            state.isPlaying = false;
+            emitChange();
+          }
+        });
+      } else {
+        audio.pause();
+        state.isPlaying = false;
+      }
+      emitChange();
+    } else {
+      if (!state.currentBeat) {
+        loadRandomYouMixBeat(true);
+        return;
+      }
+      if (!ytPlayer) {
+        applyYouMixBeat(state.currentBeat, !state.isPlaying);
+        return;
+      }
+      try {
+        if (state.isPlaying) {
+          ytPlayer.pauseVideo();
+          state.isPlaying = false;
+        } else {
+          wantAutoplayAfterReady = true;
+          ytPlayer.playVideo();
+          state.isPlaying = true;
+        }
+      } catch (_) {}
+      emitChange();
+    }
+  }
+
+  function nextTrack() {
+    if (!state.activated) state.activated = true;
+    if (state.source === 'catalog') {
+      loadCatalogIndex(state.catalogIndex + 1, true);
+    } else {
+      if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
+        state.historyIndex++;
+        const beat = state.sessionHistory[state.historyIndex];
+        persistSession();
+        applyYouMixBeat(beat, true);
+      } else {
+        loadRandomYouMixBeat(true);
+      }
+    }
+  }
+
+  function prevTrack() {
+    if (!state.activated) state.activated = true;
+    if (state.source === 'catalog') {
+      loadCatalogIndex(state.catalogIndex - 1, true);
+    } else {
+      if (state.historyIndex > 0 && state.sessionHistory[state.historyIndex - 1]) {
+        state.historyIndex--;
+        const beat = state.sessionHistory[state.historyIndex];
+        persistSession();
+        applyYouMixBeat(beat, true);
+      } else if (state.currentBeat) {
+        // Restart current beat if already at index 0
+        seekTo(0);
+      }
+    }
+  }
+
+  function jumpToSessionIndex(idx) {
+    if (idx < 0 || idx >= state.sessionHistory.length) return;
+    state.source = 'youmix';
+    if (!state.activated) state.activated = true;
+    state.historyIndex = idx;
+    const beat = state.sessionHistory[idx];
+    if (beat.genre) state.genre = beat.genre;
+    if (beat.targetBpm) state.targetBpm = beat.targetBpm;
+    persistSession();
+    applyYouMixBeat(beat, true);
+  }
+
+  function seekTo(seconds) {
+    const dur = state.duration || 1;
+    const clamped = Math.max(0, Math.min(dur, seconds));
+    state.currentTime = clamped;
+    if (state.source === 'catalog') {
+      try {
+        audio.currentTime = clamped;
+      } catch (_) {}
+    } else if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+      try {
+        ytPlayer.seekTo(clamped, true);
+        ytPollLastTime = clamped;
+        ytPollTimestamp = performance.now();
+      } catch (_) {}
+    }
+    emitChange();
+  }
+
+  function setVolume(vol) {
+    const v = Math.max(0, Math.min(1, Number(vol)));
+    state.volume = v;
+    if (gainNode) {
+      gainNode.gain.value = v;
+    } else {
+      audio.volume = v;
+    }
+    if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+      try {
+        ytPlayer.setVolume(Math.round(v * 100));
+      } catch (_) {}
+    }
+    emitChange();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. REAL-TIME AUDIO TELEMETRY (Pre-allocated buffers for 60fps 3D scene)
+  // ---------------------------------------------------------------------------
+  const telemetry = {
+    activated: false,
+    playing: false,
+    source: 'catalog',
+    title: HV_CATALOG[0]?.title || '',
+    artist: HV_CATALOG[0]?.artist || '',
+    bpm: HV_CATALOG[0]?.bpm || 118,
+    currentTime: 0,
+    duration: HV_CATALOG[0]?.duration || 0,
+    bands24: new Float32Array(24),
+    spectrum32: new Float32Array(32),
+    waveform64: new Float32Array(64),
+    sub: 0,
+    lowMid: 0,
+    mid: 0,
+    high: 0,
+    rms: 0,
+    lufs: -Infinity,
+    vuLeft: 0,
+    vuRight: 0,
+    beatPhase: 0,
+    beatPulse: 0,
+    stepIndex: 0,
+    hasRealFft: false,
+  };
+
+  let lastTelemetryTime = 0;
+
+  function getTelemetry(nowSec) {
+    const dt = lastTelemetryTime > 0 ? Math.min(0.08, Math.max(0.001, nowSec - lastTelemetryTime)) : 0.016;
+    lastTelemetryTime = nowSec;
+
+    telemetry.activated = state.activated;
+    telemetry.playing = state.activated && state.isPlaying;
+    telemetry.source = state.source;
+
+    if (state.source === 'catalog') {
+      const tr = state.catalogTrack || HV_CATALOG[0];
+      telemetry.title = tr?.title || 'HV Catalog';
+      telemetry.artist = tr?.artist || 'Troy Hill';
+      telemetry.bpm = tr?.bpm || 100;
+      telemetry.currentTime = audio.currentTime || state.currentTime || 0;
+      telemetry.duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (tr?.duration || 180);
+    } else {
+      const b = state.currentBeat;
+      telemetry.title = b ? b.title : `${state.genre.toUpperCase()} · ${state.targetBpm} BPM`;
+      telemetry.artist = b ? b.author : 'You-Mix Beats';
+      telemetry.bpm = b?.bpm || state.targetBpm;
+
+      if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && telemetry.playing) {
+        try {
+          const ytT = ytPlayer.getCurrentTime();
+          if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
+            if (Math.abs(ytT - ytPollLastTime) > 0.01) {
+              ytPollLastTime = ytT;
+              ytPollTimestamp = performance.now();
+            }
+          }
+          const ytD = ytPlayer.getDuration();
+          if (typeof ytD === 'number' && ytD > 0) {
+            state.duration = ytD;
+          }
+        } catch (_) {}
+      }
+      const interpOffset = telemetry.playing ? (performance.now() - ytPollTimestamp) * 0.001 : 0;
+      state.currentTime = Math.min(state.duration || 300, ytPollLastTime + Math.max(0, Math.min(0.35, interpOffset)));
+      telemetry.currentTime = state.currentTime;
+      telemetry.duration = state.duration || 180;
+    }
+
+    // Compute beat phase & pulse from current playback time
+    const downbeat = state.source === 'catalog' ? (state.catalogTrack?.downbeatOffset || 0) : 0;
+    const beatsPerSec = telemetry.bpm / 60;
+    const beatPos = Math.max(0, (telemetry.currentTime - downbeat) * beatsPerSec);
+    telemetry.beatPhase = beatPos % 1;
+    telemetry.stepIndex = Math.floor(beatPos * 4) % 32;
+
+    if (!telemetry.activated || !telemetry.playing) {
+      // Smoothly decay meters to idle zero
+      const decay = Math.exp(-dt * 9);
+      for (let i = 0; i < 24; i++) telemetry.bands24[i] *= decay;
+      for (let i = 0; i < 32; i++) telemetry.spectrum32[i] *= decay;
+      for (let i = 0; i < 64; i++) telemetry.waveform64[i] *= decay;
+      telemetry.sub *= decay;
+      telemetry.lowMid *= decay;
+      telemetry.mid *= decay;
+      telemetry.high *= decay;
+      telemetry.rms *= decay;
+      telemetry.vuLeft *= decay;
+      telemetry.vuRight *= decay;
+      telemetry.beatPulse *= decay;
+      telemetry.lufs = -Infinity;
+      telemetry.hasRealFft = false;
+      return telemetry;
+    }
+
+    let gotRealAudio = false;
+    if (state.source === 'catalog' && analyser && freqData && timeData) {
+      analyser.getByteFrequencyData(freqData);
+      analyser.getByteTimeDomainData(timeData);
+
+      let binSum = 0;
+      for (let i = 0; i < freqData.length; i++) binSum += freqData[i];
+
+      if (binSum > 12) {
+        gotRealAudio = true;
+        const nBins = freqData.length; // 128
+
+        // Logarithmically group 128 FFT bins into 24 console channels
+        for (let ch = 0; ch < 24; ch++) {
+          const t0 = Math.pow(ch / 24, 1.55);
+          const t1 = Math.pow((ch + 1) / 24, 1.55);
+          const b0 = Math.min(nBins - 1, Math.floor(t0 * (nBins * 0.88)));
+          const b1 = Math.max(b0 + 1, Math.min(nBins, Math.ceil(t1 * (nBins * 0.88))));
+          let acc = 0;
+          for (let b = b0; b < b1; b++) acc += freqData[b];
+          const val = Math.min(1, (acc / ((b1 - b0) * 255)) * 1.18);
+          telemetry.bands24[ch] = telemetry.bands24[ch] * 0.35 + val * 0.65;
+        }
+
+        // 32-band spectrum curve
+        for (let s = 0; s < 32; s++) {
+          const idx0 = Math.floor(Math.pow(s / 32, 1.45) * (nBins * 0.9));
+          const idx1 = Math.max(idx0 + 1, Math.floor(Math.pow((s + 1) / 32, 1.45) * (nBins * 0.9)));
+          let acc = 0;
+          for (let b = idx0; b < idx1; b++) acc += freqData[b];
+          const val = Math.min(1, (acc / ((idx1 - idx0) * 255)) * 1.15);
+          telemetry.spectrum32[s] = telemetry.spectrum32[s] * 0.3 + val * 0.7;
+        }
+
+        // Real time-domain waveform
+        for (let w = 0; w < 64; w++) {
+          const sampleIdx = Math.floor((w / 64) * timeData.length);
+          telemetry.waveform64[w] = (timeData[sampleIdx] - 128) / 128;
+        }
+
+        const avgRange = (start, end) => {
+          let sum = 0;
+          for (let i = start; i <= end && i < nBins; i++) sum += freqData[i];
+          return sum / (Math.max(1, end - start + 1) * 255);
+        };
+        telemetry.sub = Math.min(1, avgRange(0, 4) * 1.15);
+        telemetry.lowMid = Math.min(1, avgRange(5, 14) * 1.18);
+        telemetry.mid = Math.min(1, avgRange(15, 45) * 1.28);
+        telemetry.high = Math.min(1, avgRange(46, 110) * 1.45);
+
+        let sq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const n = (timeData[i] - 128) / 128;
+          sq += n * n;
+        }
+        const rawRms = Math.sqrt(sq / timeData.length);
+        telemetry.rms = Math.min(1, rawRms * 2.4);
+        telemetry.beatPulse = Math.max(telemetry.sub * 0.9, Math.pow(Math.max(0, 1 - telemetry.beatPhase * 2.6), 2) * 0.65);
+      }
+    }
+
+    telemetry.hasRealFft = gotRealAudio;
+
+    // Beat-locked reactive envelope for YouTube IFrame playback (where cross-origin iframe
+    // denies direct PCM/FFT access) or while stream buffers initially
+    if (!gotRealAudio) {
+      const p = telemetry.beatPhase;
+      const kick = Math.pow(Math.max(0, 1 - p * 3.1), 2.1);
+      const offKick = Math.pow(Math.max(0, 1 - (((p + 0.5) % 1) * 3.8)), 2.2) * 0.48;
+      const snareStep = Math.floor(beatPos) % 4;
+      const snare = (snareStep === 1 || snareStep === 3) ? Math.pow(Math.max(0, 1 - p * 3.5), 1.8) : 0;
+      const hat = Math.pow(Math.max(0, 1 - (((beatPos * 2) % 1) * 3.6)), 1.6);
+
+      const g = state.genre;
+      const subGain = g === 'trap' ? 1.0 : g === 'hiphop' ? 0.92 : g === 'lofi' ? 0.62 : 0.82;
+      const hatGain = g === 'trap' ? 0.92 : g === 'afrobeats' ? 0.88 : 0.68;
+      const vol = 0.35 + state.volume * 0.65;
+
+      telemetry.sub = Math.min(1, (kick * 0.9 + offKick) * subGain * vol);
+      telemetry.lowMid = Math.min(1, (kick * 0.5 + snare * 0.65 + 0.22 + 0.14 * Math.sin(nowSec * 3.1)) * vol);
+      telemetry.mid = Math.min(1, (snare * 0.72 + 0.32 + 0.18 * Math.sin(nowSec * 4.7 + beatPos)) * vol);
+      telemetry.high = Math.min(1, (hat * 0.76 + snare * 0.4 + 0.12) * hatGain * vol);
+      telemetry.rms = Math.min(1, (telemetry.sub * 0.38 + telemetry.lowMid * 0.28 + telemetry.mid * 0.22 + telemetry.high * 0.12));
+      telemetry.beatPulse = Math.max(kick * 0.95, snare * 0.65) * vol;
+
+      for (let ch = 0; ch < 24; ch++) {
+        const norm = ch / 23;
+        const base =
+          norm < 0.25
+            ? telemetry.sub
+            : norm < 0.52
+            ? telemetry.lowMid
+            : norm < 0.78
+            ? telemetry.mid
+            : telemetry.high;
+        const ripple = 0.78 + 0.24 * Math.sin(nowSec * 6.2 + ch * 0.75 + beatPos * 2.2);
+        const val = Math.min(1, Math.max(0.06, base * ripple));
+        telemetry.bands24[ch] = telemetry.bands24[ch] * 0.32 + val * 0.68;
+      }
+
+      for (let s = 0; s < 32; s++) {
+        const fNorm = s / 31;
+        const bandVal =
+          fNorm < 0.22
+            ? telemetry.sub
+            : fNorm < 0.48
+            ? telemetry.lowMid
+            : fNorm < 0.78
+            ? telemetry.mid
+            : telemetry.high;
+        const shape = (1 - fNorm * 0.35) * (0.76 + 0.26 * Math.cos(nowSec * 5.4 + s * 0.55));
+        telemetry.spectrum32[s] = telemetry.spectrum32[s] * 0.28 + Math.min(1, bandVal * shape) * 0.72;
+      }
+
+      for (let w = 0; w < 64; w++) {
+        const x = w / 64;
+        const env = 0.25 + telemetry.rms * 0.75;
+        telemetry.waveform64[w] =
+          env *
+          (Math.sin(x * Math.PI * 6 + nowSec * 14) * 0.58 +
+            Math.cos(x * Math.PI * 14 - nowSec * 22) * 0.32);
+      }
+    }
+
+    // Ballistic VU meter needles (fast attack, realistic 300ms release)
+    const targetVuL = Math.min(1, telemetry.rms * 1.15 + telemetry.sub * 0.22);
+    const targetVuR = Math.min(1, telemetry.rms * 1.12 + telemetry.mid * 0.24);
+    const atk = Math.min(1, dt * 18);
+    const rel = Math.min(1, dt * 5.2);
+    telemetry.vuLeft += (targetVuL - telemetry.vuLeft) * (targetVuL > telemetry.vuLeft ? atk : rel);
+    telemetry.vuRight += (targetVuR - telemetry.vuRight) * (targetVuR > telemetry.vuRight ? atk : rel);
+
+    // LUFS readout mapped realistically from RMS
+    const safeRms = Math.max(0.002, telemetry.rms);
+    telemetry.lufs = Math.max(-36, Math.min(-4.2, 20 * Math.log10(safeRms) - 3.5));
+
+    return telemetry;
+  }
+
+  function getState() {
+    return {
+      activated: state.activated,
+      source: state.source,
+      isPlaying: state.isPlaying,
+      isLoading: state.isLoading,
+      error: state.error,
+      volume: state.volume,
+      currentTime: state.currentTime,
+      duration: state.duration,
+      catalogIndex: state.catalogIndex,
+      catalogTrack: state.catalogTrack,
+      catalogCount: HV_CATALOG.length,
+      genre: state.genre,
+      targetBpm: state.targetBpm,
+      currentBeat: state.currentBeat,
+      sessionHistory: [...state.sessionHistory],
+      historyIndex: state.historyIndex,
+      canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
+      canGoNext: true,
+    };
+  }
+
+  return {
+    activate,
+    deactivate,
+    setSource,
+    selectCatalogTrack,
+    setYouMixGenre,
+    setYouMixBpm,
+    stepYouMixBpm,
+    loadRandomYouMixBeat,
+    togglePlay,
+    nextTrack,
+    prevTrack,
+    jumpToSessionIndex,
+    seekTo,
+    setVolume,
+    getTelemetry,
+    getState,
+  };
+}
