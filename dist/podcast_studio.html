@@ -420,20 +420,23 @@
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
   .cp-tab {
-    padding: 7px 10px;
+    padding: 7px 5px;
     border-radius: 7px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.03);
     color: #8f97a4;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition: all 0.18s ease;
   }
   .cp-tab:hover { color: #ece7df; }
@@ -808,7 +811,7 @@
   .bp-wave {
     display: block;
     width: 100%;
-    height: 38px;
+    height: 30px;
     border-radius: 6px;
     background: rgba(5, 8, 12, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -844,6 +847,38 @@
     color: #f4efe8;
     min-width: 54px;
     text-align: right;
+  }
+  .bp-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #9ba3b0;
+    font-size: 10px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+  }
+  .bp-summary-bar:hover { color: #eef3f9; border-color: rgba(56, 217, 245, 0.35); }
+  .bp-drawer {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .bp-drawer.open { display: flex; }
+  .bp-quick-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
   .bp-status-note {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -937,6 +972,7 @@
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
     .booth-panel .cp-mini-btn,
+    .booth-panel .bp-summary-bar,
     .booth-panel .bp-rec-btn { min-height: 38px; }
     .mobile-toggle { display: block; }
     .dock {

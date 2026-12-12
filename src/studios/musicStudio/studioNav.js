@@ -1,0 +1,524 @@
+// Pure 2D Studio 05 Obstacle Colliders, Continuous Sliding & Grid A* Navigation
+// Zero Three.js or DOM dependencies so Node tests can verify every route directly.
+
+export const ROOM_BOUNDS = { minX: -5.32, maxX: 5.32, minZ: -3.65, maxZ: 3.65 };
+export const CHAR_RADIUS = 0.27;
+export const BOOTH_DOOR = { x: 2.40, z: 0.92 };
+
+export const ANCHORS = {
+  spawn: { x: 0.15, z: -0.15, rotY: -0.35 },
+  lounge: { x: -2.38, z: 2.66, rotY: Math.PI - 0.15 },
+  perform: { x: 2.22, z: -1.75, rotY: Math.PI / 2 },
+  console: { x: -1.63, z: -0.98, rotY: Math.PI },
+};
+
+export const APPROACH = {
+  console: { x: -0.92, z: -0.52 },
+  lounge: { x: -0.84, z: 2.22 },
+  loungeLegroom: { x: -2.38, z: 2.18 },
+};
+
+export const AABB_COLLIDERS = [
+  { id: 'consoleDesk', minX: -3.92, maxX: 0.62, minZ: -3.05, maxZ: -1.32 },
+  { id: 'sofaRear', minX: -4.54, maxX: -1.16, minZ: 2.30, maxZ: 3.38 },
+  { id: 'sofaChaise', minX: -4.54, maxX: -3.40, minZ: 0.50, maxZ: 2.38 },
+  { id: 'coffeeTable', minX: -2.84, maxX: -1.26, minZ: 1.04, maxZ: 2.08 },
+  { id: 'credenza', minX: 0.95, maxX: 3.75, minZ: 3.32, maxZ: 4.05 },
+  { id: 'boothGlassLeft', minX: 1.48, maxX: 1.86, minZ: -4.05, maxZ: 1.02 },
+  { id: 'boothGlassFrontR', minX: 2.94, maxX: 5.75, minZ: 0.78, maxZ: 1.08 },
+  { id: 'boothPiano', minX: 4.19, maxX: 5.18, minZ: -2.60, maxZ: -1.10 },
+  { id: 'boothAmp', minX: 4.20, maxX: 5.12, minZ: -3.72, maxZ: -3.04 },
+];
+
+export const CIRCLE_COLLIDERS = [
+  { id: 'producerChair', x: -1.63, z: -0.87, r: 0.36 },
+  { id: 'accentChair', x: -0.22, z: 1.38, r: 0.50 },
+  { id: 'arcLamp', x: -4.95, z: 3.42, r: 0.28 },
+  { id: 'planter', x: 4.85, z: 3.35, r: 0.44 },
+  { id: 'boothMicStand', x: 3.15, z: -1.75, r: 0.32 },
+  { id: 'boothMicBoom', x: 2.80, z: -1.75, r: 0.22 },
+  { id: 'boothMusicStand', x: 2.58, z: -1.25, r: 0.26 },
+  { id: 'boothStool', x: 3.95, z: -0.45, r: 0.28 },
+  { id: 'boothTrapBack', x: 5.55, z: -3.82, r: 0.30 },
+  { id: 'boothTrapFront', x: 5.55, z: 0.72, r: 0.30 },
+];
+
+export function isInsideBooth(x, z) {
+  return x > 1.70 && x < 5.68 && z < 0.88 && z > -3.95;
+}
+
+function clampVal(v, minV, maxV) {
+  return v < minV ? minV : v > maxV ? maxV : v;
+}
+
+export function isPointBlocked(x, z, r = CHAR_RADIUS) {
+  if (
+    x < ROOM_BOUNDS.minX + r ||
+    x > ROOM_BOUNDS.maxX - r ||
+    z < ROOM_BOUNDS.minZ + r ||
+    z > ROOM_BOUNDS.maxZ - r
+  ) {
+    return true;
+  }
+
+  const rSq = r * r;
+  for (let i = 0; i < AABB_COLLIDERS.length; i++) {
+    const box = AABB_COLLIDERS[i];
+    const cx = clampVal(x, box.minX, box.maxX);
+    const cz = clampVal(z, box.minZ, box.maxZ);
+    const dx = x - cx;
+    const dz = z - cz;
+    if (dx * dx + dz * dz < rSq) {
+      return true;
+    }
+  }
+
+  for (let i = 0; i < CIRCLE_COLLIDERS.length; i++) {
+    const c = CIRCLE_COLLIDERS[i];
+    const minD = c.r + r;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    if (dx * dx + dz * dz < minD * minD) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function clampAndSlidePosition(x, z, r = CHAR_RADIUS) {
+  let nx = clampVal(x, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r);
+  let nz = clampVal(z, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
+
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < AABB_COLLIDERS.length; i++) {
+      const box = AABB_COLLIDERS[i];
+      const cx = clampVal(nx, box.minX, box.maxX);
+      const cz = clampVal(nz, box.minZ, box.maxZ);
+      const dx = nx - cx;
+      const dz = nz - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < r * r) {
+        if (distSq > 1e-8) {
+          const d = Math.sqrt(distSq);
+          const push = r - d;
+          nx += (dx / d) * push;
+          nz += (dz / d) * push;
+        } else {
+          const penL = Math.abs(nx - box.minX);
+          const penR = Math.abs(box.maxX - nx);
+          const penT = Math.abs(nz - box.minZ);
+          const penB = Math.abs(box.maxZ - nz);
+          const m = Math.min(penL, penR, penT, penB);
+          if (m === penL) nx = box.minX - r;
+          else if (m === penR) nx = box.maxX + r;
+          else if (m === penT) nz = box.minZ - r;
+          else nz = box.maxZ + r;
+        }
+      }
+    }
+
+    for (let i = 0; i < CIRCLE_COLLIDERS.length; i++) {
+      const c = CIRCLE_COLLIDERS[i];
+      const dx = nx - c.x;
+      const dz = nz - c.z;
+      const minD = c.r + r;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minD * minD) {
+        if (dSq > 1e-8) {
+          const d = Math.sqrt(dSq);
+          const push = minD - d;
+          nx += (dx / d) * push;
+          nz += (dz / d) * push;
+        } else {
+          nz = c.z + minD;
+        }
+      }
+    }
+
+    nx = clampVal(nx, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r);
+    nz = clampVal(nz, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
+  }
+
+  return [nx, nz];
+}
+
+export function moveWithCollision(fromX, fromZ, toX, toZ, r = CHAR_RADIUS) {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 1e-6) {
+    return clampAndSlidePosition(fromX, fromZ, r);
+  }
+
+  const steps = Math.max(1, Math.ceil(dist / 0.055));
+  let curX = fromX;
+  let curZ = fromZ;
+
+  for (let s = 1; s <= steps; s++) {
+    const frac = 1 / (steps - s + 1);
+    const nextTargetX = curX + (toX - curX) * frac;
+    const nextTargetZ = curZ + (toZ - curZ) * frac;
+    const [slidX, slidZ] = clampAndSlidePosition(nextTargetX, nextTargetZ, r);
+    // Stop cleanly if pushed backwards or blocked across thin glass walls
+    if (Math.hypot(slidX - curX, slidZ - curZ) < 1e-5) {
+      break;
+    }
+    curX = slidX;
+    curZ = slidZ;
+  }
+
+  return clampAndSlidePosition(curX, curZ, r);
+}
+
+export function isSegmentClear(x0, z0, x1, z1, r = CHAR_RADIUS) {
+  const dist = Math.hypot(x1 - x0, z1 - z0);
+  if (dist < 1e-4) return !isPointBlocked(x0, z0, r);
+  const steps = Math.max(2, Math.ceil(dist / 0.055));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = x0 + (x1 - x0) * t;
+    const z = z0 + (z1 - z0) * t;
+    if (isPointBlocked(x, z, r)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function findNearestWalkable(targetX, targetZ, r = CHAR_RADIUS) {
+  const cx = clampVal(targetX, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r);
+  const cz = clampVal(targetZ, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
+  if (!isPointBlocked(cx, cz, r)) return { x: cx, z: cz };
+
+  const [slidX, slidZ] = clampAndSlidePosition(cx, cz, r);
+  if (!isPointBlocked(slidX, slidZ, r)) return { x: slidX, z: slidZ };
+
+  let best = null;
+  let bestDistSq = Infinity;
+  for (let rad = 0.14; rad <= 2.6; rad += 0.14) {
+    const samples = Math.max(12, Math.ceil((Math.PI * 2 * rad) / 0.16));
+    for (let k = 0; k < samples; k++) {
+      const a = (k / samples) * Math.PI * 2;
+      const sx = cx + Math.cos(a) * rad;
+      const sz = cz + Math.sin(a) * rad;
+      if (!isPointBlocked(sx, sz, r)) {
+        const dSq = (sx - cx) * (sx - cx) + (sz - cz) * (sz - cz);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          best = { x: sx, z: sz };
+        }
+      }
+    }
+    if (best) return best;
+  }
+
+  return { x: ANCHORS.spawn.x, z: ANCHORS.spawn.z };
+}
+
+// =============================================================================
+// 2D WALKABILITY GRID & A* PATHFINDING
+// =============================================================================
+const GRID_CELL = 0.16;
+const GRID_ORIGIN_X = ROOM_BOUNDS.minX + CHAR_RADIUS;
+const GRID_ORIGIN_Z = ROOM_BOUNDS.minZ + CHAR_RADIUS;
+const GRID_COLS = Math.floor((ROOM_BOUNDS.maxX - CHAR_RADIUS - GRID_ORIGIN_X) / GRID_CELL) + 1;
+const GRID_ROWS = Math.floor((ROOM_BOUNDS.maxZ - CHAR_RADIUS - GRID_ORIGIN_Z) / GRID_CELL) + 1;
+const GRID_TOTAL = GRID_COLS * GRID_ROWS;
+const WALK_GRID = new Uint8Array(GRID_TOTAL);
+
+function cellCenterX(col) {
+  return GRID_ORIGIN_X + col * GRID_CELL;
+}
+function cellCenterZ(row) {
+  return GRID_ORIGIN_Z + row * GRID_CELL;
+}
+
+for (let row = 0; row < GRID_ROWS; row++) {
+  const z = cellCenterZ(row);
+  for (let col = 0; col < GRID_COLS; col++) {
+    const x = cellCenterX(col);
+    WALK_GRID[row * GRID_COLS + col] = isPointBlocked(x, z, CHAR_RADIUS) ? 0 : 1;
+  }
+}
+
+function worldToGrid(x, z) {
+  const col = clampVal(Math.round((x - GRID_ORIGIN_X) / GRID_CELL), 0, GRID_COLS - 1);
+  const row = clampVal(Math.round((z - GRID_ORIGIN_Z) / GRID_CELL), 0, GRID_ROWS - 1);
+  return [col, row];
+}
+
+function findNearestWalkableCell(x, z) {
+  const [c0, r0] = worldToGrid(x, z);
+  const idx0 = r0 * GRID_COLS + c0;
+  if (WALK_GRID[idx0] === 1) return [c0, r0];
+
+  let bestC = -1;
+  let bestR = -1;
+  let bestDist = Infinity;
+  for (let rad = 1; rad <= 16; rad++) {
+    for (let dr = -rad; dr <= rad; dr++) {
+      for (let dc = -rad; dc <= rad; dc++) {
+        if (Math.abs(dr) !== rad && Math.abs(dc) !== rad) continue;
+        const c = c0 + dc;
+        const r = r0 + dr;
+        if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS) continue;
+        if (WALK_GRID[r * GRID_COLS + c] === 1) {
+          const dx = cellCenterX(c) - x;
+          const dz = cellCenterZ(r) - z;
+          const d = dx * dx + dz * dz;
+          if (d < bestDist) {
+            bestDist = d;
+            bestC = c;
+            bestR = r;
+          }
+        }
+      }
+    }
+    if (bestC >= 0) return [bestC, bestR];
+  }
+  return [c0, r0];
+}
+
+const NEIGHBORS = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, Math.SQRT2],
+  [1, -1, Math.SQRT2],
+  [-1, 1, Math.SQRT2],
+  [-1, -1, Math.SQRT2],
+];
+
+const astarG = new Float32Array(GRID_TOTAL);
+const astarF = new Float32Array(GRID_TOTAL);
+const astarParent = new Int32Array(GRID_TOTAL);
+const astarClosed = new Uint8Array(GRID_TOTAL);
+const astarInOpen = new Uint8Array(GRID_TOTAL);
+
+function runGridAStar(startX, startZ, goalX, goalZ) {
+  if (isSegmentClear(startX, startZ, goalX, goalZ, CHAR_RADIUS)) {
+    return [{ x: goalX, z: goalZ }];
+  }
+
+  const [sc, sr] = findNearestWalkableCell(startX, startZ);
+  const [gc, gr] = findNearestWalkableCell(goalX, goalZ);
+  const startIdx = sr * GRID_COLS + sc;
+  const goalIdx = gr * GRID_COLS + gc;
+
+  if (WALK_GRID[startIdx] === 0 || WALK_GRID[goalIdx] === 0) {
+    return [{ x: goalX, z: goalZ }];
+  }
+  if (startIdx === goalIdx) {
+    return [{ x: goalX, z: goalZ }];
+  }
+
+  astarG.fill(Infinity);
+  astarF.fill(Infinity);
+  astarParent.fill(-1);
+  astarClosed.fill(0);
+  astarInOpen.fill(0);
+
+  // Simple sorted binary min-heap on cell indices
+  const heap = [startIdx];
+  astarG[startIdx] = 0;
+  astarF[startIdx] = Math.hypot(gc - sc, gr - sr);
+  astarInOpen[startIdx] = 1;
+
+  const pushHeap = (idx) => {
+    heap.push(idx);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (astarF[heap[p]] <= astarF[heap[i]]) break;
+      const tmp = heap[p];
+      heap[p] = heap[i];
+      heap[i] = tmp;
+      i = p;
+    }
+  };
+
+  const popHeap = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      heap[0] = last;
+      let i = 0;
+      const n = heap.length;
+      while (true) {
+        let best = i;
+        const l = i * 2 + 1;
+        const r = i * 2 + 2;
+        if (l < n && astarF[heap[l]] < astarF[heap[best]]) best = l;
+        if (r < n && astarF[heap[r]] < astarF[heap[best]]) best = r;
+        if (best === i) break;
+        const tmp = heap[i];
+        heap[i] = heap[best];
+        heap[best] = tmp;
+        i = best;
+      }
+    }
+    return top;
+  };
+
+  let found = false;
+  while (heap.length > 0) {
+    const cur = popHeap();
+    astarInOpen[cur] = 0;
+    if (cur === goalIdx) {
+      found = true;
+      break;
+    }
+    if (astarClosed[cur]) continue;
+    astarClosed[cur] = 1;
+
+    const cc = cur % GRID_COLS;
+    const cr = (cur / GRID_COLS) | 0;
+
+    for (let k = 0; k < NEIGHBORS.length; k++) {
+      const [dc, dr, stepCost] = NEIGHBORS[k];
+      const nc = cc + dc;
+      const nr = cr + dr;
+      if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
+      const nIdx = nr * GRID_COLS + nc;
+      if (astarClosed[nIdx] || WALK_GRID[nIdx] === 0) continue;
+
+      // Prevent diagonal corner cutting next to obstacles or thin glass walls
+      if (dc !== 0 && dr !== 0) {
+        if (WALK_GRID[cr * GRID_COLS + nc] === 0 || WALK_GRID[nr * GRID_COLS + cc] === 0) {
+          continue;
+        }
+      }
+
+      const candG = astarG[cur] + stepCost;
+      if (candG < astarG[nIdx]) {
+        astarParent[nIdx] = cur;
+        astarG[nIdx] = candG;
+        astarF[nIdx] = candG + Math.hypot(gc - nc, gr - nr);
+        if (!astarInOpen[nIdx]) {
+          astarInOpen[nIdx] = 1;
+          pushHeap(nIdx);
+        }
+      }
+    }
+  }
+
+  if (!found) {
+    const fallback = findNearestWalkable(goalX, goalZ, CHAR_RADIUS);
+    return [fallback];
+  }
+
+  // Reconstruct raw path from start to goal
+  const raw = [];
+  let trace = goalIdx;
+  while (trace >= 0 && trace !== startIdx) {
+    raw.push({ x: cellCenterX(trace % GRID_COLS), z: cellCenterZ((trace / GRID_COLS) | 0) });
+    trace = astarParent[trace];
+  }
+  raw.reverse();
+
+  // Replace end cell with exact continuous goal if walkable
+  if (raw.length > 0 && !isPointBlocked(goalX, goalZ, CHAR_RADIUS)) {
+    raw[raw.length - 1] = { x: goalX, z: goalZ };
+  } else if (raw.length === 0) {
+    raw.push({ x: goalX, z: goalZ });
+  }
+
+  // Greedy line-of-sight string pulling
+  const full = [{ x: startX, z: startZ }, ...raw];
+  const smoothed = [];
+  let anchorIdx = 0;
+  while (anchorIdx < full.length - 1) {
+    let furthest = anchorIdx + 1;
+    for (let test = full.length - 1; test > anchorIdx + 1; test--) {
+      if (
+        isSegmentClear(
+          full[anchorIdx].x,
+          full[anchorIdx].z,
+          full[test].x,
+          full[test].z,
+          CHAR_RADIUS
+        )
+      ) {
+        furthest = test;
+        break;
+      }
+    }
+    smoothed.push(full[furthest]);
+    anchorIdx = furthest;
+  }
+
+  return smoothed.length > 0 ? smoothed : [{ x: goalX, z: goalZ }];
+}
+
+export function computeNavPath(
+  startX,
+  startZ,
+  endX,
+  endZ,
+  { targetMode = 'walk', currentMode = 'walk' } = {}
+) {
+  const waypoints = [];
+  let navStartX = startX;
+  let navStartZ = startZ;
+
+  // Undock smoothly from seated lounge sofa or producer chair before running A*
+  const nearLoungeSeat =
+    currentMode === 'lounge' ||
+    (startX < -1.15 && startZ > 2.20 && isPointBlocked(startX, startZ, CHAR_RADIUS));
+  const nearConsoleSeat =
+    currentMode === 'console' ||
+    (Math.hypot(startX - ANCHORS.console.x, startZ - ANCHORS.console.z) < 0.48 &&
+      isPointBlocked(startX, startZ, CHAR_RADIUS));
+
+  if (nearLoungeSeat) {
+    waypoints.push({ x: APPROACH.loungeLegroom.x, z: APPROACH.loungeLegroom.z, dock: true });
+    waypoints.push({ x: APPROACH.lounge.x, z: APPROACH.lounge.z, dock: true });
+    navStartX = APPROACH.lounge.x;
+    navStartZ = APPROACH.lounge.z;
+  } else if (nearConsoleSeat) {
+    waypoints.push({ x: APPROACH.console.x, z: APPROACH.console.z, dock: true });
+    navStartX = APPROACH.console.x;
+    navStartZ = APPROACH.console.z;
+  } else if (isPointBlocked(navStartX, navStartZ, CHAR_RADIUS)) {
+    const safeStart = findNearestWalkable(navStartX, navStartZ, CHAR_RADIUS);
+    navStartX = safeStart.x;
+    navStartZ = safeStart.z;
+  }
+
+  if (targetMode === 'lounge') {
+    if (Math.hypot(navStartX - APPROACH.lounge.x, navStartZ - APPROACH.lounge.z) > 0.08) {
+      const pts = runGridAStar(navStartX, navStartZ, APPROACH.lounge.x, APPROACH.lounge.z);
+      waypoints.push(...pts);
+    }
+    waypoints.push({ x: APPROACH.loungeLegroom.x, z: APPROACH.loungeLegroom.z, dock: true });
+    waypoints.push({ x: ANCHORS.lounge.x, z: ANCHORS.lounge.z, dock: true });
+    return waypoints;
+  }
+
+  if (targetMode === 'console') {
+    if (Math.hypot(navStartX - APPROACH.console.x, navStartZ - APPROACH.console.z) > 0.08) {
+      const pts = runGridAStar(navStartX, navStartZ, APPROACH.console.x, APPROACH.console.z);
+      waypoints.push(...pts);
+    }
+    waypoints.push({ x: ANCHORS.console.x, z: ANCHORS.console.z, dock: true });
+    return waypoints;
+  }
+
+  if (targetMode === 'perform') {
+    const goal = findNearestWalkable(ANCHORS.perform.x, ANCHORS.perform.z, CHAR_RADIUS);
+    if (Math.hypot(navStartX - goal.x, navStartZ - goal.z) > 0.05) {
+      const pts = runGridAStar(navStartX, navStartZ, goal.x, goal.z);
+      waypoints.push(...pts);
+    }
+    return waypoints;
+  }
+
+  const safeGoal = findNearestWalkable(endX, endZ, CHAR_RADIUS);
+  if (Math.hypot(navStartX - safeGoal.x, navStartZ - safeGoal.z) > 0.05) {
+    const pts = runGridAStar(navStartX, navStartZ, safeGoal.x, safeGoal.z);
+    waypoints.push(...pts);
+  }
+  return waypoints;
+}

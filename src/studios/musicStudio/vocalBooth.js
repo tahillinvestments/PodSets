@@ -332,6 +332,10 @@ export function encodeAudioBufferToWav(channelDataOrBuffer, maybeSampleRate, { s
   return wavBuf;
 }
 
+export function resolveRestoredAudioSessionType(prevType) {
+  return prevType && prevType !== 'play-and-record' ? prevType : 'playback';
+}
+
 // =============================================================================
 // VOCAL BOOTH ENGINE (Capture, Count-In, Synced Playback, Vocal FX & Drift Guard)
 // =============================================================================
@@ -389,6 +393,11 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
   let workletLoaded = false;
   let workletBlobUrl = '';
   let wakeLockSentinel = null;
+  let audioRouteSnapshot = null;
+  let routeRestoreTimer = 0;
+  let sessionTypeRestoreTimer = 0;
+  let needsCtxRefreshAfterPlayback = false;
+  let autoDisarmAfterTake = false;
 
   // Capture session buffers & dual-clock anchor tracking
   let pcmChunks = [];
@@ -418,6 +427,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
   let playbackAnalyser = null;
   let playbackAnchorCtxTime = 0;
   let playbackStartVocalOffset = 0;
+  let consoleVolumeScale = 1;
   let driftGuardTimer = 0;
   let playbackEndTimer = 0;
   let plateReverbBuffer = null;
@@ -434,6 +444,71 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
         navigator.audioSession.type = mode;
       }
     } catch (_) {}
+  }
+
+  function closeCaptureAudioContext() {
+    const prev = recAudioCtx;
+    recAudioCtx = null;
+    workletLoaded = false;
+    plateReverbBuffer = null;
+    if (workletBlobUrl) {
+      try { URL.revokeObjectURL(workletBlobUrl); } catch (_) {}
+      workletBlobUrl = '';
+    }
+    if (prev && typeof prev.close === 'function') {
+      return prev.close().catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
+  function restorePreviousAudioOutputRouting({ closeCaptureCtx = true, updateNote = false } = {}) {
+    clearTimeout(routeRestoreTimer);
+    clearTimeout(sessionTypeRestoreTimer);
+    const saved = audioRouteSnapshot;
+    audioRouteSnapshot = null;
+
+    const finalize = () => {
+      // Force iOS AVAudioSession back to playback (switches Bluetooth HFP -> A2DP stereo),
+      // then return to 'auto' if that was the prior session type.
+      setMobileAudioSession('playback');
+      if (saved && saved.audioSessionType !== null) {
+        const targetType = resolveRestoredAudioSessionType(saved.audioSessionType);
+        if (targetType !== 'playback') {
+          sessionTypeRestoreTimer = setTimeout(() => {
+            if (!state.isArmed && !state.isRecording) {
+              setMobileAudioSession(targetType);
+            }
+          }, 80);
+        }
+      }
+
+      const routeOpts = {
+        preferredSinkId: saved ? saved.sinkId : undefined,
+        resumeIfInterrupted: Boolean(saved && saved.wasMusicPlaying),
+      };
+      musicEngine?.restoreAudioOutputRouting?.(routeOpts);
+
+      // Delayed second pass handles async OS Bluetooth HFP -> A2DP profile switch (200-450ms)
+      routeRestoreTimer = setTimeout(() => {
+        if (!state.isArmed && !state.isRecording) {
+          musicEngine?.restoreAudioOutputRouting?.(routeOpts);
+        }
+      }, 350);
+
+      if (updateNote) {
+        state.statusNote = 'Mic off · Audio routing restored';
+        emitChange();
+      }
+    };
+
+    if (closeCaptureCtx && !state.isPlayingVocal && recAudioCtx) {
+      closeCaptureAudioContext().finally(finalize);
+    } else {
+      if (closeCaptureCtx && state.isPlayingVocal) {
+        needsCtxRefreshAfterPlayback = true;
+      }
+      finalize();
+    }
   }
 
   /**
@@ -609,19 +684,39 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     captureNode = proc;
   }
 
+  function capturePreArmRoutingSnapshot() {
+    if (audioRouteSnapshot) return;
+    const engineRoute = musicEngine?.getOutputRoutingState?.() || null;
+    const snapNow = musicEngine?.getPlaybackSnapshot?.() || null;
+    audioRouteSnapshot = {
+      audioSessionType:
+        typeof navigator !== 'undefined' && navigator.audioSession
+          ? navigator.audioSession.type || 'auto'
+          : null,
+      sinkId: engineRoute?.sinkId ?? '',
+      wasMusicPlaying: Boolean(engineRoute?.isPlaying || snapNow?.isPlaying),
+    };
+  }
+
   async function armMic() {
     state.error = '';
+    clearTimeout(routeRestoreTimer);
+    clearTimeout(sessionTypeRestoreTimer);
+    capturePreArmRoutingSnapshot();
+
     const ctx = ensureRecAudioContext();
     setMobileAudioSession('play-and-record');
 
     if (typeof window !== 'undefined' && !window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
       state.error = 'Microphone requires HTTPS (or localhost) on mobile & desktop browsers.';
+      restorePreviousAudioOutputRouting({ closeCaptureCtx: !state.isPlayingVocal });
       emitChange();
       return false;
     }
 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       state.error = 'Microphone capture is not supported in this browser.';
+      restorePreviousAudioOutputRouting({ closeCaptureCtx: !state.isPlayingVocal });
       emitChange();
       return false;
     }
@@ -629,7 +724,11 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     try {
       // Stop existing tracks before re-acquiring with new constraints
       if (mediaStream) {
-        mediaStream.getTracks().forEach((t) => t.stop());
+        [...mediaStream.getTracks()].forEach((t) => {
+          t.enabled = false;
+          t.stop();
+          try { mediaStream.removeTrack(t); } catch (_) {}
+        });
         mediaStream = null;
       }
 
@@ -653,12 +752,13 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       state.isArmed = true;
       state.statusNote =
         state.micMode === 'headphones'
-          ? 'Mic ready (Headphones · Pro Raw)'
-          : 'Mic ready (Mobile Speakers · AEC)';
+          ? 'Mic ready (Headphones · Best)'
+          : 'Mic ready (Phone Speakers · AEC)';
       emitChange();
       return true;
     } catch (err) {
       state.isArmed = false;
+      restorePreviousAudioOutputRouting({ closeCaptureCtx: !state.isPlayingVocal });
       if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
         state.error = 'Microphone permission denied. Allow mic access in browser settings.';
       } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
@@ -671,7 +771,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     }
   }
 
-  function disarmMic() {
+  function disarmMic({ preserveStatusNote = false } = {}) {
     if (state.isRecording) {
       stopRecording();
     }
@@ -698,17 +798,25 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     }
     inputAnalyser = null;
     if (mediaStream) {
-      mediaStream.getTracks().forEach((t) => t.stop());
+      [...mediaStream.getTracks()].forEach((t) => {
+        t.enabled = false;
+        t.stop();
+        try { mediaStream.removeTrack(t); } catch (_) {}
+      });
       mediaStream = null;
     }
     releaseWakeLock();
     liveInputLevel = 0;
     livePeakClip = false;
     state.isArmed = false;
-    state.statusNote = '';
-    if (!state.isPlayingVocal) {
-      setMobileAudioSession('playback');
+    autoDisarmAfterTake = false;
+    if (!preserveStatusNote) {
+      state.statusNote = '';
     }
+    restorePreviousAudioOutputRouting({
+      closeCaptureCtx: true,
+      updateNote: !preserveStatusNote,
+    });
     emitChange();
   }
 
@@ -789,15 +897,26 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
   async function startRecording() {
     if (state.isRecording || state.isCountingIn) return false;
     state.error = '';
+    clearTimeout(routeRestoreTimer);
+    clearTimeout(sessionTypeRestoreTimer);
+    capturePreArmRoutingSnapshot();
 
     // Synchronously unlock AudioContext inside user tap before any awaits
     const ctx = ensureRecAudioContext();
     setMobileAudioSession('play-and-record');
     stopPlayback({ restoreBeatScale: true });
 
-    if (!state.isArmed || !mediaStream || mediaStream.getAudioTracks().every((t) => t.readyState !== 'live')) {
+    const needsAutoArm =
+      !state.isArmed || !mediaStream || mediaStream.getAudioTracks().every((t) => t.readyState !== 'live');
+    if (needsAutoArm) {
+      if (!state.isArmed) {
+        autoDisarmAfterTake = true;
+      }
       const ok = await armMic();
-      if (!ok) return false;
+      if (!ok) {
+        autoDisarmAfterTake = false;
+        return false;
+      }
     }
 
     const snap = musicEngine?.getPlaybackSnapshot?.();
@@ -903,7 +1022,11 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
 
   function stopRecording() {
     if (state.isCountingIn) {
+      const shouldAutoDisarm = autoDisarmAfterTake;
       cancelCountIn();
+      if (shouldAutoDisarm) {
+        disarmMic();
+      }
       return null;
     }
     if (!state.isRecording) return null;
@@ -917,6 +1040,9 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     const snapNow = musicEngine?.getPlaybackSnapshot?.();
     if (snapNow && snapNow.isPlaying) {
       musicEngine.togglePlay();
+      if (audioRouteSnapshot) {
+        audioRouteSnapshot.wasMusicPlaying = false;
+      }
     }
 
     const ctx = recAudioCtx;
@@ -933,8 +1059,14 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     pendingRecordMeta = null;
 
     if (totalCapturedSamples <= Math.floor(sampleRate * 0.15)) {
+      const shouldAutoDisarm = autoDisarmAfterTake;
       state.error = 'Recording was too short. Hold Record for at least 1 second.';
       state.recordingTimeSec = 0;
+      pcmChunks = [];
+      totalCapturedSamples = 0;
+      if (shouldAutoDisarm) {
+        disarmMic({ preserveStatusNote: true });
+      }
       emitChange();
       return null;
     }
@@ -972,6 +1104,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       duration: analysis.duration,
       sampleRate,
       audioBuffer,
+      _bufferCtx: ctx,
       monoData: mono,
       trimStartSec: analysis.trimStartSec,
       trimEndSec: analysis.trimEndSec,
@@ -989,9 +1122,14 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     state.takes = [take, ...state.takes];
     state.activeTakeId = take.id;
     state.recordingTimeSec = 0;
-    state.statusNote = `Captured ${take.duration.toFixed(1)}s · Trim ${Math.round(take.trimStartSec * 1000)}ms · Comp -${Math.round(take.latencyCompSec * 1000)}ms`;
-    setMobileAudioSession('playback');
-    emitChange();
+    state.statusNote = `Saved ${take.name} (${take.duration.toFixed(1)}s)`;
+
+    if (autoDisarmAfterTake) {
+      disarmMic({ preserveStatusNote: true });
+    } else {
+      setMobileAudioSession('playback');
+      emitChange();
+    }
     return take;
   }
 
@@ -1021,7 +1159,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     entryGain.connect(autoStageGain);
 
     const outMasterGain = ctx.createGain();
-    outMasterGain.gain.value = state.vocalLevel;
+    outMasterGain.gain.value = state.vocalLevel * consoleVolumeScale;
     playbackMasterGainNode = outMasterGain;
 
     const analyser = ctx.createAnalyser();
@@ -1112,25 +1250,38 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     liveVocalPlayLevel = 0;
   }
 
-  function stopPlayback({ restoreBeatScale = true } = {}) {
+  function stopPlayback({ restoreBeatScale = true, pauseBeat = restoreBeatScale, keepContext = false } = {}) {
     playbackToken++;
     clearPlaybackNodes();
     if (restoreBeatScale) {
       musicEngine?.setBeatMixScale?.(1);
+    }
+    if (pauseBeat && state.isPlayingVocal && !state.isPlayingSolo) {
       const snap = musicEngine?.getPlaybackSnapshot?.();
-      if (state.isPlayingVocal && !state.isPlayingSolo && snap && snap.isPlaying) {
+      if (snap && snap.isPlaying) {
         musicEngine.togglePlay();
       }
     }
     state.isPlayingVocal = false;
     state.isPlayingSolo = false;
     state.playingTakeId = null;
+    if (!keepContext && needsCtxRefreshAfterPlayback && !state.isArmed && !state.isRecording) {
+      needsCtxRefreshAfterPlayback = false;
+      closeCaptureAudioContext();
+    }
     emitChange();
   }
 
   function launchVocalSource(take, ctx, delaySec, offsetSec, token) {
     if (token !== playbackToken) return;
     clearPlaybackNodes();
+
+    if (!take.audioBuffer || take._bufferCtx !== ctx) {
+      const rebuilt = ctx.createBuffer(1, take.monoData.length, take.sampleRate);
+      rebuilt.copyToChannel(take.monoData, 0);
+      take.audioBuffer = rebuilt;
+      take._bufferCtx = ctx;
+    }
 
     const safeOffset = Math.max(0, Math.min(take.duration - 0.02, offsetSec));
     const safeDelay = Math.max(0, delaySec);
@@ -1167,7 +1318,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
 
     const ctx = ensureRecAudioContext();
     setMobileAudioSession('playback');
-    stopPlayback({ restoreBeatScale: false });
+    stopPlayback({ restoreBeatScale: false, keepContext: true });
 
     const token = ++playbackToken;
     state.activeTakeId = take.id;
@@ -1408,9 +1559,24 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
   function setVocalLevel(val) {
     state.vocalLevel = Math.max(0, Math.min(1.5, Number(val)));
     if (playbackMasterGainNode && recAudioCtx) {
-      playbackMasterGainNode.gain.setTargetAtTime(state.vocalLevel, recAudioCtx.currentTime, 0.015);
+      playbackMasterGainNode.gain.setTargetAtTime(
+        state.vocalLevel * consoleVolumeScale,
+        recAudioCtx.currentTime,
+        0.015
+      );
     }
     emitChange();
+  }
+
+  function setConsoleVolumeScale(scale) {
+    consoleVolumeScale = Math.max(0, Math.min(1.3, Number(scale)));
+    if (playbackMasterGainNode && recAudioCtx) {
+      playbackMasterGainNode.gain.setTargetAtTime(
+        state.vocalLevel * consoleVolumeScale,
+        recAudioCtx.currentTime,
+        0.015
+      );
+    }
   }
 
   function setBeatLevel(val) {
@@ -1423,7 +1589,6 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
 
   function onExitBooth() {
     if (state.isCountingIn) cancelCountIn();
-    if (state.isPlayingVocal) stopPlayback({ restoreBeatScale: true });
     if (state.isArmed && !state.isRecording) {
       disarmMic();
     }
@@ -1452,6 +1617,9 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       }
     }
 
+    let playbackCurrentSec = 0;
+    let playbackDurationSec = 0;
+
     if (state.isPlayingVocal && playbackAnalyser) {
       playbackAnalyser.getByteTimeDomainData(meterFreqBuf);
       let sq = 0;
@@ -1463,6 +1631,18 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       liveVocalPlayLevel = Math.min(1, Math.sqrt(sq / meterFreqBuf.length) * 3.4);
     } else {
       liveVocalPlayLevel = 0;
+    }
+
+    if (state.isPlayingVocal && state.playingTakeId) {
+      const playingTake = state.takes.find((t) => t.id === state.playingTakeId);
+      if (playingTake) {
+        playbackDurationSec = playingTake.duration || 0;
+        const elapsed = recAudioCtx ? Math.max(0, recAudioCtx.currentTime - playbackAnchorCtxTime) : 0;
+        playbackCurrentSec = Math.max(
+          0,
+          Math.min(playbackDurationSec, playbackStartVocalOffset + elapsed)
+        );
+      }
     }
 
     const activeLevel = state.isRecording
@@ -1477,6 +1657,8 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       isCountingIn: state.isCountingIn,
       countInBeat: state.countInBeat,
       isPlayingVocal: state.isPlayingVocal,
+      playbackCurrentSec,
+      playbackDurationSec,
       inputLevel: liveInputLevel,
       peakClip: livePeakClip,
       vocalLevel: activeLevel,
@@ -1553,6 +1735,7 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
     setStartMode,
     setPolishEnabled,
     setVocalLevel,
+    setConsoleVolumeScale,
     setBeatLevel,
     onExitBooth,
     getVocalTelemetry,

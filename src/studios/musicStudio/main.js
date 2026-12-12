@@ -220,6 +220,9 @@ function init() {
     shadowRefreshUntil: 0,
     panelMinimized: false,
     boothMinimized: false,
+    boothSettingsOpen: false,
+    boothMixOpen: false,
+    consoleTab: 'youmix',
     catalogFilter: '',
   };
 
@@ -243,8 +246,10 @@ function init() {
     musicEngine,
     onStateChange: () => {
       syncBoothPanel();
+      syncConsolePanel();
       if (slowMode) {
         requestRender({ forceScreens: true });
+        syncSlowMusicTicker();
       }
     },
   });
@@ -281,6 +286,35 @@ function init() {
     telemetry.vocalLevel = vocalTel.vocalLevel;
     telemetry.isMicRecording = vocalTel.isRecording;
     telemetry.isPlayingVocal = vocalTel.isPlayingVocal;
+
+    if (vocalTel.isPlayingVocal && !telemetry.playing) {
+      telemetry.activated = true;
+      telemetry.playing = true;
+      telemetry.currentTime = vocalTel.playbackCurrentSec || 0;
+      telemetry.duration = vocalTel.playbackDurationSec || 1;
+      const v = Math.min(1, vocalTel.vocalLevel || 0);
+      telemetry.rms = Math.max(telemetry.rms, v * 0.72);
+      telemetry.mid = Math.max(telemetry.mid, v * 0.85);
+      telemetry.high = Math.max(telemetry.high, v * 0.55);
+      telemetry.vuLeft = Math.max(telemetry.vuLeft, v * 0.92);
+      telemetry.vuRight = Math.max(telemetry.vuRight, v * 0.88);
+      for (let ch = 0; ch < 24; ch++) {
+        const shape = Math.sin((ch / 23) * Math.PI);
+        telemetry.bands24[ch] = Math.max(telemetry.bands24[ch], Math.min(1, v * (0.35 + 0.65 * shape)));
+      }
+      for (let s = 0; s < 32; s++) {
+        const shape = Math.sin((s / 31) * Math.PI);
+        telemetry.spectrum32[s] = Math.max(telemetry.spectrum32[s], Math.min(1, v * (0.30 + 0.70 * shape)));
+      }
+      if (vocalTel.waveform64) {
+        telemetry.waveform64.set(vocalTel.waveform64);
+      }
+    } else if (vocalTel.isPlayingVocal && telemetry.playing) {
+      const v = Math.min(1, vocalTel.vocalLevel || 0);
+      telemetry.mid = Math.min(1, telemetry.mid + v * 0.25);
+      telemetry.vuLeft = Math.min(1, Math.max(telemetry.vuLeft, v * 0.82));
+      telemetry.vuRight = Math.min(1, Math.max(telemetry.vuRight, v * 0.80));
+    }
 
     character.update(dt, now, telemetry);
     const doorOpen = character.isNearBoothDoor();
@@ -358,12 +392,16 @@ function init() {
     lastSlowTickTime = 0;
   }
 
+  function isAnyPlaybackActive(ms) {
+    return Boolean((ms.activated && ms.isPlaying) || vocalBooth.getState().isPlayingVocal);
+  }
+
   function scheduleNextSlowMusicTick() {
     if (slowMusicTimer || slowMusicRaf) return;
     slowMusicRaf = requestAnimationFrame(() => {
       slowMusicRaf = 0;
       const ms = musicEngine.getState();
-      if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+      if (!slowMode || document.hidden || !isAnyPlaybackActive(ms)) {
         lastSlowTickTime = 0;
         return;
       }
@@ -371,7 +409,7 @@ function init() {
         slowMusicTimer = 0;
         if (!slowMode || document.hidden) return;
         const latest = musicEngine.getState();
-        if (!latest.activated || !latest.isPlaying) return;
+        if (!isAnyPlaybackActive(latest)) return;
         slowMusicRaf = requestAnimationFrame(runSlowMusicTick);
       }, 750);
     });
@@ -380,7 +418,7 @@ function init() {
   function runSlowMusicTick() {
     slowMusicRaf = 0;
     const ms = musicEngine.getState();
-    if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+    if (!slowMode || document.hidden || !isAnyPlaybackActive(ms)) {
       lastSlowTickTime = 0;
       return;
     }
@@ -394,14 +432,14 @@ function init() {
     updateNowPlayingProgress(ms, telemetry);
 
     const latest = musicEngine.getState();
-    if (slowMode && !document.hidden && latest.activated && latest.isPlaying) {
+    if (slowMode && !document.hidden && isAnyPlaybackActive(latest)) {
       scheduleNextSlowMusicTick();
     }
   }
 
   function syncSlowMusicTicker() {
     const ms = musicEngine.getState();
-    if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+    if (!slowMode || document.hidden || !isAnyPlaybackActive(ms)) {
       stopSlowMusicTicker();
       return;
     }
@@ -563,6 +601,10 @@ function init() {
     character.setMode(mode, { instant: instant || slowMode });
     if (mode === 'perform') {
       setRecording(true);
+      if (window.innerWidth <= 680 && musicEngine.getState().activated && !state.panelMinimized) {
+        state.panelMinimized = true;
+        syncConsolePanel();
+      }
     }
     if (moveCamera) {
       if (mode === 'lounge') setCamera('lounge');
@@ -595,6 +637,9 @@ function init() {
   }
 
   function deactivateConsole() {
+    if (vocalBooth.getState().isPlayingVocal) {
+      vocalBooth.stopPlayback({ restoreBeatScale: true, pauseBeat: true });
+    }
     musicEngine.deactivate();
     syncSlowMusicTicker();
     syncCharHUD();
@@ -682,8 +727,13 @@ function init() {
   const btnPanelOff = document.getElementById('btn-panel-off');
   const tabCatalog = document.getElementById('tab-catalog');
   const tabYoumix = document.getElementById('tab-youmix');
+  const tabTakes = document.getElementById('tab-takes');
   const panelCatalog = document.getElementById('panel-catalog');
   const panelYoumix = document.getElementById('panel-youmix');
+  const panelTakes = document.getElementById('panel-takes');
+  const consoleTakesSettings = document.getElementById('console-takes-settings');
+  const btnConsoleGoBooth = document.getElementById('btn-console-go-booth');
+  const consoleTakesList = document.getElementById('console-takes-list');
   const catalogFilterEl = document.getElementById('catalog-filter');
   const catalogListEl = document.getElementById('catalog-list');
   const youmixGenresEl = document.getElementById('youmix-genres');
@@ -715,11 +765,14 @@ function init() {
   const boothPanel = document.getElementById('booth-panel');
   const boothLed = document.getElementById('booth-led');
   const boothStatusPill = document.getElementById('booth-status-pill');
+  const btnBoothSettings = document.getElementById('btn-booth-settings');
   const btnBoothMin = document.getElementById('btn-booth-min');
   const boothTrackTitle = document.getElementById('booth-track-title');
   const boothTrackSub = document.getElementById('booth-track-sub');
   const btnBoothStartBeat = document.getElementById('btn-booth-start-beat');
   const boothMobileTip = document.getElementById('booth-mobile-tip');
+  const boothSettingsDrawer = document.getElementById('booth-settings-drawer');
+  const btnBoothSummary = document.getElementById('btn-booth-summary');
   const btnMicHeadphones = document.getElementById('btn-mic-headphones');
   const btnMicSpeaker = document.getElementById('btn-mic-speaker');
   const btnMicMonitor = document.getElementById('btn-mic-monitor');
@@ -736,6 +789,8 @@ function init() {
   const boothRecTime = document.getElementById('booth-rec-time');
   const boothStatusNote = document.getElementById('booth-status-note');
   const boothError = document.getElementById('booth-error');
+  const boothQuickMix = document.getElementById('booth-quick-mix');
+  const btnBoothMixToggle = document.getElementById('btn-booth-mix-toggle');
   const boothSyncBox = document.getElementById('booth-sync-box');
   const btnBoothFx = document.getElementById('btn-booth-fx');
   const boothSyncInfo = document.getElementById('booth-sync-info');
@@ -783,6 +838,12 @@ function init() {
     syncCharHUD();
   }
 
+  function stopVocalForMusicChange() {
+    if (vocalBooth.getState().isPlayingVocal) {
+      vocalBooth.stopPlayback({ restoreBeatScale: true, pauseBeat: false });
+    }
+  }
+
   let renderedFilter = null;
 
   function renderCatalogList(ms) {
@@ -821,6 +882,7 @@ function init() {
 
           btn.append(nameSpan, metaSpan);
           btn.addEventListener('click', () => {
+            stopVocalForMusicChange();
             musicEngine.selectCatalogTrack(tr.id, true);
           });
           catalogListEl.appendChild(btn);
@@ -846,7 +908,10 @@ function init() {
         chip.dataset.genre = g.id;
         chip.className = 'cp-chip';
         chip.textContent = g.label;
-        chip.addEventListener('click', () => musicEngine.setYouMixGenre(g.id));
+        chip.addEventListener('click', () => {
+          stopVocalForMusicChange();
+          musicEngine.setYouMixGenre(g.id);
+        });
         youmixGenresEl.appendChild(chip);
       });
 
@@ -857,7 +922,10 @@ function init() {
         pill.dataset.bpm = String(bpmVal);
         pill.className = 'cp-chip';
         pill.textContent = String(bpmVal);
-        pill.addEventListener('click', () => musicEngine.setYouMixBpm(bpmVal));
+        pill.addEventListener('click', () => {
+          stopVocalForMusicChange();
+          musicEngine.setYouMixBpm(bpmVal);
+        });
         youmixBpmPillsEl.appendChild(pill);
       });
     }
@@ -909,61 +977,223 @@ function init() {
           metaSpan.textContent = `${entry.bpm} BPM`;
 
           row.append(titleSpan, metaSpan);
-          row.addEventListener('click', () => musicEngine.jumpToSessionIndex(idx));
+          row.addEventListener('click', () => {
+            stopVocalForMusicChange();
+            musicEngine.jumpToSessionIndex(idx);
+          });
           youmixHistoryEl.appendChild(row);
         });
       }
     }
   }
 
+  let renderedConsoleTakesSig = '';
+
+  function renderConsoleTakesList(bs) {
+    if (!consoleTakesList) return;
+    const sig =
+      bs.takes
+        .map((t) => `${t.id}:${Math.round((t.userNudgeSec || 0) * 1000)}:${t.snappedToBeat ? 1 : 0}`)
+        .join(',') +
+      `|${bs.activeTakeId}|${bs.playingTakeId}|${bs.isPlayingVocal ? 1 : 0}|${bs.isPlayingSolo ? 1 : 0}`;
+    if (sig === renderedConsoleTakesSig) return;
+    renderedConsoleTakesSig = sig;
+
+    consoleTakesList.innerHTML = '';
+    if (bs.takes.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'cp-row-meta';
+      empty.style.padding = '12px 6px';
+      empty.style.whiteSpace = 'normal';
+      empty.style.lineHeight = '1.45';
+      empty.textContent = 'No booth recordings yet. Step into Perform mode to record a vocal take.';
+      consoleTakesList.appendChild(empty);
+      return;
+    }
+
+    bs.takes.forEach((t) => {
+      const isActive = t.id === bs.activeTakeId;
+      const isThisPlaying = bs.isPlayingVocal && bs.playingTakeId === t.id;
+      const playingBeat = isThisPlaying && !bs.isPlayingSolo;
+      const playingSolo = isThisPlaying && bs.isPlayingSolo;
+      const hasBeat = t.trackMeta && t.trackMeta.source !== 'none';
+
+      const row = document.createElement('div');
+      row.className = `bp-take-row${isActive ? ' active' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'bp-take-top';
+      top.title = 'Select recording';
+      top.addEventListener('click', () => vocalBooth.setActiveTake(t.id));
+
+      const nameSpan = document.createElement('span');
+      nameSpan.style.overflow = 'hidden';
+      nameSpan.style.textOverflow = 'ellipsis';
+      nameSpan.style.whiteSpace = 'nowrap';
+      nameSpan.textContent = t.name;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'cp-row-meta';
+      const nMs = Math.round((t.userNudgeSec || 0) * 1000);
+      const syncTag = t.snappedToBeat ? ' · Snap' : '';
+      const nudgeTag = nMs ? ` · ${nMs > 0 ? '+' : ''}${nMs}ms` : '';
+      metaSpan.textContent = `${t.duration.toFixed(1)}s${syncTag}${nudgeTag}`;
+
+      top.append(nameSpan, metaSpan);
+
+      const sub = document.createElement('div');
+      sub.className = 'bp-track-sub';
+      sub.style.marginTop = '0';
+      sub.textContent = hasBeat
+        ? `Beat: ${t.trackMeta.title} (${Math.round(t.trackMeta.bpm || 120)} BPM)`
+        : 'Acapella Vocal Recording';
+
+      const actions = document.createElement('div');
+      actions.className = 'bp-take-actions';
+
+      const btnPlayTake = document.createElement('button');
+      btnPlayTake.type = 'button';
+      btnPlayTake.className = `cp-tbtn${playingBeat || (!hasBeat && playingSolo) ? ' play' : ''}`;
+      btnPlayTake.textContent = hasBeat ? (playingBeat ? 'Stop' : '▶ Play w/ Beat') : playingSolo ? 'Stop' : '▶ Play';
+      btnPlayTake.addEventListener('click', () => {
+        if (playingBeat || (!hasBeat && playingSolo)) {
+          vocalBooth.stopPlayback({ restoreBeatScale: true });
+        } else {
+          vocalBooth.playTake(t.id, { solo: !hasBeat });
+        }
+      });
+      actions.appendChild(btnPlayTake);
+
+      if (hasBeat) {
+        const btnSolo = document.createElement('button');
+        btnSolo.type = 'button';
+        btnSolo.className = `cp-mini-btn${playingSolo ? ' active' : ''}`;
+        btnSolo.textContent = playingSolo ? 'Stop Solo' : 'Solo';
+        btnSolo.addEventListener('click', () => {
+          if (playingSolo) vocalBooth.stopPlayback({ restoreBeatScale: true });
+          else vocalBooth.playTake(t.id, { solo: true });
+        });
+        actions.appendChild(btnSolo);
+      }
+
+      const btnWav = document.createElement('button');
+      btnWav.type = 'button';
+      btnWav.className = 'cp-mini-btn';
+      btnWav.textContent = 'WAV';
+      btnWav.addEventListener('click', () => vocalBooth.downloadTakeWav(t.id));
+
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'cp-mini-btn';
+      btnDel.textContent = '×';
+      btnDel.title = 'Delete take';
+      btnDel.addEventListener('click', () => vocalBooth.deleteTake(t.id));
+
+      actions.append(btnWav, btnDel);
+      row.append(top, sub, actions);
+      consoleTakesList.appendChild(row);
+    });
+  }
+
   function syncConsolePanel() {
     const ms = musicEngine.getState();
+    const bs = vocalBooth.getState();
     consolePanel.classList.toggle('open', ms.activated);
     consolePanel.classList.toggle('minimized', state.panelMinimized);
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
 
-    tabCatalog.classList.toggle('active', ms.source === 'catalog');
-    tabYoumix.classList.toggle('active', ms.source === 'youmix');
-    panelCatalog.style.display = ms.source === 'catalog' ? 'block' : 'none';
-    panelYoumix.style.display = ms.source === 'youmix' ? 'flex' : 'none';
+    if (tabTakes) {
+      tabTakes.textContent = `My Takes (${bs.takes.length})`;
+      tabTakes.classList.toggle('active', state.consoleTab === 'takes');
+    }
+    tabCatalog.classList.toggle('active', state.consoleTab === 'catalog');
+    tabYoumix.classList.toggle('active', state.consoleTab === 'youmix');
+    panelCatalog.style.display = state.consoleTab === 'catalog' ? 'block' : 'none';
+    panelYoumix.style.display = state.consoleTab === 'youmix' ? 'flex' : 'none';
+    if (panelTakes) {
+      panelTakes.style.display = state.consoleTab === 'takes' ? 'flex' : 'none';
+    }
+    if (consoleTakesSettings) {
+      consoleTakesSettings.textContent = `Studio Polish ${bs.polishEnabled ? 'ON' : 'OFF'} · Vocal ${Math.round((bs.vocalLevel ?? 0.92) * 100)}% · Beat ${Math.round((bs.beatLevel ?? 0.78) * 100)}%`;
+    }
 
-    if (ms.source === 'catalog') {
+    if (bs.isPlayingVocal || state.consoleTab === 'takes') {
+      const targetTake = bs.takes.find((t) => t.id === bs.playingTakeId) || bs.activeTake || bs.takes[0] || null;
+      npSourceEl.textContent = bs.isPlayingVocal && bs.isPlayingSolo ? 'BOOTH SOLO' : 'BOOTH TAKE';
+      if (targetTake) {
+        const hasBeat = targetTake.trackMeta && targetTake.trackMeta.source !== 'none';
+        npBpmEl.textContent = hasBeat ? `${Math.round(targetTake.trackMeta.bpm || 120)} BPM` : 'ACAPELLA';
+        npTitleEl.textContent = targetTake.name;
+        npArtistEl.textContent = hasBeat
+          ? `Synced w/ ${targetTake.trackMeta.title} · Polish ${bs.polishEnabled ? 'ON' : 'OFF'}`
+          : `${targetTake.duration.toFixed(1)}s · Studio Vocal`;
+        btnPlay.textContent = bs.isPlayingVocal ? 'Stop' : 'Play';
+        btnPlay.disabled = false;
+      } else {
+        npBpmEl.textContent = 'BOOTH';
+        npTitleEl.textContent = 'No Booth Takes Yet';
+        npArtistEl.textContent = 'Record in Perform mode to listen here';
+        btnPlay.textContent = 'Play';
+        btnPlay.disabled = true;
+      }
+      const activeIdx = targetTake ? bs.takes.findIndex((t) => t.id === targetTake.id) : -1;
+      btnPrev.disabled = bs.takes.length <= 1 || activeIdx <= 0;
+      btnNext.disabled = bs.takes.length <= 1 || activeIdx >= bs.takes.length - 1;
+    } else if (ms.source === 'catalog') {
       const tr = ms.catalogTrack;
       npSourceEl.textContent = 'HV CATALOG';
       npBpmEl.textContent = `${tr?.bpm || 100} BPM`;
       npTitleEl.textContent = tr?.title || 'Select Track';
       npArtistEl.textContent = tr?.artist || 'Troy Hill';
+      btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
+      btnPlay.disabled = false;
+      btnPrev.disabled = !ms.canGoPrev;
+      btnNext.disabled = false;
     } else {
       const b = ms.currentBeat;
       npSourceEl.textContent = 'YOU-MIX BEATS';
       npBpmEl.textContent = b ? `${b.bpm} BPM` : `${ms.targetBpm} BPM`;
       npTitleEl.textContent = b ? b.title : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`;
       npArtistEl.textContent = b ? b.author : 'Instrumental Beats Engine';
+      btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
+      btnPlay.disabled = false;
+      btnPrev.disabled = !ms.canGoPrev;
+      btnNext.disabled = false;
     }
 
-    const statusMsg = ms.error || (ms.isLoading ? 'Loading audio stream...' : '');
+    const statusMsg = bs.isPlayingVocal
+      ? bs.statusNote || ''
+      : ms.error || (ms.isLoading ? 'Loading audio stream...' : '');
     npStatusEl.textContent = statusMsg;
     npStatusEl.classList.toggle('visible', Boolean(statusMsg));
-
-    btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
-    btnPrev.disabled = !ms.canGoPrev;
     volSlider.value = String(Math.round(ms.volume * 100));
 
     updateNowPlayingProgress(ms, null);
     renderCatalogList(ms);
     renderYouMixControls(ms);
+    renderConsoleTakesList(bs);
   }
 
   function updateNowPlayingProgress(ms, telemetry) {
-    const cur = telemetry ? telemetry.currentTime : ms.currentTime;
-    const dur = telemetry ? telemetry.duration : ms.duration;
+    const vocalTel = vocalBooth.getVocalTelemetry();
+    const useVocalClock = vocalTel.isPlayingVocal && !ms.isPlaying;
+    const cur = useVocalClock
+      ? vocalTel.playbackCurrentSec || 0
+      : telemetry
+      ? telemetry.currentTime
+      : ms.currentTime;
+    const dur = useVocalClock
+      ? vocalTel.playbackDurationSec || 1
+      : telemetry
+      ? telemetry.duration
+      : ms.duration;
     const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
     npProgressFill.style.width = `${pct.toFixed(1)}%`;
     npTimeEl.textContent = `${formatClock(cur)} / ${formatClock(dur)}`;
 
-    if (telemetry && telemetry.playing) {
+    if (telemetry && (telemetry.playing || vocalTel.isPlayingVocal)) {
       npBarEls.forEach((bar, i) => {
-        const val = telemetry.bands24[(i * 3) % 24] || 0.1;
+        const val = telemetry.bands24[(i * 3) % 24] || vocalTel.vocalLevel || 0.1;
         bar.style.height = `${Math.round(3 + val * 11)}px`;
       });
     } else {
@@ -1030,6 +1260,12 @@ function init() {
     boothPanel.classList.toggle('open', inBooth);
     boothPanel.classList.toggle('minimized', state.boothMinimized);
     btnBoothMin.textContent = state.boothMinimized ? 'Expand' : 'Minimize';
+    if (btnBoothSettings) {
+      btnBoothSettings.classList.toggle('active', state.boothSettingsOpen);
+    }
+    if (boothSettingsDrawer) {
+      boothSettingsDrawer.classList.toggle('open', state.boothSettingsOpen);
+    }
 
     if (bs.isRecording) {
       boothStatusPill.textContent = 'REC';
@@ -1060,13 +1296,20 @@ function init() {
       btnBoothStartBeat.textContent = snap.isPlaying ? 'Beat Live' : 'Play Beat';
     } else {
       boothTrackTitle.textContent = 'Acapella Mode';
-      boothTrackSub.textContent = 'Start a beat or record voice only';
+      boothTrackSub.textContent = 'Tap Start Beat or record voice only';
       btnBoothStartBeat.textContent = 'Start Beat';
     }
 
+    if (btnBoothSummary) {
+      const micLabel = bs.micMode === 'headphones' ? 'Headphones' : 'Phone Speakers';
+      const countLabel = bs.countInBars ? '1-Bar Count-In' : 'Instant';
+      const startLabel = bs.startMode === 'beginning' ? 'From Start' : 'Punch-In';
+      btnBoothSummary.textContent = `${micLabel} · ${countLabel} · ${startLabel} ${state.boothSettingsOpen ? '▴' : '▾'}`;
+    }
+
     boothMobileTip.textContent = bs.isMobile
-      ? 'Mobile Booth: Wired headphones (Pro Raw) disable AEC + prevent Bluetooth delay; iOS/Android clock sync enabled.'
-      : 'Tip: Use wired headphones (Pro Raw) to avoid beat bleed & Bluetooth delay.';
+      ? 'Mobile Booth: Headphones disable AEC + Bluetooth delay. Stopping one-tap Record restores Bluetooth stereo automatically.'
+      : 'Tip: Wired headphones prevent bleed and Bluetooth delay. Stopping one-tap Record restores audio output routing automatically.';
 
     btnMicHeadphones.classList.toggle('active', bs.micMode === 'headphones');
     btnMicSpeaker.classList.toggle('active', bs.micMode === 'speaker');
@@ -1078,7 +1321,7 @@ function init() {
     btnStartBegin.classList.toggle('active', bs.startMode === 'beginning');
     btnStartPunch.classList.toggle('active', bs.startMode === 'punch');
 
-    btnBoothArm.textContent = bs.isArmed ? 'Disarm Mic' : 'Arm Mic';
+    btnBoothArm.textContent = bs.isArmed ? 'Disarm' : 'Mic';
     btnBoothArm.classList.toggle('active', bs.isArmed);
     btnBoothArm.disabled = bs.isRecording || bs.isCountingIn;
 
@@ -1098,7 +1341,14 @@ function init() {
     boothError.classList.toggle('visible', Boolean(bs.error));
 
     const hasTakes = bs.takes.length > 0;
-    boothSyncBox.style.display = hasTakes ? 'flex' : 'none';
+    if (boothQuickMix) {
+      boothQuickMix.style.display = hasTakes ? 'flex' : 'none';
+    }
+    if (btnBoothMixToggle) {
+      btnBoothMixToggle.classList.toggle('active', state.boothMixOpen);
+      btnBoothMixToggle.textContent = state.boothMixOpen ? 'Mix & Sync ▴' : 'Mix & Sync ▾';
+    }
+    boothSyncBox.classList.toggle('open', hasTakes && state.boothMixOpen);
     btnBoothFx.classList.toggle('active', bs.polishEnabled);
 
     const activeTake = bs.activeTake;
@@ -1131,7 +1381,7 @@ function init() {
         const empty = document.createElement('div');
         empty.className = 'cp-row-meta';
         empty.style.padding = '8px 4px';
-        empty.textContent = 'No booth takes yet. Arm mic or hit Record.';
+        empty.textContent = 'No takes yet — hit Record when ready.';
         boothTakesEl.appendChild(empty);
       } else {
         bs.takes.forEach((t) => {
@@ -1146,7 +1396,7 @@ function init() {
 
           const top = document.createElement('div');
           top.className = 'bp-take-top';
-          top.title = 'Select take for Beat Sync controls';
+          top.title = 'Select take for Mix & Sync controls';
           top.addEventListener('click', () => vocalBooth.setActiveTake(t.id));
 
           const nameSpan = document.createElement('span');
@@ -1167,11 +1417,14 @@ function init() {
 
           const btnPlayTake = document.createElement('button');
           btnPlayTake.type = 'button';
-          btnPlayTake.className = `cp-tbtn${playingBeat ? ' play' : ''}`;
-          btnPlayTake.textContent = playingBeat ? 'Stop' : hasBeat ? 'Play w/ Beat' : 'Play';
+          btnPlayTake.className = `cp-tbtn${playingBeat || (!hasBeat && playingSolo) ? ' play' : ''}`;
+          btnPlayTake.textContent = hasBeat ? (playingBeat ? 'Stop' : '▶ Play') : playingSolo ? 'Stop' : '▶ Play';
           btnPlayTake.addEventListener('click', () => {
-            if (playingBeat) vocalBooth.stopPlayback({ restoreBeatScale: true });
-            else vocalBooth.playTake(t.id, { solo: !hasBeat });
+            if (playingBeat || (!hasBeat && playingSolo)) {
+              vocalBooth.stopPlayback({ restoreBeatScale: true });
+            } else {
+              vocalBooth.playTake(t.id, { solo: !hasBeat });
+            }
           });
           actions.appendChild(btnPlayTake);
 
@@ -1196,7 +1449,8 @@ function init() {
           const btnDel = document.createElement('button');
           btnDel.type = 'button';
           btnDel.className = 'cp-mini-btn';
-          btnDel.textContent = 'Del';
+          btnDel.textContent = '×';
+          btnDel.title = 'Delete take';
           btnDel.addEventListener('click', () => vocalBooth.deleteTake(t.id));
 
           actions.append(btnWav, btnDel);
@@ -1252,12 +1506,85 @@ function init() {
     syncConsolePanel();
   });
   btnPanelOff.addEventListener('click', () => deactivateConsole());
-  tabCatalog.addEventListener('click', () => musicEngine.setSource('catalog'));
-  tabYoumix.addEventListener('click', () => musicEngine.setSource('youmix'));
-  btnPrev.addEventListener('click', () => musicEngine.prevTrack());
-  btnPlay.addEventListener('click', () => musicEngine.togglePlay());
-  btnNext.addEventListener('click', () => musicEngine.nextTrack());
-  volSlider.addEventListener('input', (e) => musicEngine.setVolume(Number(e.target.value) / 100));
+  tabCatalog.addEventListener('click', () => {
+    state.consoleTab = 'catalog';
+    stopVocalForMusicChange();
+    musicEngine.setSource('catalog');
+    syncConsolePanel();
+  });
+  tabYoumix.addEventListener('click', () => {
+    state.consoleTab = 'youmix';
+    stopVocalForMusicChange();
+    musicEngine.setSource('youmix');
+    syncConsolePanel();
+  });
+  if (tabTakes) {
+    tabTakes.addEventListener('click', () => {
+      state.consoleTab = 'takes';
+      syncConsolePanel();
+    });
+  }
+  if (btnConsoleGoBooth) {
+    btnConsoleGoBooth.addEventListener('click', () => {
+      setCharacterMode('perform', { moveCamera: true });
+    });
+  }
+  btnPrev.addEventListener('click', () => {
+    const bs = vocalBooth.getState();
+    if (bs.isPlayingVocal || state.consoleTab === 'takes') {
+      if (bs.takes.length === 0) return;
+      const curId = bs.playingTakeId || bs.activeTakeId;
+      const idx = bs.takes.findIndex((t) => t.id === curId);
+      const prev = bs.takes[Math.max(0, (idx < 0 ? 0 : idx) - 1)];
+      if (!prev) return;
+      const hasBeat = prev.trackMeta && prev.trackMeta.source !== 'none';
+      if (bs.isPlayingVocal) {
+        vocalBooth.playTake(prev.id, { solo: !hasBeat || bs.isPlayingSolo });
+      } else {
+        vocalBooth.setActiveTake(prev.id);
+      }
+      return;
+    }
+    musicEngine.prevTrack();
+  });
+  btnPlay.addEventListener('click', () => {
+    const bs = vocalBooth.getState();
+    if (bs.isPlayingVocal) {
+      vocalBooth.stopPlayback({ restoreBeatScale: true });
+      return;
+    }
+    if (state.consoleTab === 'takes') {
+      const target = bs.activeTake || bs.takes[0];
+      if (!target) return;
+      const hasBeat = target.trackMeta && target.trackMeta.source !== 'none';
+      vocalBooth.playTake(target.id, { solo: !hasBeat });
+      return;
+    }
+    musicEngine.togglePlay();
+  });
+  btnNext.addEventListener('click', () => {
+    const bs = vocalBooth.getState();
+    if (bs.isPlayingVocal || state.consoleTab === 'takes') {
+      if (bs.takes.length === 0) return;
+      const curId = bs.playingTakeId || bs.activeTakeId;
+      const idx = bs.takes.findIndex((t) => t.id === curId);
+      const next = bs.takes[Math.min(bs.takes.length - 1, (idx < 0 ? 0 : idx) + 1)];
+      if (!next) return;
+      const hasBeat = next.trackMeta && next.trackMeta.source !== 'none';
+      if (bs.isPlayingVocal) {
+        vocalBooth.playTake(next.id, { solo: !hasBeat || bs.isPlayingSolo });
+      } else {
+        vocalBooth.setActiveTake(next.id);
+      }
+      return;
+    }
+    musicEngine.nextTrack();
+  });
+  volSlider.addEventListener('input', (e) => {
+    const v = Number(e.target.value) / 100;
+    musicEngine.setVolume(v);
+    vocalBooth.setConsoleVolumeScale(v / 0.78);
+  });
 
   npProgressWrap.addEventListener('click', (e) => {
     const rect = npProgressWrap.getBoundingClientRect();
@@ -1271,9 +1598,18 @@ function init() {
     renderCatalogList(musicEngine.getState());
   });
 
-  btnBpmDec.addEventListener('click', () => musicEngine.stepYouMixBpm(-10));
-  btnBpmInc.addEventListener('click', () => musicEngine.stepYouMixBpm(10));
-  btnYoumixRandom.addEventListener('click', () => musicEngine.loadRandomYouMixBeat(true));
+  btnBpmDec.addEventListener('click', () => {
+    stopVocalForMusicChange();
+    musicEngine.stepYouMixBpm(-10);
+  });
+  btnBpmInc.addEventListener('click', () => {
+    stopVocalForMusicChange();
+    musicEngine.stepYouMixBpm(10);
+  });
+  btnYoumixRandom.addEventListener('click', () => {
+    stopVocalForMusicChange();
+    musicEngine.loadRandomYouMixBeat(true);
+  });
   if (btnYoumixClear) {
     btnYoumixClear.addEventListener('click', () => musicEngine.clearYouMixQueue());
   }
@@ -1284,6 +1620,24 @@ function init() {
       state.boothMinimized = !state.boothMinimized;
       syncBoothPanel();
     });
+    if (btnBoothSettings) {
+      btnBoothSettings.addEventListener('click', () => {
+        state.boothSettingsOpen = !state.boothSettingsOpen;
+        syncBoothPanel();
+      });
+    }
+    if (btnBoothSummary) {
+      btnBoothSummary.addEventListener('click', () => {
+        state.boothSettingsOpen = !state.boothSettingsOpen;
+        syncBoothPanel();
+      });
+    }
+    if (btnBoothMixToggle) {
+      btnBoothMixToggle.addEventListener('click', () => {
+        state.boothMixOpen = !state.boothMixOpen;
+        syncBoothPanel();
+      });
+    }
     btnBoothStartBeat.addEventListener('click', () => {
       const ms = musicEngine.getState();
       if (!ms.activated) {
@@ -1453,7 +1807,24 @@ function init() {
     focusCharacter,
     activateConsole,
     deactivateConsole,
-    setMusicSource: (src) => musicEngine.setSource(src),
+    setMusicSource: (src) => {
+      if (src === 'youmix' || src === 'catalog') {
+        state.consoleTab = src;
+        stopVocalForMusicChange();
+        musicEngine.setSource(src);
+        syncConsolePanel();
+      }
+    },
+    setConsoleTab: (tab) => {
+      if (tab === 'youmix' || tab === 'catalog' || tab === 'takes') {
+        state.consoleTab = tab;
+        if (tab !== 'takes') {
+          stopVocalForMusicChange();
+          musicEngine.setSource(tab);
+        }
+        syncConsolePanel();
+      }
+    },
     selectCatalogTrack: (idOrIdx, autoplay = true) => musicEngine.selectCatalogTrack(idOrIdx, autoplay),
     setYouMixGenre: (g) => musicEngine.setYouMixGenre(g),
     setYouMixBpm: (b) => musicEngine.setYouMixBpm(b),

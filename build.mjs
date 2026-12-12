@@ -510,20 +510,23 @@ function renderStudioHtml(studio, bundledJs) {
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
   .cp-tab {
-    padding: 7px 10px;
+    padding: 7px 5px;
     border-radius: 7px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.03);
     color: #8f97a4;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition: all 0.18s ease;
   }
   .cp-tab:hover { color: #ece7df; }
@@ -898,7 +901,7 @@ function renderStudioHtml(studio, bundledJs) {
   .bp-wave {
     display: block;
     width: 100%;
-    height: 38px;
+    height: 30px;
     border-radius: 6px;
     background: rgba(5, 8, 12, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -934,6 +937,38 @@ function renderStudioHtml(studio, bundledJs) {
     color: #f4efe8;
     min-width: 54px;
     text-align: right;
+  }
+  .bp-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #9ba3b0;
+    font-size: 10px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+  }
+  .bp-summary-bar:hover { color: #eef3f9; border-color: rgba(56, 217, 245, 0.35); }
+  .bp-drawer {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .bp-drawer.open { display: flex; }
+  .bp-quick-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
   .bp-status-note {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -1027,6 +1062,7 @@ function renderStudioHtml(studio, bundledJs) {
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
     .booth-panel .cp-mini-btn,
+    .booth-panel .bp-summary-bar,
     .booth-panel .bp-rec-btn { min-height: 38px; }
     .mobile-toggle { display: block; }
     .dock {
@@ -1099,7 +1135,8 @@ function renderStudioHtml(studio, bundledJs) {
 
     <div class="cp-tabs">
       <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">You-Mix Beats</button>
-      <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog (45)</button>
+      <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog</button>
+      <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
     </div>
 
     <div class="cp-now">
@@ -1174,6 +1211,17 @@ function renderStudioHtml(studio, bundledJs) {
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
         </div>
       </div>
+
+      <div id="panel-takes" style="display:none; flex-direction:column; gap:10px;">
+        <div class="bp-box bp-track-bar">
+          <div class="bp-track-text">
+            <div class="cp-section-label">Latest Vocal Booth Settings</div>
+            <div id="console-takes-settings" class="bp-track-sub">Studio Polish ON · Vocal 92% · Beat 78%</div>
+          </div>
+          <button id="btn-console-go-booth" class="cp-mini-btn" type="button" title="Go to Vocal Booth to record or tweak settings">Booth</button>
+        </div>
+        <div id="console-takes-list" class="cp-list" style="max-height:240px;"></div>
+      </div>
     </div>
   </aside>
 
@@ -1181,10 +1229,11 @@ function renderStudioHtml(studio, bundledJs) {
     <div class="cp-head">
       <div class="cp-title-wrap">
         <span id="booth-led" class="bp-led"></span>
-        <span class="cp-title">VOCAL BOOTH · MIC</span>
+        <span class="cp-title">VOCAL BOOTH</span>
         <span id="booth-status-pill" class="cp-badge">READY</span>
       </div>
       <div class="cp-head-btns">
+        <button id="btn-booth-settings" class="cp-mini-btn" type="button" title="Audio &amp; recording settings">Settings</button>
         <button id="btn-booth-min" class="cp-mini-btn" type="button" title="Minimize booth panel">Minimize</button>
       </div>
     </div>
@@ -1193,63 +1242,75 @@ function renderStudioHtml(studio, bundledJs) {
       <div class="bp-box bp-track-bar">
         <div class="bp-track-text">
           <div id="booth-track-title" class="bp-track-main">Acapella Mode</div>
-          <div id="booth-track-sub" class="bp-track-sub">Start a beat or record voice only</div>
+          <div id="booth-track-sub" class="bp-track-sub">Tap Start Beat or record voice only</div>
         </div>
-        <button id="btn-booth-start-beat" class="cp-mini-btn" type="button" title="Activate console & load You-Mix beat">Start Beat</button>
+        <button id="btn-booth-start-beat" class="cp-mini-btn" type="button" title="Activate console &amp; load You-Mix beat">Start Beat</button>
       </div>
 
-      <div id="booth-mobile-tip" class="bp-tip">
-        Tip: Use wired headphones (Pro Raw) to avoid beat bleed &amp; Bluetooth delay.
-      </div>
-
-      <div>
-        <div class="cp-section-label" style="margin-bottom:5px;">Mic Input Profile</div>
-        <div class="cp-chip-grid">
-          <button id="btn-mic-headphones" class="cp-chip active" type="button">Headphones · Pro</button>
-          <button id="btn-mic-speaker" class="cp-chip" type="button">Speakers · AEC</button>
-          <button id="btn-mic-monitor" class="cp-chip" type="button" title="Direct mic monitoring (use wired headphones only)">Monitor: Off</button>
-        </div>
-      </div>
-
-      <div class="bp-box">
-        <div class="bp-meter-row">
-          <span class="cp-section-label">Mic</span>
-          <div class="bp-meter-track">
-            <div id="booth-meter-fill" class="bp-meter-fill"></div>
+      <div class="bp-box" style="display:flex; flex-direction:column; gap:8px;">
+        <div>
+          <div class="bp-meter-row">
+            <span class="cp-section-label">Mic</span>
+            <div class="bp-meter-track">
+              <div id="booth-meter-fill" class="bp-meter-fill"></div>
+            </div>
+            <span id="booth-clip-led" class="bp-clip">CLIP</span>
           </div>
-          <span id="booth-clip-led" class="bp-clip">CLIP</span>
+          <canvas id="booth-wave-canvas" class="bp-wave" width="310" height="30"></canvas>
         </div>
-        <canvas id="booth-wave-canvas" class="bp-wave" width="310" height="38"></canvas>
+
+        <div class="bp-transport">
+          <button id="btn-booth-rec" class="bp-rec-btn" type="button">● Record</button>
+          <button id="btn-booth-arm" class="cp-tbtn" type="button" title="Check mic input or disarm">Mic</button>
+          <div id="booth-rec-time" class="bp-rec-time">0:00.0</div>
+        </div>
+
+        <button id="btn-booth-summary" class="bp-summary-bar" type="button" title="Show or hide recording settings">
+          Headphones · 1-Bar Count-In · From Start ▾
+        </button>
+
+        <div id="booth-status-note" class="bp-status-note"></div>
+        <div id="booth-error" class="bp-error"></div>
       </div>
 
-      <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-        <div class="cp-chip-grid">
-          <button id="btn-countin-1" class="cp-chip active" type="button">1-Bar Count-In</button>
-          <button id="btn-countin-0" class="cp-chip" type="button">Instant</button>
+      <div id="booth-settings-drawer" class="bp-drawer">
+        <div>
+          <div class="cp-section-label" style="margin-bottom:5px;">Audio Setup</div>
+          <div class="cp-chip-grid">
+            <button id="btn-mic-headphones" class="cp-chip active" type="button">Headphones · Best</button>
+            <button id="btn-mic-speaker" class="cp-chip" type="button">Phone Speakers</button>
+            <button id="btn-mic-monitor" class="cp-chip" type="button" title="Direct mic monitoring (use wired headphones only)">Monitor: Off</button>
+          </div>
         </div>
-        <div class="cp-chip-grid">
-          <button id="btn-start-begin" class="cp-chip active" type="button">From Start</button>
-          <button id="btn-start-punch" class="cp-chip" type="button">Punch-In</button>
+
+        <div>
+          <div class="cp-section-label" style="margin-bottom:5px;">Count-In &amp; Beat Start</div>
+          <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <div class="cp-chip-grid">
+              <button id="btn-countin-1" class="cp-chip active" type="button">1-Bar</button>
+              <button id="btn-countin-0" class="cp-chip" type="button">Off</button>
+            </div>
+            <div class="cp-chip-grid">
+              <button id="btn-start-begin" class="cp-chip active" type="button">From Start</button>
+              <button id="btn-start-punch" class="cp-chip" type="button">Punch-In</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="booth-mobile-tip" class="bp-tip">
+          Tip: Wired headphones prevent bleed and Bluetooth delay. Stopping one-tap Record restores Bluetooth stereo automatically.
         </div>
       </div>
 
-      <div class="bp-transport">
-        <button id="btn-booth-arm" class="cp-tbtn" type="button">Arm Mic</button>
-        <button id="btn-booth-rec" class="bp-rec-btn" type="button">● Record</button>
-        <div id="booth-rec-time" class="bp-rec-time">0:00.0</div>
+      <div id="booth-quick-mix" class="bp-quick-bar" style="display:none;">
+        <button id="btn-booth-fx" class="cp-chip active" type="button">Studio Polish</button>
+        <button id="btn-booth-snap" class="cp-chip" type="button">Snap to Beat</button>
+        <button id="btn-booth-mix-toggle" class="cp-mini-btn" type="button" style="margin-left:auto;">Mix &amp; Sync ▾</button>
       </div>
 
-      <div id="booth-status-note" class="bp-status-note"></div>
-      <div id="booth-error" class="bp-error"></div>
-
-      <div id="booth-sync-box" class="bp-box" style="display:none; flex-direction:column; gap:8px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-          <span class="cp-section-label">Beat Sync &amp; Vocal Mix</span>
-          <button id="btn-booth-fx" class="cp-chip active" type="button">Booth Polish</button>
-        </div>
+      <div id="booth-sync-box" class="bp-drawer">
         <div id="booth-sync-info" class="cp-row-meta">Anchored @ 0:00.00</div>
         <div class="bp-nudge-row">
-          <button id="btn-booth-snap" class="cp-chip" type="button">Snap to Beat</button>
           <button class="cp-mini-btn" type="button" data-nudge="-25">-25ms</button>
           <button class="cp-mini-btn" type="button" data-nudge="-5">-5ms</button>
           <button id="btn-nudge-reset" class="cp-mini-btn" type="button">0</button>
@@ -1271,7 +1332,7 @@ function renderStudioHtml(studio, bundledJs) {
 
       <div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span class="cp-section-label">Booth Takes</span>
+          <span class="cp-section-label">Takes</span>
           <span id="booth-takes-count" class="cp-row-meta">0 takes</span>
         </div>
         <div id="booth-takes" class="cp-list" style="max-height:150px;"></div>

@@ -1,4 +1,16 @@
 import * as THREE from 'three';
+import {
+  ROOM_BOUNDS,
+  CHAR_RADIUS,
+  BOOTH_DOOR,
+  ANCHORS,
+  APPROACH,
+  isInsideBooth,
+  isPointBlocked,
+  clampAndSlidePosition,
+  moveWithCollision,
+  computeNavPath,
+} from './studioNav.js';
 
 export const CHARACTER_PROFILES = [
   { id: 'troy', label: 'HV', shortLabel: 'HV' },
@@ -260,6 +272,35 @@ function createACCharmTexture() {
   return tex;
 }
 
+function createAviatorLensTexture() {
+  const [c, ctx] = makeCanvas(256, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, 'rgba(9, 10, 14, 0.96)');
+  grad.addColorStop(0.45, 'rgba(18, 17, 20, 0.88)');
+  grad.addColorStop(1.0, 'rgba(48, 36, 28, 0.72)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Designer diagonal specular reflection glint across upper lens
+  ctx.save();
+  ctx.translate(128, 128);
+  ctx.rotate(-0.55);
+  const sheen = ctx.createLinearGradient(-140, 0, 140, 0);
+  sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(0.42, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(0.50, 'rgba(232, 240, 255, 0.20)');
+  sheen.addColorStop(0.58, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-180, -180, 360, 360);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function createWatchDialTexture() {
   const [c, ctx] = makeCanvas(256, 256);
   const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
@@ -303,81 +344,6 @@ function createWatchDialTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-// Studio obstacle geometry for clean collision & pathfinding
-const ROOM_BOUNDS = { minX: -5.32, maxX: 5.32, minZ: -3.65, maxZ: 3.65 };
-
-const AABB_COLLIDERS = [
-  { minX: -3.95, maxX: 0.65, minZ: -3.10, maxZ: -1.25 }, // Console desk + outboard racks
-  { minX: -4.55, maxX: -1.15, minZ: 2.25, maxZ: 3.45 },  // Sofa rear
-  { minX: -4.55, maxX: -3.38, minZ: 0.45, maxZ: 2.35 },  // Sofa chaise
-  { minX: -2.88, maxX: -1.22, minZ: 1.00, maxZ: 2.12 },  // Coffee table
-  { minX: 0.95, maxX: 3.75, minZ: 3.32, maxZ: 4.05 },    // Credenza
-  { minX: 1.42, maxX: 1.88, minZ: -4.05, maxZ: 1.02 },   // Booth left observation glass wall
-  { minX: 2.94, maxX: 5.75, minZ: 0.70, maxZ: 1.14 },    // Booth front right glass wall
-  { minX: 4.15, maxX: 5.65, minZ: -2.65, maxZ: -1.05 },  // Booth interior piano + bench
-  { minX: 4.20, maxX: 5.15, minZ: -3.75, maxZ: -3.05 },  // Booth interior guitar amp
-];
-
-const CIRCLE_COLLIDERS = [
-  { x: -0.22, z: 1.38, r: 0.46 }, // Lounge accent chair
-  { x: 4.85, z: 3.35, r: 0.42 },  // Planter
-  { x: 3.15, z: -1.75, r: 0.30 }, // Booth mic stand base
-  { x: 2.58, z: -1.25, r: 0.24 }, // Booth music stand
-  { x: 3.95, z: -0.45, r: 0.28 }, // Booth stool
-];
-
-const BOOTH_DOOR = { x: 2.40, z: 0.92 };
-
-function isInsideBooth(x, z) {
-  return x > 1.70 && x < 5.68 && z < 0.88 && z > -3.95;
-}
-
-function clampAndSlidePosition(x, z, r = 0.26) {
-  let nx = THREE.MathUtils.clamp(x, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r);
-  let nz = THREE.MathUtils.clamp(z, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
-
-  for (let pass = 0; pass < 2; pass++) {
-    for (const box of AABB_COLLIDERS) {
-      const cx = THREE.MathUtils.clamp(nx, box.minX, box.maxX);
-      const cz = THREE.MathUtils.clamp(nz, box.minZ, box.maxZ);
-      const dx = nx - cx;
-      const dz = nz - cz;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < r * r) {
-        if (distSq > 1e-6) {
-          const d = Math.sqrt(distSq);
-          const push = r - d;
-          nx += (dx / d) * push;
-          nz += (dz / d) * push;
-        } else {
-          const penL = Math.abs(nx - box.minX);
-          const penR = Math.abs(box.maxX - nx);
-          const penT = Math.abs(nz - box.minZ);
-          const penB = Math.abs(box.maxZ - nz);
-          const m = Math.min(penL, penR, penT, penB);
-          if (m === penL) nx = box.minX - r;
-          else if (m === penR) nx = box.maxX + r;
-          else if (m === penT) nz = box.minZ - r;
-          else nz = box.maxZ + r;
-        }
-      }
-    }
-    for (const c of CIRCLE_COLLIDERS) {
-      const dx = nx - c.x;
-      const dz = nz - c.z;
-      const minD = c.r + r;
-      const dSq = dx * dx + dz * dz;
-      if (dSq < minD * minD && dSq > 1e-6) {
-        const d = Math.sqrt(dSq);
-        const push = minD - d;
-        nx += (dx / d) * push;
-        nz += (dz / d) * push;
-      }
-    }
-  }
-  return [nx, nz];
 }
 
 function getFloorY(x, z) {
@@ -1502,7 +1468,7 @@ function buildTroyRig(sharedMats) {
   noseTip.position.set(0, -0.021, 0.111);
   head.add(noseTip);
 
-  // Warm Dark Espresso Eyes, Catchlights, Blinking Lids, Neat Eyebrows (NO glasses)
+  // Warm Dark Espresso Eyes, Catchlights, Blinking Lids, Neat Eyebrows & Aviator Fashion Sunglasses
   const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ef, roughness: 0.22 });
   const irisMat = new THREE.MeshStandardMaterial({ color: 0x351d10, roughness: 0.15 });
   const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.1 });
@@ -1548,6 +1514,137 @@ function buildTroyRig(sharedMats) {
     brow.rotation.z = -side * 0.06;
     head.add(brow);
   }
+
+  // Champagne-Gold & Smoked Teardrop Aviator Fashion Sunglasses
+  const aviatorGroup = new THREE.Group();
+  aviatorGroup.name = 'HVAviatorSunglasses';
+
+  const goldFrameMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe3bf70,
+    metalness: 0.96,
+    roughness: 0.11,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.55,
+  });
+  const aviatorLensMat = new THREE.MeshPhysicalMaterial({
+    map: createAviatorLensTexture(),
+    transparent: true,
+    opacity: 0.90,
+    roughness: 0.05,
+    metalness: 0.28,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.6,
+    side: THREE.DoubleSide,
+  });
+  const nosePadMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf0e9dc,
+    transparent: true,
+    opacity: 0.65,
+    roughness: 0.15,
+  });
+  const acetateTipMat = new THREE.MeshStandardMaterial({
+    color: 0x161412,
+    roughness: 0.25,
+    metalness: 0.15,
+  });
+
+  for (const side of [-1, 1]) {
+    const lensHolder = new THREE.Group();
+    lensHolder.position.set(side * 0.036, 0.018, 0.114);
+    lensHolder.rotation.y = side * 0.13;
+    lensHolder.rotation.x = 0.05;
+
+    // Canonical teardrop aviator silhouette mirrored cleanly per eye
+    const contourPts = [
+      new THREE.Vector3(side * -0.019, 0.012, 0),
+      new THREE.Vector3(side * -0.002, 0.017, 0),
+      new THREE.Vector3(side * 0.021, 0.014, 0),
+      new THREE.Vector3(side * 0.024, -0.002, 0),
+      new THREE.Vector3(side * 0.014, -0.021, 0),
+      new THREE.Vector3(side * -0.004, -0.023, 0),
+      new THREE.Vector3(side * -0.017, -0.010, 0),
+    ];
+    const rimCurve = new THREE.CatmullRomCurve3(contourPts, true, 'catmullrom', 0.45);
+    const rimMesh = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 36, 0.0020, 8, true), goldFrameMat);
+    lensHolder.add(rimMesh);
+
+    const sampled2D = rimCurve.getPoints(36);
+    const lensShape = new THREE.Shape(sampled2D.map((p) => new THREE.Vector2(p.x, p.y)));
+    const lensGeo = new THREE.ShapeGeometry(lensShape);
+    lensGeo.computeBoundingBox();
+    const bb = lensGeo.boundingBox;
+    const uvAttr = lensGeo.attributes.uv;
+    const lPosAttr = lensGeo.attributes.position;
+    const spanX = Math.max(1e-5, bb.max.x - bb.min.x);
+    const spanY = Math.max(1e-5, bb.max.y - bb.min.y);
+    for (let vi = 0; vi < lPosAttr.count; vi++) {
+      uvAttr.setXY(
+        vi,
+        (lPosAttr.getX(vi) - bb.min.x) / spanX,
+        (lPosAttr.getY(vi) - bb.min.y) / spanY
+      );
+    }
+    uvAttr.needsUpdate = true;
+
+    const lensMesh = new THREE.Mesh(lensGeo, aviatorLensMat);
+    lensHolder.add(lensMesh);
+    aviatorGroup.add(lensHolder);
+
+    // Translucent silicone nose pad & gold pad stem
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 10, 8), nosePadMat);
+    pad.scale.set(0.55, 1.35, 0.85);
+    pad.position.set(side * 0.012, 0.016, 0.108);
+    pad.rotation.y = side * 0.45;
+    pad.rotation.z = side * 0.18;
+    aviatorGroup.add(pad);
+
+    const padArmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.018, 0.020, 0.115),
+      new THREE.Vector3(side * 0.014, 0.018, 0.110),
+      new THREE.Vector3(side * 0.012, 0.016, 0.108),
+    ]);
+    aviatorGroup.add(new THREE.Mesh(new THREE.TubeGeometry(padArmCurve, 8, 0.0010, 6, false), goldFrameMat));
+
+    // Gold temple hinge + slim temple arm + dark acetate ear tip hooking gently behind ear
+    const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.0038, 0.005), goldFrameMat);
+    hinge.position.set(side * 0.059, 0.029, 0.111);
+    aviatorGroup.add(hinge);
+
+    const templeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.059, 0.029, 0.111),
+      new THREE.Vector3(side * 0.097, 0.027, 0.062),
+      new THREE.Vector3(side * 0.104, 0.024, 0.002),
+      new THREE.Vector3(side * 0.101, 0.016, -0.018),
+    ]);
+    aviatorGroup.add(new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 18, 0.0016, 8, false), goldFrameMat));
+
+    const earTipCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.104, 0.024, 0.014),
+      new THREE.Vector3(side * 0.104, 0.024, 0.002),
+      new THREE.Vector3(side * 0.101, 0.016, -0.018),
+      new THREE.Vector3(side * 0.099, 0.006, -0.025),
+    ]);
+    aviatorGroup.add(new THREE.Mesh(new THREE.TubeGeometry(earTipCurve, 12, 0.0025, 8, false), acetateTipMat));
+  }
+
+  // Iconic Aviator Double Bridge: Top Brow Bar + Lower Nose Bridge
+  const browBarCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.022, 0.032, 0.117),
+    new THREE.Vector3(0.0, 0.035, 0.120),
+    new THREE.Vector3(0.022, 0.032, 0.117),
+  ]);
+  aviatorGroup.add(new THREE.Mesh(new THREE.TubeGeometry(browBarCurve, 14, 0.0018, 8, false), goldFrameMat));
+
+  const noseBridgeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.019, 0.022, 0.116),
+    new THREE.Vector3(0.0, 0.025, 0.119),
+    new THREE.Vector3(0.019, 0.022, 0.116),
+  ]);
+  aviatorGroup.add(new THREE.Mesh(new THREE.TubeGeometry(noseBridgeCurve, 14, 0.0018, 8, false), goldFrameMat));
+
+  head.add(aviatorGroup);
 
   // Warm Open Smile (troy-hill.png signature expression) + Trimmed Mustache & Chin Beard
   const teethMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.22 });
@@ -2086,13 +2183,6 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   // =========================================================================
   // STATE MACHINE, POSE BLENDING, WAYPOINTS & WALKING CONTROLLER
   // =========================================================================
-  const ANCHORS = {
-    spawn: { x: 0.15, z: -0.15, rotY: -0.35 },
-    lounge: { x: -2.38, z: 2.66, rotY: Math.PI - 0.15 },
-    perform: { x: 2.22, z: -1.75, rotY: Math.PI / 2 },
-    console: { x: -1.63, z: -0.98, rotY: Math.PI },
-  };
-
   root.position.set(ANCHORS.spawn.x, getFloorY(ANCHORS.spawn.x, ANCHORS.spawn.z), ANCHORS.spawn.z);
   root.rotation.y = ANCHORS.spawn.rotY;
 
@@ -2117,38 +2207,6 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
   let lastAnimTime = 0;
   let lastTelemetry = null;
-
-  function routeBetween(startX, startZ, endX, endZ, targetMode) {
-    const pts = [];
-    const fromBooth = isInsideBooth(startX, startZ);
-    const toBooth = isInsideBooth(endX, endZ) || targetMode === 'perform';
-
-    if (fromBooth && !toBooth) {
-      pts.push({ x: 2.34, z: 0.25 });
-      pts.push({ x: 2.40, z: 1.48 });
-    } else if (!fromBooth && toBooth) {
-      pts.push({ x: 2.40, z: 1.48 });
-      pts.push({ x: 2.36, z: 0.28 });
-    }
-
-    if (targetMode === 'lounge') {
-      if (startX < -1.1 && startZ < 1.8) {
-        pts.push({ x: -1.02, z: 1.15 });
-      }
-      pts.push({ x: -1.04, z: 2.48 });
-      pts.push({ x: ANCHORS.lounge.x, z: ANCHORS.lounge.z });
-    } else if (targetMode === 'perform') {
-      pts.push({ x: 2.24, z: -1.05 });
-      pts.push({ x: ANCHORS.perform.x, z: ANCHORS.perform.z });
-    } else if (targetMode === 'console') {
-      pts.push({ x: -1.02, z: -0.25 });
-      pts.push({ x: ANCHORS.console.x, z: ANCHORS.console.z });
-    } else {
-      pts.push({ x: endX, z: endZ });
-    }
-
-    return pts;
-  }
 
   function updateHeadphonesVisibility() {
     const wearing = charState.mode === 'perform' || charState.poseBlend.perform > 0.55;
@@ -2180,32 +2238,63 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
   function setMode(nextMode, { instant = false } = {}) {
     if (!['walk', 'lounge', 'perform', 'console'].includes(nextMode)) return;
+    const prevMode = charState.mode;
     charState.targetMode = nextMode;
 
     if (nextMode === 'walk') {
       charState.mode = 'walk';
-      const inBoothNow = charState.poseBlend.perform > 0.35 || isInsideBooth(root.position.x, root.position.z);
-      if (charState.poseBlend.lounge > 0.35) {
-        charState.waypoints = [{ x: -1.02, z: 2.25 }];
+      const inLoungeNow = prevMode === 'lounge' || charState.poseBlend.lounge > 0.35;
+      const inConsoleNow = prevMode === 'console' || charState.poseBlend.console > 0.35;
+      const inBoothNow =
+        prevMode === 'perform' ||
+        charState.poseBlend.perform > 0.35 ||
+        isInsideBooth(root.position.x, root.position.z);
+
+      if (inLoungeNow) {
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          APPROACH.lounge.x,
+          APPROACH.lounge.z,
+          { targetMode: 'walk', currentMode: 'lounge' }
+        );
         charState.finalRotY = -Math.PI * 0.75;
-        charState.isMoving = true;
-      } else if (charState.poseBlend.console > 0.35) {
-        charState.waypoints = [{ x: -1.05, z: -0.42 }];
+        charState.isMoving = charState.waypoints.length > 0;
+      } else if (inConsoleNow) {
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          APPROACH.console.x,
+          APPROACH.console.z,
+          { targetMode: 'walk', currentMode: 'console' }
+        );
         charState.finalRotY = 0;
-        charState.isMoving = true;
+        charState.isMoving = charState.waypoints.length > 0;
       } else if (inBoothNow) {
-        charState.waypoints = [
-          { x: 2.34, z: 0.25 },
-          { x: 2.40, z: 1.48 },
-        ];
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          2.40,
+          1.48,
+          { targetMode: 'walk', currentMode: 'perform' }
+        );
         charState.finalRotY = 0;
-        charState.isMoving = true;
+        charState.isMoving = charState.waypoints.length > 0;
       } else {
         charState.waypoints = [];
         charState.isMoving = false;
       }
+
       if (instant) {
-        if (inBoothNow) {
+        if (inLoungeNow) {
+          root.position.set(APPROACH.lounge.x, getFloorY(APPROACH.lounge.x, APPROACH.lounge.z), APPROACH.lounge.z);
+          root.rotation.y = -Math.PI * 0.75;
+          charState.finalRotY = -Math.PI * 0.75;
+        } else if (inConsoleNow) {
+          root.position.set(APPROACH.console.x, getFloorY(APPROACH.console.x, APPROACH.console.z), APPROACH.console.z);
+          root.rotation.y = 0;
+          charState.finalRotY = 0;
+        } else if (inBoothNow) {
           root.position.set(2.40, getFloorY(2.40, 1.48), 1.48);
           root.rotation.y = 0;
           charState.finalRotY = 0;
@@ -2239,17 +2328,29 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     }
 
     charState.mode = 'walk';
-    charState.waypoints = routeBetween(root.position.x, root.position.z, anchor.x, anchor.z, nextMode);
+    charState.waypoints = computeNavPath(
+      root.position.x,
+      root.position.z,
+      anchor.x,
+      anchor.z,
+      { targetMode: nextMode, currentMode: prevMode }
+    );
     charState.finalRotY = anchor.rotY;
     charState.isMoving = charState.waypoints.length > 0;
     updateHeadphonesVisibility();
   }
 
   function walkTo(targetX, targetZ) {
+    const prevMode = charState.mode;
     charState.targetMode = 'walk';
     charState.mode = 'walk';
-    const [cx, cz] = clampAndSlidePosition(targetX, targetZ);
-    charState.waypoints = routeBetween(root.position.x, root.position.z, cx, cz, 'walk');
+    charState.waypoints = computeNavPath(
+      root.position.x,
+      root.position.z,
+      targetX,
+      targetZ,
+      { targetMode: 'walk', currentMode: prevMode }
+    );
     if (charState.waypoints.length > 0) {
       const last = charState.waypoints[charState.waypoints.length - 1];
       charState.finalRotY = Math.atan2(last.x - root.position.x, last.z - root.position.z);
@@ -2272,11 +2373,42 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       updateHeadphonesVisibility();
     }
 
+    // If starting manual walk while seated inside sofa/console, step smoothly out along undock corridor first
+    if (isPointBlocked(root.position.x, root.position.z, CHAR_RADIUS)) {
+      const distLounge = Math.hypot(root.position.x - ANCHORS.lounge.x, root.position.z - ANCHORS.lounge.z);
+      const distConsole = Math.hypot(root.position.x - ANCHORS.console.x, root.position.z - ANCHORS.console.z);
+      const exitTarget =
+        distLounge < distConsole
+          ? root.position.z > 2.28 && root.position.x < -1.25
+            ? APPROACH.loungeLegroom
+            : APPROACH.lounge
+          : APPROACH.console;
+      const ex = exitTarget.x - root.position.x;
+      const ez = exitTarget.z - root.position.z;
+      const eDist = Math.hypot(ex, ez);
+      if (eDist > 1e-4) {
+        const eStep = Math.min(eDist, charState.walkSpeed * dt * 1.35);
+        root.position.x += (ex / eDist) * eStep;
+        root.position.z += (ez / eDist) * eStep;
+        root.position.y = getFloorY(root.position.x, root.position.z);
+        const desiredRot = Math.atan2(ex, ez);
+        const diff = normalizeAngle(desiredRot - root.rotation.y);
+        root.rotation.y = normalizeAngle(root.rotation.y + diff * Math.min(1, dt * 12));
+        charState.isMoving = true;
+      } else {
+        const [safeX, safeZ] = clampAndSlidePosition(root.position.x, root.position.z, CHAR_RADIUS);
+        root.position.x = safeX;
+        root.position.z = safeZ;
+        root.position.y = getFloorY(safeX, safeZ);
+      }
+      return;
+    }
+
     const len = Math.hypot(dx, dz);
     const step = (charState.walkSpeed * dt) / len;
     const targetX = root.position.x + dx * step;
     const targetZ = root.position.z + dz * step;
-    const [nx, nz] = clampAndSlidePosition(targetX, targetZ);
+    const [nx, nz] = moveWithCollision(root.position.x, root.position.z, targetX, targetZ, CHAR_RADIUS);
 
     const moved = Math.hypot(nx - root.position.x, nz - root.position.z);
     root.position.x = nx;
@@ -2548,14 +2680,39 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         }
       } else {
         const moveStep = Math.min(dist, charState.walkSpeed * dt);
-        root.position.x += (dx / dist) * moveStep;
-        root.position.z += (dz / dist) * moveStep;
-        root.position.y = getFloorY(root.position.x, root.position.z);
+        const stepTargetX = root.position.x + (dx / dist) * moveStep;
+        const stepTargetZ = root.position.z + (dz / dist) * moveStep;
+
+        if (wp.dock) {
+          root.position.x = stepTargetX;
+          root.position.z = stepTargetZ;
+          root.position.y = getFloorY(stepTargetX, stepTargetZ);
+        } else {
+          const [nx, nz] = moveWithCollision(
+            root.position.x,
+            root.position.z,
+            stepTargetX,
+            stepTargetZ,
+            CHAR_RADIUS
+          );
+          const moved = Math.hypot(nx - root.position.x, nz - root.position.z);
+          root.position.x = nx;
+          root.position.z = nz;
+          root.position.y = getFloorY(nx, nz);
+          if (moved < 1e-4 && moveStep > 0.004) {
+            charState.waypoints.shift();
+            if (charState.waypoints.length === 0) {
+              charState.isMoving = false;
+              charState.mode = charState.targetMode;
+              updateHeadphonesVisibility();
+            }
+          }
+        }
 
         const targetYaw = Math.atan2(dx, dz);
         const yawDiff = normalizeAngle(targetYaw - root.rotation.y);
         root.rotation.y = normalizeAngle(root.rotation.y + yawDiff * Math.min(1, dt * 10));
-        charState.isMoving = true;
+        charState.isMoving = charState.waypoints.length > 0 || dist >= 0.08;
       }
     } else if (charState.mode !== 'walk') {
       const yawDiff = normalizeAngle(charState.finalRotY - root.rotation.y);

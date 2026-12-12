@@ -195,6 +195,23 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     audioCtx = new AudioCtx();
+    audioCtx.addEventListener('statechange', () => {
+      if (audioCtx && audioCtx.state === 'interrupted') {
+        audioCtx.resume().catch(() => {});
+      }
+    });
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.addEventListener === 'function'
+    ) {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+          audioCtx.resume().catch(() => {});
+        }
+        applyOutputVolume();
+      });
+    }
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 256;
     analyser.smoothingTimeConstant = 0.78;
@@ -215,7 +232,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function resumeAudioGraph() {
     ensureAudioGraph();
-    if (audioCtx && audioCtx.state === 'suspended') {
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
       audioCtx.resume().catch(() => {});
     }
   }
@@ -1365,6 +1382,58 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     };
   }
 
+  function getOutputRoutingState() {
+    const sinkId =
+      audioCtx && typeof audioCtx.sinkId === 'string'
+        ? audioCtx.sinkId
+        : typeof audio.sinkId === 'string'
+        ? audio.sinkId
+        : '';
+    return {
+      sinkId,
+      isPlaying: state.isPlaying,
+      source: state.source,
+    };
+  }
+
+  function restoreAudioOutputRouting({ preferredSinkId, resumeIfInterrupted = false } = {}) {
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+      audioCtx.resume().catch(() => {});
+    }
+    if (typeof preferredSinkId === 'string') {
+      if (audioCtx && typeof audioCtx.setSinkId === 'function' && audioCtx.sinkId !== preferredSinkId) {
+        audioCtx.setSinkId(preferredSinkId).catch(() => {});
+      }
+      if (typeof audio.setSinkId === 'function' && audio.sinkId !== preferredSinkId) {
+        audio.setSinkId(preferredSinkId).catch(() => {});
+      }
+    }
+    applyOutputVolume();
+
+    if (state.activated && (state.isPlaying || resumeIfInterrupted)) {
+      if (state.source === 'catalog') {
+        if (audio.src && audio.paused && !audio.ended) {
+          state.isPlaying = true;
+          resumeAudioGraph();
+          audio.play().catch(() => {});
+          emitChange();
+        }
+      } else if (state.currentBeat && ytPlayer) {
+        try {
+          if (typeof ytPlayer.getPlayerState === 'function' && ytPlayer.getPlayerState() !== 1) {
+            state.isPlaying = true;
+            ytPlayer.playVideo?.();
+            emitChange();
+          } else if (resumeIfInterrupted && !state.isPlaying) {
+            state.isPlaying = true;
+            ytPlayer.playVideo?.();
+            emitChange();
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
   return {
     activate,
     deactivate,
@@ -1382,6 +1451,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     seekTo,
     setVolume,
     setBeatMixScale,
+    getOutputRoutingState,
+    restoreAudioOutputRouting,
     getPlaybackSnapshot,
     prepareTrackForTake,
     getTelemetry,
