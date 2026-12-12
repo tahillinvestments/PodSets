@@ -264,7 +264,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // ---------------------------------------------------------------------------
   const audio = document.createElement('audio');
   audio.crossOrigin = 'anonymous';
-  audio.preload = 'metadata';
+  audio.preload = 'auto'; // eager buffering to avoid start-of-track stalls
 
   let audioCtx = null;
   let analyser = null;
@@ -447,7 +447,19 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   let ytPollTimestamp = 0;
   let beatLoadSeq = 0;
 
+  function warmYouTubeConnections() {
+    if (typeof document === 'undefined' || document.getElementById('yt-preconnect')) return;
+    ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com', 'https://you-mix.vercel.app'].forEach((href, i) => {
+      const l = document.createElement('link');
+      if (i === 0) l.id = 'yt-preconnect';
+      l.rel = 'preconnect';
+      l.href = href;
+      document.head.appendChild(l);
+    });
+  }
+
   function ensureYouTubeApi() {
+    warmYouTubeConnections();
     if (window.YT && window.YT.Player) {
       ytApiReady = true;
       return Promise.resolve();
@@ -512,7 +524,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
     lastLoad = { id: videoId, start: startSec || 0, auto: Boolean(autoplay), at: nowMs };
     markExpectedSeek(4000);
-    const payload = startSec > 0 ? { videoId, startSeconds: startSec } : { videoId };
+    // Beats are audio-only in practice (200px hidden player): request the lowest video
+    // quality so startup/rebuffering bandwidth goes to the audio stream.
+    const payload = startSec > 0
+      ? { videoId, startSeconds: startSec, suggestedQuality: 'tiny' }
+      : { videoId, suggestedQuality: 'tiny' };
     try {
       if (autoplay) ytPlayer.loadVideoById(payload);
       else ytPlayer.cueVideoById(payload);
@@ -546,6 +562,37 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
   }
 
+  // If the YT player stays in BUFFERING (common right after a load on desktop), nudge it by
+  // re-seeking to the current position, which forces a fresh range request.
+  let stallTimer = null;
+  let stallNudges = 0;
+  function startStallWatchdog() {
+    if (stallTimer) return;
+    stallNudges = 0;
+    stallTimer = setInterval(() => {
+      const YTState = window.YT?.PlayerState || { PLAYING: 1, BUFFERING: 3 };
+      let st;
+      try { st = ytPlayer && ytPlayer.getPlayerState(); } catch (_) {}
+      if (st !== YTState.BUFFERING || state.source !== 'youmix') {
+        clearInterval(stallTimer);
+        stallTimer = null;
+        return;
+      }
+      if (stallNudges >= 3) {
+        clearInterval(stallTimer);
+        stallTimer = null;
+        return;
+      }
+      stallNudges++;
+      try {
+        markExpectedSeek(3000);
+        const t = ytPlayer.getCurrentTime() || ytPollLastTime || 0;
+        ytPlayer.seekTo(t, true);
+        if (state.isPlaying || wantAutoplayAfterReady) ytPlayer.playVideo();
+      } catch (_) {}
+    }, 2500);
+  }
+
   function ensureYouTubePlayer(initialVideoId) {
     if (ytPlayer) return;
     if (!ytApiReady || !window.YT || !window.YT.Player) return;
@@ -564,10 +611,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           rel: 0,
           modestbranding: 1,
           playsinline: 1,
+          iv_load_policy: 3,
+          origin: window.location.origin,
         },
         events: {
           onReady: () => {
             applyOutputVolume();
+            try { ytPlayer.setPlaybackQuality('tiny'); } catch (_) {}
             const targetId = pendingVideoId || initialVideoId;
             if (targetId && state.source === 'youmix') {
               try {
@@ -608,6 +658,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             } else if (e.data === YTState.BUFFERING) {
               state.isLoading = true;
               emitChange();
+              try { ytPlayer.setPlaybackQuality('tiny'); } catch (_) {}
+              startStallWatchdog();
             }
           },
           onError: (e) => {
@@ -772,6 +824,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     emitChange();
   }
 
+  let prefetching = false;
   async function loadRandomYouMixBeat(autoplay = true, { replaceCurrent = false } = {}) {
     const reqGenre = state.genre;
     const reqBpm = state.targetBpm;
@@ -831,6 +884,16 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     persistSession();
 
     applyYouMixBeat(entry, autoplay, { fromRetry: replaceCurrent });
+
+    // Warm the candidate pool so the next beat starts without a search round-trip.
+    if (unplayed.length <= 2 && !prefetching) {
+      prefetching = true;
+      const nextPage = pageTracker.get(key) || page + 1;
+      fetchBeatCandidates(reqGenre, reqBpm, nextPage)
+        .then(() => pageTracker.set(key, nextPage + 1))
+        .catch(() => {})
+        .finally(() => { prefetching = false; });
+    }
     return entry;
   }
 
