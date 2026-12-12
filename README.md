@@ -1,37 +1,36 @@
-# PodSets — STUDIO 04
+# PodSets — 3D Studio Architecture Collection
 
-Interactive **Three.js 3D architectural render** of a modern masculine urban minimalistic podcast studio (**Studio 04**).
+Interactive **Three.js 3D architectural renders** of modern urban studio spaces, bundled as zero-CDN self-contained HTML experiences.
 
-## Highlights
+## Collection Models
 
-- **Architectural Loft Shell**: Board-formed Tadao Ando concrete monolith with tie-rod dimples, cantilevered light cove, recessed warm shadow-gap LEDs, quadratic acoustic diffusion relief, vertical smoked-walnut acoustic slat wings, blackened-steel shelving niche, honed microcement floor, and a floor-to-ceiling steel-mullioned Crittall industrial window overlooking a 3D night skyline.
-- **Hero Podcast Set**: Smoked American walnut table on fluted blackened-steel plinths, cognac full-grain leather architectural chairs, dual Shure SM7B-style broadcast microphones on low-profile boom arms, CNC-milled billet aluminum audio console with live animated OLED waveform/VU meters, cinema B/C cameras on tripods, smoked crystal glassware, espresso mug, laptop show-notes, and reference headphones.
-- **Zero-CDN Self-Contained Build**: Procedural PBR CanvasTextures (diffuse, roughness, bump) and `three` bundled cleanly into a single standalone HTML file (`dist/podcast_studio.html`) with no external network dependencies.
+### 1. STUDIO 04 — Urban Loft Podcast Set (`dist/podcast_studio.html`)
+- **Architectural Loft Shell**: Board-formed concrete monolith, cantilevered light cove, warm shadow-gap LEDs, quadratic acoustic diffusers, smoked-walnut acoustic slats, microcement floor, and a floor-to-ceiling Crittall window overlooking a 3D night skyline.
+- **Hero Podcast Set**: Smoked American walnut table, cognac leather broadcast chairs, dual Shure SM7B-style microphones on boom arms, CNC billet aluminum audio console with live animated OLED waveform/VU meters, and cinema B/C camera rigs.
+- **Controls**: 5 camera presets (`1`–`5`), 4 lighting moods (`Late Night`, `Golden Hour`, `Noir`, `Daylight`), `ON AIR` (`Space`), `Haze`, `Drift`, `Hide HUD` (`H`).
 
-## Controls
-
-- **Orbit & Zoom**: Drag to orbit inside the studio, scroll to zoom
-- **Camera Presets (`1`–`5`)**: `Wide`, `Host POV`, `Guest POV`, `Console`, `Rig`
-- **Lighting Moods**: `Late Night`, `Golden Hour`, `Noir`, `Daylight`
-- **Studio Toggles**: `ON AIR` (`Space`), `Haze` (volumetric light shafts & dust motes), `Drift` (gentle camera breathing), `Hide HUD` (`H`)
+### 2. STUDIO 05 — Modern Urban Music & Recording Studio (`dist/music_studio.html`)
+- **Architecture & Captivating Digital LEDs**: Board-formed concrete loft, vertical smoked-walnut acoustic slats, floating acoustic ceiling cloud, Crittall skyline window, and animated geometric digital LED light lines running across the walls, ceiling, console, and booth perimeter.
+- **State-of-the-Art Mixing & Mastering Command Center**: Monolithic blackened-steel & walnut studio desk with glowing digital contour lines, 24-channel motorized fader console with live animated digital meter bridge & FFT spectrum, triple studio displays (live scrolling ultrawide DAW + dual parametric EQ analyzers), dual angled 19" outboard mastering racks (tube compressors with warm VU meters & digital EQs), 49-key synth & animated 32-pad beat controller, copper-cone nearfield & soffit main monitors, and cognac-leather producer chair.
+- **Large Glass-Walled Recording Booth**: Floor-to-ceiling studio observation glass with blackened-steel mullions, acoustic glass door with glowing `RECORDING` sign, floating smoked-oak isolation floor, corner bass traps, suspended large-diaphragm tube condenser mic with shockmount & pop filter, music stand, 88-key stage piano, wall-mounted electric guitars, and tube amp cabinet.
+- **Cozy Urban Lounge Space**: Oversized textured wool rug, deep L-shaped cognac full-grain leather modular sectional with charcoal wool throw pillows, honed dark travertine coffee table with warm under-glow LED plinth, walnut accent armchair, sculptural brass arc floor lamp, smoked-walnut listening credenza with hi-fi turntable & vinyl library, and indoor olive/ficus tree.
+- **Controls**: 6 camera presets (`1`–`6`: `Wide`, `Console`, `Lounge`, `Booth`, `Rack & Gear`, `Overview`), 4 lighting moods (`Midnight Session`, `Amber Analog`, `Cyber Noir`, `Golden Dusk`), `RECORDING` (`Space`), `Haze`, `Drift`, `Hide HUD` (`H`).
 
 ## Project Structure
 
 ```
-├── build.mjs                 # Zero-CDN single-file HTML bundler (esbuild)
+├── build.mjs                           # Multi-model zero-CDN HTML bundler (esbuild)
 ├── package.json
-├── vercel.json               # Vercel static build configuration (dist/)
+├── vercel.json                         # Vercel static build configuration (dist/)
 ├── dist/
-│   ├── index.html            # Root entry build for static hosting (Vercel, etc.)
-│   └── podcast_studio.html   # Self-contained standalone Three.js build
+│   ├── index.html                      # PodSets Collection Gallery landing page
+│   ├── podcast_studio.html             # STUDIO 04 standalone 3D build
+│   └── music_studio.html               # STUDIO 05 standalone 3D build
 └── src/
-    ├── main.js               # Renderer, EffectComposer/Bloom, OrbitControls, camera presets & HUD
-    └── scene/
-        ├── environment.js    # Custom dark-studio PMREM environment & 3D urban skyline
-        ├── heroSet.js        # Walnut table, leather chairs, SM7B mics, CNC console, props & cinema rigs
-        ├── lighting.js       # Physical lights, volumetric beams, dust motes & 4 mood presets
-        ├── room.js           # Loft concrete/walnut architecture, Crittall window, credenza & rigging
-        └── textures.js       # Procedural PBR textures & live animated console/laptop/monitor screens
+    ├── main.js                         # STUDIO 04 entrypoint
+    ├── scene/                          # Shared PBR textures, PMREM/skyline & STUDIO 04 modules
+    └── studios/
+        └── musicStudio/                # STUDIO 05 modules (main, room, consoleAndGear, lounge, lighting, textures)
 ```
 
 ## Build
@@ -40,5 +39,3 @@ Interactive **Three.js 3D architectural render** of a modern masculine urban min
 npm install
 npm run build
 ```
-
-This generates `dist/index.html` and `dist/podcast_studio.html`, which can be served statically or opened directly in any modern WebGL browser.

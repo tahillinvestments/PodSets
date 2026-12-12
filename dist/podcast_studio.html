@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- build:pending -->
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
@@ -115,6 +114,35 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .collection-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 8px;
+    background: rgba(12, 14, 18, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .switch-link {
+    padding: 4px 9px;
+    border-radius: 6px;
+    color: #8f96a3;
+    text-decoration: none;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    transition: all 0.2s ease;
+  }
+  .switch-link:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .switch-link.current {
+    color: #f3e4cf;
+    background: rgba(212, 163, 106, 0.18);
   }
   .hint-chip {
     padding: 7px 12px;
@@ -252,13 +280,14 @@
   body.perf-lite .brand-card,
   body.perf-lite .hint-chip,
   body.perf-lite .icon-btn,
+  body.perf-lite .collection-switch,
   body.perf-lite .dock {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: rgba(12, 14, 18, 0.90);
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 1020px) {
     .hint-chip { display: none; }
     .dock-label { display: none; }
   }
@@ -266,6 +295,7 @@
     .hud-top { top: 12px; left: 12px; right: 12px; }
     .brand-card { padding: 8px 12px; gap: 10px; }
     .brand-sub { display: none; }
+    .collection-switch { display: none; }
     .dock-wrap { bottom: 12px; width: calc(100vw - 24px); }
     .mobile-toggle { display: block; }
     .dock {
@@ -297,6 +327,10 @@
     </div>
 
     <div class="hud-actions-top">
+      <nav class="collection-switch" aria-label="Switch 3D studio model">
+        <a class="switch-link" href="./index.html">ALL</a>
+        <a class="switch-link current" href="./podcast_studio.html">STUDIO 04</a><a class="switch-link" href="./music_studio.html">STUDIO 05</a>
+      </nav>
       <div class="hint-chip">Drag to orbit · Scroll to zoom · Keys 1–5</div>
       <button id="btn-hide" class="icon-btn" type="button" title="Hide interface [H]">Hide HUD</button>
     </div>
