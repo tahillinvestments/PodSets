@@ -619,6 +619,7 @@ function init() {
   const dockEl = document.getElementById('dock');
 
   // Wire Character Action Bar & Console Panel
+  const avatarButtons = document.querySelectorAll('[data-avatar]');
   const charButtons = document.querySelectorAll('[data-char]');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
@@ -638,6 +639,7 @@ function init() {
   const btnBpmInc = document.getElementById('btn-bpm-inc');
   const btnYoumixRandom = document.getElementById('btn-youmix-random');
   const youmixSessionCountEl = document.getElementById('youmix-session-count');
+  const btnYoumixClear = document.getElementById('btn-youmix-clear');
   const youmixHistoryEl = document.getElementById('youmix-history');
 
   const npSourceEl = document.getElementById('np-source');
@@ -664,11 +666,28 @@ function init() {
   }
 
   function syncCharHUD() {
+    const activeChar = character.getCharacterId();
+    avatarButtons.forEach((b) => {
+      const active = b.dataset.avatar === activeChar;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
     const mode = character.getMode();
     charButtons.forEach((b) => b.classList.toggle('active', b.dataset.char === mode));
     const ms = musicEngine.getState();
     btnActivateConsole.classList.toggle('active', ms.activated);
     btnActivateConsole.textContent = ms.activated ? 'Console Active' : 'Activate Console';
+  }
+
+  function setActiveCharacter(id) {
+    character.setCharacter(id);
+    renderer.shadowMap.needsUpdate = true;
+    if (!slowMode) {
+      state.shadowRefreshUntil = performance.now() * 0.001 + 1.0;
+    } else {
+      requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
+    }
+    syncCharHUD();
   }
 
   let renderedFilter = null;
@@ -762,10 +781,13 @@ function init() {
     btnBpmDec.disabled = ms.targetBpm <= 70;
     btnBpmInc.disabled = ms.targetBpm >= 160;
 
-    // Session Memory History
+    // You-Mix Queue History
     const total = ms.sessionHistory.length;
     const curNum = total > 0 && ms.historyIndex >= 0 ? ms.historyIndex + 1 : 0;
     youmixSessionCountEl.textContent = `${curNum} / ${total}`;
+    if (btnYoumixClear) {
+      btnYoumixClear.disabled = total === 0 && !ms.currentBeat;
+    }
 
     const sig = ms.sessionHistory.map((e) => e.id).join(',') + '|' + ms.historyIndex;
     if (sig !== renderedHistorySig) {
@@ -775,7 +797,7 @@ function init() {
         const empty = document.createElement('div');
         empty.className = 'cp-row-meta';
         empty.style.padding = '8px 4px';
-        empty.textContent = 'No beats played yet in this session.';
+        empty.textContent = 'Queue is empty. Load a beat to start.';
         youmixHistoryEl.appendChild(empty);
       } else {
         ms.sessionHistory.forEach((entry, idx) => {
@@ -868,6 +890,12 @@ function init() {
   btnShow.addEventListener('click', () => toggleUI(false));
   btnMobileDrawer.addEventListener('click', () => dockEl.classList.toggle('open'));
 
+  avatarButtons.forEach((b) => {
+    b.addEventListener('click', () => {
+      setActiveCharacter(b.dataset.avatar);
+    });
+  });
+
   charButtons.forEach((b) => {
     b.addEventListener('click', () => {
       const m = b.dataset.char;
@@ -916,6 +944,9 @@ function init() {
   btnBpmDec.addEventListener('click', () => musicEngine.stepYouMixBpm(-10));
   btnBpmInc.addEventListener('click', () => musicEngine.stepYouMixBpm(10));
   btnYoumixRandom.addEventListener('click', () => musicEngine.loadRandomYouMixBeat(true));
+  if (btnYoumixClear) {
+    btnYoumixClear.addEventListener('click', () => musicEngine.clearYouMixQueue());
+  }
 
   // Keyboard Controls (WASD/Arrows walk, E activate console, 1-7 cams, H HUD, Space REC)
   const keysDown = new Set();
@@ -1016,6 +1047,8 @@ function init() {
     setHaze,
     setDrift,
     toggleUI,
+    setCharacter: setActiveCharacter,
+    getCharacterId: () => character.getCharacterId(),
     setCharacterMode,
     walkTo: (x, z) => {
       character.walkTo(x, z);
@@ -1030,10 +1063,12 @@ function init() {
     setYouMixGenre: (g) => musicEngine.setYouMixGenre(g),
     setYouMixBpm: (b) => musicEngine.setYouMixBpm(b),
     loadRandomYouMixBeat: (autoplay = true) => musicEngine.loadRandomYouMixBeat(autoplay),
+    clearYouMixQueue: () => musicEngine.clearYouMixQueue(),
     nextTrack: () => musicEngine.nextTrack(),
     prevTrack: () => musicEngine.prevTrack(),
     togglePlay: () => musicEngine.togglePlay(),
     getCharacterState: () => ({
+      characterId: character.getCharacterId(),
       mode: character.getMode(),
       activePose: character.getActivePose(),
       isMoving: character.isMoving(),

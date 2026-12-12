@@ -95,13 +95,13 @@ export function filterInstrumentalBeats(items, targetBpm, tolerance = 5) {
 export function createStudioMusicEngine({ onStateChange } = {}) {
   const state = {
     activated: false,
-    source: 'catalog', // 'catalog' | 'youmix'
+    source: 'youmix', // 'youmix' | 'catalog'
     isPlaying: false,
     isLoading: false,
     error: '',
     volume: 0.78,
     currentTime: 0,
-    duration: HV_CATALOG[0]?.duration || 0,
+    duration: 0,
 
     // HV Catalog
     catalogIndex: 0,
@@ -120,6 +120,12 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const savedRaw = sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (savedRaw) {
       const saved = JSON.parse(savedRaw);
+      if (saved.genre && YOUMIX_GENRES.some((g) => g.id === saved.genre)) {
+        state.genre = saved.genre;
+      }
+      if (saved.targetBpm && YOUMIX_BPM_STEPS.includes(saved.targetBpm)) {
+        state.targetBpm = saved.targetBpm;
+      }
       if (Array.isArray(saved.sessionHistory) && saved.sessionHistory.length > 0) {
         const filteredHistory = saved.sessionHistory.filter((b) => isInstrumentalBeat(b));
         if (filteredHistory.length > 0) {
@@ -127,12 +133,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           const idx = typeof saved.historyIndex === 'number' ? saved.historyIndex : filteredHistory.length - 1;
           state.historyIndex = Math.max(0, Math.min(filteredHistory.length - 1, idx));
           state.currentBeat = state.sessionHistory[state.historyIndex] || null;
-        }
-        if (saved.genre && YOUMIX_GENRES.some((g) => g.id === saved.genre)) {
-          state.genre = saved.genre;
-        }
-        if (saved.targetBpm && YOUMIX_BPM_STEPS.includes(saved.targetBpm)) {
-          state.targetBpm = saved.targetBpm;
+          state.duration = state.currentBeat?.durationSeconds || 0;
         }
       }
     }
@@ -708,7 +709,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         }
       } else {
         state.currentTime = 0;
-        state.duration = state.currentBeat?.durationSeconds || 180;
+        state.duration = state.currentBeat?.durationSeconds || 0;
         emitChange();
       }
     }
@@ -845,6 +846,40 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     applyYouMixBeat(beat, true);
   }
 
+  function clearYouMixQueue() {
+    beatLoadSeq++;
+    state.sessionHistory = [];
+    state.historyIndex = -1;
+    state.currentBeat = null;
+    playedIds.clear();
+    pageTracker.clear();
+    pendingVideoId = '';
+    wantAutoplayAfterReady = false;
+    errorRetryCount = 0;
+
+    if (state.source === 'youmix') {
+      state.isPlaying = false;
+      state.isLoading = false;
+      state.currentTime = 0;
+      state.duration = 0;
+      state.error = '';
+      ytPollLastTime = 0;
+      ytPollTimestamp = performance.now();
+      if (ytPlayer) {
+        try {
+          if (typeof ytPlayer.stopVideo === 'function') {
+            ytPlayer.stopVideo();
+          } else if (typeof ytPlayer.pauseVideo === 'function') {
+            ytPlayer.pauseVideo();
+          }
+        } catch (_) {}
+      }
+    }
+
+    persistSession();
+    emitChange();
+  }
+
   function seekTo(seconds) {
     const dur = state.duration || 1;
     const clamped = Math.max(0, Math.min(dur, seconds));
@@ -885,12 +920,12 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   const telemetry = {
     activated: false,
     playing: false,
-    source: 'catalog',
-    title: HV_CATALOG[0]?.title || '',
-    artist: HV_CATALOG[0]?.artist || '',
-    bpm: HV_CATALOG[0]?.bpm || 118,
+    source: 'youmix',
+    title: state.currentBeat ? state.currentBeat.title : `${state.genre.toUpperCase()} · ${state.targetBpm} BPM`,
+    artist: state.currentBeat ? state.currentBeat.author : 'You-Mix Beats',
+    bpm: state.currentBeat?.bpm || state.targetBpm,
     currentTime: 0,
-    duration: HV_CATALOG[0]?.duration || 0,
+    duration: state.currentBeat?.durationSeconds || 0,
     bands24: new Float32Array(24),
     spectrum32: new Float32Array(32),
     waveform64: new Float32Array(64),
@@ -931,25 +966,32 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       telemetry.artist = b ? b.author : 'You-Mix Beats';
       telemetry.bpm = b?.bpm || state.targetBpm;
 
-      if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && telemetry.playing) {
-        try {
-          const ytT = ytPlayer.getCurrentTime();
-          if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
-            if (Math.abs(ytT - ytPollLastTime) > 0.01) {
-              ytPollLastTime = ytT;
-              ytPollTimestamp = performance.now();
+      if (!b) {
+        state.currentTime = 0;
+        state.duration = 0;
+        telemetry.currentTime = 0;
+        telemetry.duration = 0;
+      } else {
+        if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && telemetry.playing) {
+          try {
+            const ytT = ytPlayer.getCurrentTime();
+            if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
+              if (Math.abs(ytT - ytPollLastTime) > 0.01) {
+                ytPollLastTime = ytT;
+                ytPollTimestamp = performance.now();
+              }
             }
-          }
-          const ytD = ytPlayer.getDuration();
-          if (typeof ytD === 'number' && ytD > 0) {
-            state.duration = ytD;
-          }
-        } catch (_) {}
+            const ytD = ytPlayer.getDuration();
+            if (typeof ytD === 'number' && ytD > 0) {
+              state.duration = ytD;
+            }
+          } catch (_) {}
+        }
+        const interpOffset = telemetry.playing ? (performance.now() - ytPollTimestamp) * 0.001 : 0;
+        state.currentTime = Math.min(state.duration || 300, ytPollLastTime + Math.max(0, Math.min(0.35, interpOffset)));
+        telemetry.currentTime = state.currentTime;
+        telemetry.duration = state.duration || 180;
       }
-      const interpOffset = telemetry.playing ? (performance.now() - ytPollTimestamp) * 0.001 : 0;
-      state.currentTime = Math.min(state.duration || 300, ytPollLastTime + Math.max(0, Math.min(0.35, interpOffset)));
-      telemetry.currentTime = state.currentTime;
-      telemetry.duration = state.duration || 180;
     }
 
     // Compute beat phase & pulse from current playback time
@@ -1153,6 +1195,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     nextTrack,
     prevTrack,
     jumpToSessionIndex,
+    clearYouMixQueue,
     seekTo,
     setVolume,
     getTelemetry,

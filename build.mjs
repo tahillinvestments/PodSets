@@ -48,7 +48,7 @@ const STUDIOS = [
     hintText: 'WASD / Click floor to walk · E Activate Console · Keys 1–7',
     accent: '#38d9f5',
     description:
-      'Urban masculine minimalist music studio with an interactive 3D producer avatar, animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (HV Catalog & You-Mix Beats), cozy lounge, and glass recording booth.',
+      'Urban masculine minimalist music studio with selectable 3D producer avatars (Troy Hill & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
     tags: ['Music Studio', '3D Avatar', 'Real Audio Reactive', 'Booth & Lounge', '7 Cameras'],
     cams: [
       { key: 'wide', label: 'Wide', active: true },
@@ -405,6 +405,25 @@ function renderStudioHtml(studio, bundledJs) {
     max-width: calc(100vw - 24px);
     overflow-x: auto;
     transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .char-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .char-switcher .pill-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .char-switcher .pill-btn.active {
+    color: #081216;
+    background: #38d9f5;
+    border-color: #38d9f5;
   }
   .activate-btn {
     padding: 6px 13px;
@@ -833,6 +852,11 @@ function renderStudioHtml(studio, bundledJs) {
   ${studio.id === 'music' ? `
   <div id="char-dock" class="char-dock" aria-label="Character actions and console activation">
     <span class="dock-label">Avatar</span>
+    <div class="char-switcher" role="group" aria-label="Choose Studio Character">
+      <button class="pill-btn active" type="button" data-avatar="troy" aria-pressed="true">Troy Hill</button>
+      <button class="pill-btn" type="button" data-avatar="ac" aria-pressed="false">AC</button>
+    </div>
+    <div class="dock-sep"></div>
     <button class="pill-btn active" type="button" data-char="walk">Walk</button>
     <button class="pill-btn" type="button" data-char="lounge">Lounge</button>
     <button class="pill-btn" type="button" data-char="perform">Perform</button>
@@ -854,29 +878,29 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
 
     <div class="cp-tabs">
-      <button id="tab-catalog" class="cp-tab active" type="button" data-source="catalog">HV Catalog (45)</button>
-      <button id="tab-youmix" class="cp-tab" type="button" data-source="youmix">You-Mix Beats</button>
+      <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">You-Mix Beats</button>
+      <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog (45)</button>
     </div>
 
     <div class="cp-now">
       <div class="cp-np-top">
         <div class="cp-badges">
-          <span id="np-source" class="cp-badge">HV CATALOG</span>
-          <span id="np-bpm" class="cp-badge bpm">92 BPM</span>
+          <span id="np-source" class="cp-badge">YOU-MIX BEATS</span>
+          <span id="np-bpm" class="cp-badge bpm">140 BPM</span>
         </div>
         <div id="np-bars" class="cp-bars">
           <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
         </div>
       </div>
-      <div id="np-title" class="cp-track-title">500</div>
-      <div id="np-artist" class="cp-track-artist">Troy Hill</div>
+      <div id="np-title" class="cp-track-title">Ready (TRAP · 140 BPM)</div>
+      <div id="np-artist" class="cp-track-artist">Instrumental Beats Engine</div>
       <div id="np-status" class="cp-status"></div>
 
       <div class="cp-prog-row">
         <div id="np-progress-wrap" class="cp-prog-bar" title="Seek track">
           <div id="np-progress-fill" class="cp-prog-fill"></div>
         </div>
-        <div id="np-time" class="cp-time">0:00 / 4:11</div>
+        <div id="np-time" class="cp-time">0:00 / 0:00</div>
       </div>
 
       <div class="cp-transport">
@@ -893,12 +917,12 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
 
     <div class="cp-body">
-      <div id="panel-catalog">
+      <div id="panel-catalog" style="display:none;">
         <input id="catalog-filter" class="cp-input" type="search" placeholder="Filter 45 HV catalog tracks..." style="margin-bottom:8px;" />
         <div id="catalog-list" class="cp-list"></div>
       </div>
 
-      <div id="panel-youmix" style="display:none; flex-direction:column; gap:10px;">
+      <div id="panel-youmix" style="display:flex; flex-direction:column; gap:10px;">
         <div>
           <div class="cp-section-label" style="margin-bottom:6px;">Instrumental Genre</div>
           <div id="youmix-genres" class="cp-chip-grid"></div>
@@ -920,9 +944,12 @@ function renderStudioHtml(studio, bundledJs) {
         <button id="btn-youmix-random" class="cp-random-btn" type="button">Load Random Instrumental Beat</button>
 
         <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span class="cp-section-label">Session Track Memory</span>
-            <span id="youmix-session-count" class="cp-row-meta">0 / 0</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <span class="cp-section-label">You-Mix Queue</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span id="youmix-session-count" class="cp-row-meta">0 / 0</span>
+              <button id="btn-youmix-clear" class="cp-mini-btn off" type="button" title="Clear You-Mix queue" disabled>Clear Queue</button>
+            </div>
           </div>
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
         </div>
