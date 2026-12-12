@@ -48,18 +48,29 @@ function parseBpmFromTitle(title) {
   return null;
 }
 
-function isInstrumentalBeat(item) {
+const PERCUSSION_ONLY_TITLE_RE =
+  /(?:\bdrums?\s*(?:loops?|beats?|tracks?|grooves?|patterns?|breaks?|solos?|kits?|pockets?|only|backing|practice|metronome|jam|play\s*along|stems?)\b|\b(?:simple|basic|straight|clean|raw|acoustic|live|rock|pop|funk|funky|soul|jazz|latin|african|afrobeat|hip\s*hop|lofi|lo-?fi|r&b|rnb|trap|house|indie|punk|metal|goth|disco|groove|neo\s*soul)\s+drums?\b|\bdrums?\s+(?:beat|loop|track|groove|backing|metronome|indie|latin|rock|pop|funk|soul|jazz|only)\b|\bbreak\s*beats?\b|\bdrum\s*machine\b|\b(?:percussion|conga|congas|bongo|bongos|djembe|tabla|shaker|hi-?hat|snare|kick)\s*(?:loops?|beats?|grooves?|tracks?|only|solo)\b|\btabla\s*&\s*conga\b|\bfull\s*kit\b|\b(?:practice\s*(?:groove|tool|beat|loop|track)|for\s*practi[cs]e|play\s*along|with\s*click|click\s*track|metronome|loop\s*kit|loop\s*pack|sample\s*pack|one\s*shot|bater[ií]a)\b|\b(?:only\s*drums?|drums?\s*only|percussion\s*only|no\s*melody|melody\s*free)\b|(?:\|\s*|-\s*)loop\s*#?\d+\b|\b(?:drumless|no\s*drums?|without\s*drums?|minus\s*drums?|for\s*drummers?|bass\s*backing\s*track|guitar\s*backing\s*track)\b)/i;
+
+const PERCUSSION_ONLY_AUTHOR_RE =
+  /(?:\bdrummers?\b|\bdrumtracks?\b|\bdrum\s*(?:tracks?|loops?|beats?|station|skin|less)\b|\bdrumstation\b|\bdrumloops?\b|\bdrumbeats?\b|^\s*drums\s*$|\bsolidtracks?\s*loops\b|\bbacking\s*tracks?\b|\bplay\s*along\b|\bjam\s*tracks?\b|\bjamtracks?\b|\blumbeat\b|\bmusic\s*loops\s*for\s*practice\b|\bfree\s*music\s*resources\b|\bgroove\s*track\s*channel\b|\breal\s*groove\s*track\b|\btalent\s*progression\b)/i;
+
+export function isInstrumentalBeat(item) {
   const title = String(item?.title || '');
+  const author = String(item?.author || item?.artist || '');
   if (!title) return false;
   // Reject vocals, acapellas, mixes, compilations, and full official videos
   if (/acapella|a\s*cappella|vocals?\s*only|isolated\s*vocals?|\bmix(es)?\b|playlist|non\s*stop|official\s*(music\s*)?video|lyrics/i.test(title)) {
     return false;
   }
+  // Reject drum loops, drum beats, percussion-only grooves, metronomes, and drumless tracks
+  if (PERCUSSION_ONLY_TITLE_RE.test(title) || PERCUSSION_ONLY_AUTHOR_RE.test(author)) {
+    return false;
+  }
   if (item.contentType === 'beats') return true;
-  return /\bbeat\b|type\s*beat|instrumental|\binstr\b|loop\s*kit|drum\s*loop|drums?\s*loop/i.test(title);
+  return /type\s*beat|instrumental|\binstr\b|\bbeat\b/i.test(title);
 }
 
-function filterInstrumentalBeats(items, targetBpm, tolerance = 5) {
+export function filterInstrumentalBeats(items, targetBpm, tolerance = 5) {
   if (!Array.isArray(items)) return [];
   const out = [];
   for (const item of items) {
@@ -110,10 +121,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (savedRaw) {
       const saved = JSON.parse(savedRaw);
       if (Array.isArray(saved.sessionHistory) && saved.sessionHistory.length > 0) {
-        state.sessionHistory = saved.sessionHistory;
-        const idx = typeof saved.historyIndex === 'number' ? saved.historyIndex : saved.sessionHistory.length - 1;
-        state.historyIndex = Math.max(0, Math.min(saved.sessionHistory.length - 1, idx));
-        state.currentBeat = state.sessionHistory[state.historyIndex] || null;
+        const filteredHistory = saved.sessionHistory.filter((b) => isInstrumentalBeat(b));
+        if (filteredHistory.length > 0) {
+          state.sessionHistory = filteredHistory;
+          const idx = typeof saved.historyIndex === 'number' ? saved.historyIndex : filteredHistory.length - 1;
+          state.historyIndex = Math.max(0, Math.min(filteredHistory.length - 1, idx));
+          state.currentBeat = state.sessionHistory[state.historyIndex] || null;
+        }
         if (saved.genre && YOUMIX_GENRES.some((g) => g.id === saved.genre)) {
           state.genre = saved.genre;
         }
@@ -445,8 +459,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const key = `${genre}:${targetBpm}`;
     const existing = candidateCache.get(key) || [];
 
-    const querySearch = async (queryBpm, pageNum) => {
-      const url = `${YOUMIX_SEARCH_BASE}?q=&genre=${encodeURIComponent(genre)}&mood=&contentType=beats&speedLockBpm=${encodeURIComponent(String(queryBpm))}&freestyle=false&page=${pageNum}`;
+    const querySearch = async (queryBpm, pageNum, queryTerm = 'type beat') => {
+      const url = `${YOUMIX_SEARCH_BASE}?q=${encodeURIComponent(queryTerm)}&genre=${encodeURIComponent(genre)}&mood=&contentType=beats&speedLockBpm=${encodeURIComponent(String(queryBpm))}&freestyle=false&page=${pageNum}`;
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 9000);
       try {
@@ -460,24 +474,28 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     };
 
     try {
-      const rawPrimary = await querySearch(targetBpm, page);
+      const rawPrimary = await querySearch(targetBpm, page, 'type beat');
       let strictMatches = filterInstrumentalBeats(rawPrimary, targetBpm, 5);
 
-      // If < 4 strict matches within +-5 BPM, fetch page+1 AND an offset BPM inside [target-5, target+5]
+      // If < 4 strict matches within +-5 BPM, fetch melodic type beats, offset BPM, and page+1 in parallel
+      let rawMelodic = [];
       let rawSecondary = [];
       let rawNextPage = [];
       if (strictMatches.length < 4) {
         const offsets = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
         const randOffset = offsets[Math.floor(Math.random() * offsets.length)];
-        const [secRes, nextRes] = await Promise.allSettled([
-          querySearch(targetBpm + randOffset, 1),
-          querySearch(targetBpm, page + 1),
+        const [melRes, secRes, nextRes] = await Promise.allSettled([
+          querySearch(targetBpm, page, 'melodic type beat'),
+          querySearch(targetBpm + randOffset, 1, 'type beat'),
+          querySearch(targetBpm, page + 1, 'type beat'),
         ]);
+        if (melRes.status === 'fulfilled') rawMelodic = melRes.value;
         if (secRes.status === 'fulfilled') rawSecondary = secRes.value;
         if (nextRes.status === 'fulfilled') rawNextPage = nextRes.value;
 
         strictMatches = [
           ...strictMatches,
+          ...filterInstrumentalBeats(rawMelodic, targetBpm, 5),
           ...filterInstrumentalBeats(rawSecondary, targetBpm, 5),
           ...filterInstrumentalBeats(rawNextPage, targetBpm, 5),
         ];
@@ -488,6 +506,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       if (combinedNew.length === 0) {
         combinedNew = [
           ...filterInstrumentalBeats(rawPrimary, targetBpm, 8),
+          ...filterInstrumentalBeats(rawMelodic, targetBpm, 8),
           ...filterInstrumentalBeats(rawSecondary, targetBpm, 8),
           ...filterInstrumentalBeats(rawNextPage, targetBpm, 8),
         ];

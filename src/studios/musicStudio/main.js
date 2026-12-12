@@ -105,17 +105,19 @@ function init() {
     ) || navigator.webdriver === true;
 
   let slowMode = isSoftwareGL;
+  let lowPowerRender = false;
+  const initStartMs = performance.now();
   if (slowMode) {
     document.body.classList.add('perf-lite');
   }
 
-  renderer.setPixelRatio(slowMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(slowMode ? 0.75 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = slowMode ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   container.appendChild(renderer.domElement);
@@ -220,20 +222,16 @@ function init() {
   };
 
   // Music Engine
-  let slowPlayRenderTimer = 0;
+  let slowMusicTimer = 0;
+  let slowMusicRaf = 0;
+  let lastSlowTickTime = 0;
   const musicEngine = createStudioMusicEngine({
-    onStateChange: (ms) => {
+    onStateChange: () => {
       syncConsolePanel();
       syncCharHUD();
       if (slowMode) {
         requestRender({ instantLight: true, forceScreens: true });
-        if (ms.activated && ms.isPlaying) {
-          if (slowPlayRenderTimer) clearTimeout(slowPlayRenderTimer);
-          slowPlayRenderTimer = setTimeout(() => {
-            slowPlayRenderTimer = 0;
-            requestRender({ forceScreens: true });
-          }, 800);
-        }
+        syncSlowMusicTicker();
       }
     },
   });
@@ -287,7 +285,7 @@ function init() {
     clampCamera();
     stepWorld(0.016, now, { instantLight, refreshShadows, forceScreens });
 
-    if (composer && !slowMode) {
+    if (composer && !slowMode && !lowPowerRender) {
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -308,6 +306,75 @@ function init() {
       renderFrame({ instantLight: inst, refreshShadows: shd, forceScreens: true });
     });
   }
+
+  function stopSlowMusicTicker() {
+    if (slowMusicTimer) {
+      clearTimeout(slowMusicTimer);
+      slowMusicTimer = 0;
+    }
+    if (slowMusicRaf) {
+      cancelAnimationFrame(slowMusicRaf);
+      slowMusicRaf = 0;
+    }
+    lastSlowTickTime = 0;
+  }
+
+  function scheduleNextSlowMusicTick() {
+    if (slowMusicTimer || slowMusicRaf) return;
+    slowMusicRaf = requestAnimationFrame(() => {
+      slowMusicRaf = 0;
+      const ms = musicEngine.getState();
+      if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+        lastSlowTickTime = 0;
+        return;
+      }
+      slowMusicTimer = setTimeout(() => {
+        slowMusicTimer = 0;
+        if (!slowMode || document.hidden) return;
+        const latest = musicEngine.getState();
+        if (!latest.activated || !latest.isPlaying) return;
+        slowMusicRaf = requestAnimationFrame(runSlowMusicTick);
+      }, 750);
+    });
+  }
+
+  function runSlowMusicTick() {
+    slowMusicRaf = 0;
+    const ms = musicEngine.getState();
+    if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+      lastSlowTickTime = 0;
+      return;
+    }
+    const now = performance.now() * 0.001;
+    const dt = lastSlowTickTime > 0 ? Math.min(1.5, Math.max(0.03, now - lastSlowTickTime)) : 0.35;
+    lastSlowTickTime = now;
+
+    clampCamera();
+    const telemetry = stepWorld(dt, now, { forceScreens: true });
+    renderer.render(scene, camera);
+    updateNowPlayingProgress(ms, telemetry);
+
+    const latest = musicEngine.getState();
+    if (slowMode && !document.hidden && latest.activated && latest.isPlaying) {
+      scheduleNextSlowMusicTick();
+    }
+  }
+
+  function syncSlowMusicTicker() {
+    const ms = musicEngine.getState();
+    if (!slowMode || document.hidden || !ms.activated || !ms.isPlaying) {
+      stopSlowMusicTicker();
+      return;
+    }
+    if (!slowMusicTimer && !slowMusicRaf) {
+      lastSlowTickTime = performance.now() * 0.001;
+      scheduleNextSlowMusicTick();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    syncSlowMusicTicker();
+  });
 
   function getFollowTargetAndPos() {
     const p = character.getPosition();
@@ -469,11 +536,13 @@ function init() {
       state.shadowRefreshUntil = performance.now() * 0.001 + 2.0;
     } else {
       requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
+      syncSlowMusicTicker();
     }
   }
 
   function deactivateConsole() {
     musicEngine.deactivate();
+    syncSlowMusicTicker();
     syncCharHUD();
     syncConsolePanel();
     requestRender({ forceScreens: true });
@@ -932,7 +1001,7 @@ function init() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    if (composer && !slowMode) {
+    if (composer && !slowMode && !lowPowerRender) {
       composer.setSize(w, h);
       bloomPass.resolution.set(w, h);
     }
@@ -973,7 +1042,7 @@ function init() {
       rotationY: character.getRotationY(),
     }),
     getMusicState: () => musicEngine.getState(),
-    getState: () => ({ ...state, slowMode }),
+    getState: () => ({ ...state, slowMode, lowPowerRender }),
   };
 
   syncHUD();
@@ -982,15 +1051,7 @@ function init() {
 
   if (slowMode) {
     renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });
-    // Lightweight DOM progress update only in slowMode so software WebGL stays responsive
-    setInterval(() => {
-      const ms = musicEngine.getState();
-      if (ms.activated && ms.isPlaying) {
-        const now = performance.now() * 0.001;
-        const tel = musicEngine.getTelemetry(now);
-        updateNowPlayingProgress(ms, tel);
-      }
-    }, 500);
+    syncSlowMusicTicker();
     return;
   }
 
@@ -1001,27 +1062,29 @@ function init() {
 
   function animate() {
     if (slowMode) return;
+    if (document.hidden) {
+      prevRafStart = 0;
+      slowFrames = 0;
+      requestAnimationFrame(animate);
+      return;
+    }
+
     const t0 = performance.now();
-    if (prevRafStart > 0 && t0 - prevRafStart > 120) {
-      slowFrames++;
-      if (slowFrames >= 2) {
-        slowMode = true;
-        document.body.classList.add('perf-lite');
-        renderer.setPixelRatio(1);
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        controls.enableDamping = false;
-        state.drift = false;
-        syncHUD();
-        renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });
-        setInterval(() => {
-          const ms = musicEngine.getState();
-          if (ms.activated && ms.isPlaying) {
-            const now = performance.now() * 0.001;
-            const tel = musicEngine.getTelemetry(now);
-            updateNowPlayingProgress(ms, tel);
-          }
-        }, 500);
-        return;
+    if (prevRafStart > 0 && t0 - initStartMs > 2500) {
+      const gap = t0 - prevRafStart;
+      if (gap > 140 && gap < 1000) {
+        slowFrames++;
+        if (slowFrames >= 10 && !lowPowerRender) {
+          lowPowerRender = true;
+          document.body.classList.add('perf-lite');
+          renderer.setPixelRatio(1);
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          controls.enableDamping = false;
+          state.drift = false;
+          syncHUD();
+        }
+      } else {
+        slowFrames = 0;
       }
     }
     prevRafStart = t0;
@@ -1057,12 +1120,16 @@ function init() {
     clampCamera();
 
     const telemetry = stepWorld(dt, now);
-    if (telemetry.activated && now - lastUiProgressSync > 0.12) {
+    if (telemetry.activated && now - lastUiProgressSync > 0.06) {
       lastUiProgressSync = now;
       updateNowPlayingProgress(musicEngine.getState(), telemetry);
     }
 
-    composer.render();
+    if (composer && !lowPowerRender) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);

@@ -1075,6 +1075,8 @@ export function createStudioCharacter() {
     walkSpeed: 1.65,
     blinkTimer: 2.8,
     blinkProgress: 0,
+    musicBlend: 0,
+    musicPhase: 0,
     poseBlend: {
       lounge: 0,
       perform: 0,
@@ -1231,22 +1233,33 @@ export function createStudioCharacter() {
     const wConsole = charState.poseBlend.console;
     const wWalk = Math.max(0, 1 - (wLounge + wPerform + wConsole));
 
-    const activePlay = Boolean(telemetry && telemetry.activated && telemetry.playing);
-    const beatPulse = activePlay ? telemetry.beatPulse : 0;
-    const bpm = activePlay ? telemetry.bpm : 96;
-    const groovePhase = time * (bpm / 60) * Math.PI;
+    const m = charState.musicBlend;
+    const phase = charState.musicPhase;
+    const beat = Math.sin(phase);
+    const beatBounce = Math.abs(Math.sin(phase * 0.5));
+    const barSway = Math.sin(phase * 0.25);
+    const halfBar = Math.cos(phase * 0.5);
+    const pulse = (telemetry?.beatPulse || 0) * m;
+    const midEnergy = (telemetry?.mid || 0) * m;
+    const rmsEnergy = (telemetry?.rms || 0) * m;
+    const standingIdle = charState.isMoving ? 0 : 1;
 
-    // 1. Walk/Idle base pose
+    // 1. Walk/Idle base pose + grounded beat bounce when standing idle
     const stride = charState.isMoving ? Math.sin(charState.walkCycle) * 0.52 : 0;
     const kneeFlexL = charState.isMoving ? Math.max(0, -Math.sin(charState.walkCycle)) * 0.65 : 0.03;
     const kneeFlexR = charState.isMoving ? Math.max(0, Math.sin(charState.walkCycle)) * 0.65 : 0.03;
-    const bobWalk = charState.isMoving ? Math.abs(Math.cos(charState.walkCycle)) * 0.032 : Math.sin(time * 1.9) * 0.005;
+    const bobWalk = charState.isMoving ? Math.abs(Math.cos(charState.walkCycle)) * 0.032 : Math.sin(time * 1.9) * 0.005 * (1 - m);
+
+    const walkBounce = beatBounce * (0.028 + pulse * 0.018) * standingIdle * m;
+    const perfBounce = beatBounce * (0.032 + pulse * 0.020) * m;
+    const walkKneeHip = walkBounce > 0.0005 ? Math.sqrt((2 * walkBounce) / 0.765) : 0;
+    const perfKneeHip = perfBounce > 0.0005 ? Math.sqrt((2 * perfBounce) / 0.765) : 0;
 
     // Blend root/pelvis height (lounge at 0.485 rests cleanly on 0.40m cognac cushion!)
-    const walkPelvisY = 0.92 + bobWalk;
+    const walkPelvisY = 0.92 + bobWalk - walkBounce;
     const loungePelvisY = 0.485;
-    const consolePelvisY = 0.55;
-    const performPelvisY = 0.92 + (activePlay ? Math.abs(Math.sin(groovePhase)) * 0.018 : Math.sin(time * 2.1) * 0.006);
+    const consolePelvisY = 0.55 - beatBounce * 0.010 * m;
+    const performPelvisY = 0.92 - perfBounce + (1 - m) * Math.sin(time * 2.1) * 0.006;
 
     pelvis.position.y =
       walkPelvisY * wWalk +
@@ -1256,11 +1269,13 @@ export function createStudioCharacter() {
 
     pelvis.position.z = 0 * wWalk + (-0.02) * wLounge + (-0.02) * wConsole + 0 * wPerform;
 
-    // Spine & Chest tilts
-    const spineWalkX = charState.isMoving ? 0.05 : 0.01;
-    const spineLoungeX = -0.22;
-    const spineConsoleX = 0.14;
-    const spinePerformX = 0.04 + (activePlay ? Math.sin(groovePhase) * 0.04 : 0);
+    // Spine & Chest tilts + continuous groove
+    const spineWalkX =
+      (charState.isMoving ? 0.05 : 0.01) +
+      (0.04 + beatBounce * 0.04 + pulse * 0.03) * standingIdle * m;
+    const spineLoungeX = -0.22 + (beat * 0.045 + pulse * 0.025) * m;
+    const spineConsoleX = 0.14 + (beat * 0.065 + pulse * 0.03) * m;
+    const spinePerformX = 0.04 + (beatBounce * 0.06 + pulse * 0.04) * m;
 
     spine.rotation.x =
       spineWalkX * wWalk +
@@ -1269,105 +1284,155 @@ export function createStudioCharacter() {
       spinePerformX * wPerform;
 
     spine.rotation.y =
-      (charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) * wWalk +
-      (-0.10) * wLounge +
-      (activePlay ? Math.sin(groovePhase * 0.5) * 0.06 : 0) * (wConsole + wPerform);
+      ((charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) + barSway * 0.08 * standingIdle * m) * wWalk +
+      (-0.10 + barSway * 0.07 * m) * wLounge +
+      (barSway * 0.13 * m) * wConsole +
+      (barSway * 0.11 * m) * wPerform;
 
-    // Head nod & gentle music groove
+    spine.rotation.z =
+      (barSway * 0.045 * standingIdle * m) * wWalk +
+      (barSway * 0.035 * m) * wLounge +
+      (barSway * 0.055 * m) * wConsole +
+      (barSway * 0.045 * m) * wPerform;
+
+    // Head nod, turn & tilt locked to active BPM groove
     const headNod =
-      wPerform * (0.04 + (activePlay ? Math.sin(groovePhase * 2) * (0.045 + beatPulse * 0.06) : Math.sin(time * 2.6) * 0.03)) +
-      wConsole * (0.12 + (activePlay ? Math.sin(groovePhase * 2) * (0.04 + beatPulse * 0.05) : 0)) +
-      wLounge * (0.08 + Math.sin(time * 1.2) * 0.02) +
-      wWalk * (activePlay ? Math.sin(groovePhase * 2) * 0.035 : Math.sin(time * 1.6) * 0.012);
+      wPerform * (0.04 + (1 - m) * Math.sin(time * 2.6) * 0.03 + (beat * 0.11 + pulse * 0.06) * m) +
+      wConsole * (0.12 + (beat * 0.15 + pulse * 0.07) * m) +
+      wLounge * (0.08 + (1 - m) * Math.sin(time * 1.2) * 0.02 + (beat * 0.13 + pulse * 0.06) * m) +
+      wWalk * (
+        (1 - m) * Math.sin(time * 1.6) * 0.012 +
+        Math.sin(phase) * 0.045 * (1 - standingIdle) * m +
+        (0.03 + beat * 0.11 + pulse * 0.05) * standingIdle * m
+      );
     head.rotation.x = headNod;
     head.rotation.y =
-      wLounge * 0.14 +
-      wPerform * Math.sin(time * 1.5) * 0.08 +
-      wConsole * Math.sin(time * 0.85) * 0.09;
+      wLounge * (0.14 + barSway * 0.11 * m) +
+      wPerform * ((1 - m) * Math.sin(time * 1.5) * 0.08 + barSway * 0.12 * m) +
+      wConsole * ((1 - m) * Math.sin(time * 0.85) * 0.04 + barSway * 0.16 * m) +
+      wWalk * (barSway * 0.10 * standingIdle * m);
+    head.rotation.z =
+      wWalk * (-barSway * 0.04 * standingIdle * m) +
+      wLounge * (-barSway * 0.04 * m) +
+      wConsole * (-barSway * 0.05 * m) +
+      wPerform * (-barSway * 0.04 * m);
 
-    // Singing jaw animation in Perform mode
-    jawGroup.rotation.x = wPerform * (0.06 + Math.abs(Math.sin(time * 6.5)) * 0.14);
+    // Singing jaw animation in Perform mode synced to music vocal energy
+    jawGroup.rotation.x = wPerform * (0.04 + Math.abs(Math.sin(time * 6.5)) * (0.08 + (rmsEnergy + midEnergy) * 0.11) + pulse * 0.05);
 
-    // Subtle dreadlock physics sway
-    const dreadSway = Math.sin(time * 2.2) * 0.02 + (charState.isMoving ? Math.sin(charState.walkCycle) * 0.045 : 0);
+    // Beat-reactive dreadlock & 'AC' silver pendant bounce
+    const dreadSway =
+      Math.sin(time * 2.2) * 0.02 +
+      barSway * (0.065 + pulse * 0.04) * m +
+      (charState.isMoving ? Math.sin(charState.walkCycle) * 0.045 : 0);
+    const dreadBounce = (beat * 0.05 + pulse * 0.05) * m;
     dreadFrontL.rotation.z = dreadSway;
     dreadFrontR.rotation.z = -dreadSway;
-    dreadFrontL.rotation.x = wLounge * 0.12 + wConsole * -0.08;
-    dreadFrontR.rotation.x = wLounge * 0.12 + wConsole * -0.08;
-    dreadBack.rotation.x = wLounge * 0.16 + (charState.isMoving ? 0.09 : 0.02);
+    dreadFrontL.rotation.x = wLounge * 0.12 + wConsole * -0.08 + dreadBounce;
+    dreadFrontR.rotation.x = wLounge * 0.12 + wConsole * -0.08 + dreadBounce;
+    dreadBack.rotation.x = wLounge * 0.16 + (charState.isMoving ? 0.09 : 0.02) + dreadBounce * 1.15;
+    dreadBack.rotation.z = barSway * (0.045 + pulse * 0.03) * m;
+
+    pendantGroup.rotation.z = -barSway * 0.10 * m;
+    pendantGroup.rotation.x = (0.04 + pulse * 0.10) * m;
 
     // Legs (leftLeg = +X, rightLeg = -X; in lounge knees clear sofa edge & Jordans rest on rug)
     leftLeg.hip.rotation.x =
-      stride * wWalk +
+      (stride - walkKneeHip * standingIdle) * wWalk +
       (-1.58) * wLounge +
       (-1.42) * wConsole +
-      (-0.06) * wPerform;
+      (-0.06 - perfKneeHip * 0.95) * wPerform;
     leftLeg.hip.rotation.z = 0.08 * wLounge + 0.04 * wConsole + 0.04 * wPerform;
 
     rightLeg.hip.rotation.x =
-      (-stride) * wWalk +
+      ((-stride) - walkKneeHip * standingIdle) * wWalk +
       (-1.58) * wLounge +
       (-1.42) * wConsole +
-      0.06 * wPerform;
+      (0.06 - perfKneeHip * 0.95) * wPerform;
     rightLeg.hip.rotation.z = -0.08 * wLounge - 0.04 * wConsole - 0.04 * wPerform;
 
     leftLeg.knee.rotation.x =
-      kneeFlexL * wWalk +
+      (kneeFlexL + walkKneeHip * 2.0 * standingIdle) * wWalk +
       1.58 * wLounge +
       1.40 * wConsole +
-      0.10 * wPerform;
+      (0.10 + perfKneeHip * 1.90) * wPerform;
 
     rightLeg.knee.rotation.x =
-      kneeFlexR * wWalk +
+      (kneeFlexR + walkKneeHip * 2.0 * standingIdle) * wWalk +
       1.58 * wLounge +
       1.40 * wConsole +
-      0.04 * wPerform;
+      (0.04 + perfKneeHip * 1.90) * wPerform;
 
-    leftLeg.foot.rotation.x = 0.0;
-    rightLeg.foot.rotation.x = 0.0;
+    leftLeg.foot.rotation.x =
+      (-walkKneeHip * standingIdle) * wWalk +
+      (-Math.max(0, -beat) * 0.07 * m) * wLounge +
+      (-perfKneeHip) * wPerform;
+    rightLeg.foot.rotation.x =
+      ((-walkKneeHip - Math.max(0, beat) * 0.14 * m) * standingIdle) * wWalk +
+      (-Math.max(0, beat) * 0.16 * m) * wLounge +
+      (-Math.max(0, beat) * 0.14 * m) * wConsole +
+      (-perfKneeHip - Math.max(0, beat) * 0.10 * m) * wPerform;
 
     // Arms (leftArm = +X with Silver Watch; rightArm = -X)
     const armSwing = charState.isMoving ? Math.sin(charState.walkCycle) * 0.42 : 0;
-    const perfGroove = Math.sin(time * 3.4) * 0.08 + beatPulse * 0.06;
-    const faderWork = activePlay ? Math.sin(time * 2.8) * 0.06 : 0;
 
     // Left Arm (with Silver Watch)
     leftArm.shoulder.rotation.x =
-      (-armSwing) * wWalk +
-      (-0.18) * wLounge +
-      (-0.78 + faderWork) * wConsole +
-      (-0.56 + perfGroove) * wPerform;
+      ((-armSwing) + (-0.24 - beatBounce * 0.12) * standingIdle * m) * wWalk +
+      (-0.18 - beatBounce * 0.05 * m) * wLounge +
+      (-0.78 + (beat * 0.12) * m) * wConsole +
+      (-0.56 + (-beat * 0.14 - pulse * 0.08) * m) * wPerform;
     leftArm.shoulder.rotation.z =
-      0.09 * wWalk +
+      (0.09 + (0.02 + barSway * 0.03) * standingIdle * m) * wWalk +
       0.24 * wLounge +
-      0.14 * wConsole +
-      0.22 * wPerform;
+      (0.14 + (halfBar * 0.06) * m) * wConsole +
+      (0.22 + (barSway * 0.05) * m) * wPerform;
     leftArm.elbow.rotation.x =
-      (-0.14 - Math.max(0, armSwing) * 0.25) * wWalk +
-      (-0.78) * wLounge +
-      (-0.68) * wConsole +
-      (-1.05 + perfGroove * 0.8) * wPerform;
-    leftArm.elbow.rotation.y = -0.22 * wPerform - 0.16 * wConsole;
+      ((-0.14 - Math.max(0, armSwing) * 0.25) + (-0.38 - Math.max(0, beat) * 0.24 - pulse * 0.12) * standingIdle * m) * wWalk +
+      (-0.78 - beat * 0.09 * m) * wLounge +
+      (-0.68 + (-beat * 0.15 - pulse * 0.08) * m) * wConsole +
+      (-1.05 + (halfBar * 0.18 - pulse * 0.10) * m) * wPerform;
+    leftArm.elbow.rotation.y =
+      (-0.14 * standingIdle * m) * wWalk +
+      (-0.22) * wPerform +
+      (-0.16) * wConsole;
+    leftArm.hand.rotation.x =
+      ((-beat * 0.18) * standingIdle * m) * wWalk +
+      (-beat * 0.16 * m) * wLounge +
+      (halfBar * 0.16 * m) * wConsole +
+      (beat * 0.20 * m) * wPerform;
 
     // Right Arm
     rightArm.shoulder.rotation.x =
-      armSwing * wWalk +
-      (-0.14) * wLounge +
-      (-0.82 - faderWork) * wConsole +
-      (-0.36 - perfGroove * 0.5) * wPerform;
+      (armSwing + (-0.20 - Math.abs(halfBar) * 0.10) * standingIdle * m) * wWalk +
+      (-0.14 - beatBounce * 0.04 * m) * wLounge +
+      (-0.82 + (-beat * 0.12) * m) * wConsole +
+      (-0.36 + (beat * 0.12 - midEnergy * 0.14) * m) * wPerform;
     rightArm.shoulder.rotation.z =
-      (-0.09) * wWalk +
+      (-0.09 + (-0.02 + barSway * 0.03) * standingIdle * m) * wWalk +
       (-0.22) * wLounge +
-      (-0.14) * wConsole +
-      (-0.16) * wPerform;
+      (-0.14 + (halfBar * 0.06) * m) * wConsole +
+      (-0.16 - (barSway * 0.04) * m) * wPerform;
     rightArm.elbow.rotation.x =
-      (-0.14 - Math.max(0, -armSwing) * 0.25) * wWalk +
-      (-0.82) * wLounge +
-      (-0.65) * wConsole +
-      (-0.78) * wPerform;
+      ((-0.14 - Math.max(0, -armSwing) * 0.25) + (-0.32 - Math.max(0, -beat) * 0.22 - pulse * 0.10) * standingIdle * m) * wWalk +
+      (-0.82 + beat * 0.07 * m) * wLounge +
+      (-0.65 + (beat * 0.15 - pulse * 0.08) * m) * wConsole +
+      (-0.78 + (-halfBar * 0.20 - pulse * 0.12) * m) * wPerform;
+    rightArm.hand.rotation.x =
+      ((beat * 0.15) * standingIdle * m) * wWalk +
+      (beat * 0.14 * m) * wLounge +
+      (-halfBar * 0.16 * m) * wConsole +
+      (-beat * 0.18 * m) * wPerform;
   }
 
   function update(dt, time, telemetry = null) {
+    const activePlay = Boolean(telemetry && telemetry.activated && telemetry.playing);
+    const bpm = activePlay && telemetry.bpm ? telemetry.bpm : 96;
+    charState.musicBlend += ((activePlay ? 1 : 0) - charState.musicBlend) * Math.min(1, dt * 4.5);
+    if (activePlay || charState.musicBlend > 0.01) {
+      charState.musicPhase = (charState.musicPhase + dt * (bpm / 60) * Math.PI * 2) % (Math.PI * 16);
+    }
+
     // 1. Follow queued waypoints cleanly
     if (charState.waypoints.length > 0) {
       const wp = charState.waypoints[0];
