@@ -1014,6 +1014,37 @@
     .dock.open { display: flex; }
     .dock-group { flex-wrap: wrap; }
     .dock-sep { width: 100%; height: 1px; margin: 2px 0; }
+
+    /* Portrait phones: no horizontal scrolling. Everything wraps or scrolls vertically. */
+    .dock {
+      overflow-x: hidden;
+      overflow-y: auto;
+      max-height: calc(100vh - 150px);
+      max-height: calc(100dvh - 150px);
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .dock .pill-btn { min-height: 36px; }
+    .char-dock {
+      left: 8px;
+      right: 8px;
+      bottom: 56px;
+      transform: none;
+      max-width: none;
+      overflow: visible;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 8px;
+    }
+    .char-dock .dock-label,
+    .char-dock .dock-sep { display: none; }
+    .char-dock .char-switcher { grid-column: 1 / span 2; justify-content: stretch; }
+    .char-dock .char-switcher .pill-btn { flex: 1; min-height: 34px; }
+    .char-dock .activate-btn { grid-column: 3 / span 2; min-height: 38px; }
+    .char-dock > .pill-btn { min-height: 34px; padding: 6px 2px; }
+    /* Studio Controls drawer takes the bottom sheet while open; character actions return when it closes */
+    body:has(.dock.open) .char-dock { display: none; }
   }
 </style>
 </head>
