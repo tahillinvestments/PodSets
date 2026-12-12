@@ -432,10 +432,132 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
   let playbackEndTimer = 0;
   let plateReverbBuffer = null;
 
+  // ---------------------------------------------------------------------------
+  // Local persistence: settings in localStorage, recordings in IndexedDB
+  // (all data stays in this browser on the user's device)
+  // ---------------------------------------------------------------------------
+  const SETTINGS_KEY = 'studio05_booth_settings_v1';
+  const DB_NAME = 'studio05_booth';
+  const DB_STORE = 'takes';
+  const savedTakeSigs = new Map();
+  let persistenceReady = false;
+  let dbPromise = null;
+
+  function loadSettings() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+      if (!raw || typeof raw !== 'object') return;
+      if (typeof raw.polishEnabled === 'boolean') state.polishEnabled = raw.polishEnabled;
+      if (Number.isFinite(raw.vocalLevel)) state.vocalLevel = Math.max(0, Math.min(1.5, raw.vocalLevel));
+      if (Number.isFinite(raw.beatLevel)) state.beatLevel = Math.max(0, Math.min(1, raw.beatLevel));
+      if (raw.micMode === 'headphones' || raw.micMode === 'speaker') state.micMode = raw.micMode;
+      if (typeof raw.monitorEnabled === 'boolean') state.monitorEnabled = raw.monitorEnabled;
+      if (raw.countInBars === 0 || raw.countInBars === 1) state.countInBars = raw.countInBars;
+      if (raw.startMode === 'beginning' || raw.startMode === 'punch') state.startMode = raw.startMode;
+    } catch (_) {}
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          polishEnabled: state.polishEnabled,
+          vocalLevel: state.vocalLevel,
+          beatLevel: state.beatLevel,
+          micMode: state.micMode,
+          monitorEnabled: state.monitorEnabled,
+          countInBars: state.countInBars,
+          startMode: state.startMode,
+        })
+      );
+    } catch (_) {}
+  }
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined') return resolve(null);
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE, { keyPath: 'id' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  function takeSig(t) {
+    return `${t.name}|${t.userNudgeSec}|${t.snappedToBeat ? 1 : 0}|${t.preSnapNudgeSec || 0}`;
+  }
+
+  function serializeTake(t) {
+    const { audioBuffer, _bufferCtx, ...rest } = t;
+    return rest;
+  }
+
+  async function syncTakesToDb() {
+    if (!persistenceReady) return;
+    const db = await openDb();
+    if (!db) return;
+    const current = new Map(state.takes.map((t) => [t.id, t]));
+    const ops = [];
+    for (const [id, t] of current) {
+      const sig = takeSig(t);
+      if (savedTakeSigs.get(id) !== sig) {
+        savedTakeSigs.set(id, sig);
+        ops.push({ put: serializeTake(t) });
+      }
+    }
+    for (const id of [...savedTakeSigs.keys()]) {
+      if (!current.has(id)) {
+        savedTakeSigs.delete(id);
+        ops.push({ del: id });
+      }
+    }
+    if (!ops.length) return;
+    try {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      const store = tx.objectStore(DB_STORE);
+      for (const op of ops) {
+        if (op.put) store.put(op.put);
+        else store.delete(op.del);
+      }
+    } catch (_) {}
+  }
+
+  async function restoreTakesFromDb() {
+    const db = await openDb();
+    if (db) {
+      try {
+        const rows = await new Promise((resolve) => {
+          const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+        const existing = new Set(state.takes.map((t) => t.id));
+        const restored = rows
+          .filter((r) => r && r.id && r.monoData && !existing.has(r.id))
+          .map((r) => ({ ...r, audioBuffer: null, _bufferCtx: null }));
+        restored.forEach((t) => savedTakeSigs.set(t.id, takeSig(t)));
+        state.takes = [...state.takes, ...restored].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        if (!state.activeTakeId && state.takes.length) state.activeTakeId = state.takes[0].id;
+      } catch (_) {}
+    }
+    persistenceReady = true;
+    syncTakesToDb();
+    emitChange();
+  }
+
   function emitChange() {
     if (typeof onStateChange === 'function') {
       onStateChange(getState());
     }
+    saveSettings();
+    syncTakesToDb();
   }
 
   function setMobileAudioSession(mode) {
@@ -1715,6 +1837,9 @@ export function createVocalBooth({ musicEngine, onStateChange } = {}) {
       statusNote: state.statusNote,
     };
   }
+
+  loadSettings();
+  restoreTakesFromDb();
 
   return {
     armMic,

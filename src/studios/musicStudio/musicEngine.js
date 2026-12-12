@@ -139,6 +139,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
   } catch (_) {}
 
+  // Restore saved volume (local to this browser)
+  const VOLUME_STORAGE_KEY = 'studio05_volume_v1';
+  try {
+    const v = parseFloat(localStorage.getItem(VOLUME_STORAGE_KEY));
+    if (Number.isFinite(v)) state.volume = Math.max(0, Math.min(1, v));
+  } catch (_) {}
+
   function persistSession() {
     try {
       sessionStorage.setItem(
@@ -993,6 +1000,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function setVolume(vol) {
     const v = Math.max(0, Math.min(1, Number(vol)));
     state.volume = v;
+    try {
+      localStorage.setItem(VOLUME_STORAGE_KEY, String(v));
+    } catch (_) {}
     applyOutputVolume();
     emitChange();
   }
