@@ -816,6 +816,8 @@ function init() {
   const arQuickVoteEl = document.getElementById('ar-quick-vote');
   const btnArQuickUp = document.getElementById('btn-ar-quick-up');
   const btnArQuickDown = document.getElementById('btn-ar-quick-down');
+  const btnArQuickPrev = document.getElementById('btn-ar-quick-prev');
+  const btnArQuickPlay = document.getElementById('btn-ar-quick-play');
   const btnArQuickNext = document.getElementById('btn-ar-quick-next');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
@@ -974,6 +976,16 @@ function init() {
     if (btnArQuickDown) {
       btnArQuickDown.disabled = !canRate;
       btnArQuickDown.classList.toggle('on', Boolean(ms.currentIsBlocked));
+    }
+    if (btnArQuickPrev) {
+      btnArQuickPrev.disabled = !unlocked || !ms.canGoPrev;
+    }
+    if (btnArQuickPlay) {
+      btnArQuickPlay.disabled = !unlocked;
+      btnArQuickPlay.innerHTML = ms.isPlaying ? '&#9208;' : '&#9654;';
+      btnArQuickPlay.classList.toggle('on', Boolean(ms.isPlaying));
+      btnArQuickPlay.setAttribute('aria-label', ms.isPlaying ? 'Pause' : 'Play');
+      btnArQuickPlay.title = ms.isPlaying ? 'Pause' : 'Play';
     }
     if (btnArQuickNext) {
       btnArQuickNext.disabled = !unlocked;
@@ -1938,6 +1950,8 @@ function init() {
   btnArDown.addEventListener('click', () => musicEngine.arThumbsDown());
   if (btnArQuickUp) btnArQuickUp.addEventListener('click', () => musicEngine.arThumbsUp());
   if (btnArQuickDown) btnArQuickDown.addEventListener('click', () => musicEngine.arThumbsDown());
+  if (btnArQuickPrev) btnArQuickPrev.addEventListener('click', () => musicEngine.prevTrack());
+  if (btnArQuickPlay) btnArQuickPlay.addEventListener('click', () => musicEngine.togglePlay());
   if (btnArQuickNext) btnArQuickNext.addEventListener('click', () => musicEngine.nextTrack());
   if (arSyncTokenEl) {
     arSyncTokenEl.addEventListener('change', () => musicEngine.setArSyncToken(arSyncTokenEl.value));

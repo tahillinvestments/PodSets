@@ -791,7 +791,10 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
   .ar-quick-btn.down:hover:not(:disabled),
   .ar-quick-btn.down.on { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
-  .ar-quick-btn.next:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  .ar-quick-btn.next:hover:not(:disabled),
+  .ar-quick-btn.icon:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  .ar-quick-btn.icon { min-width: 36px; padding: 6px 9px; font-size: 13px; line-height: 1; }
+  .ar-quick-btn.icon.on { border-color: #d4a36a; background: rgba(212, 163, 106, 0.22); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -1204,6 +1207,7 @@ function renderStudioHtml(studio, bundledJs) {
     body:has(.dock.open) .char-dock { display: none; }
     .ar-quick-vote { bottom: 164px; padding: 6px 8px; gap: 6px; }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
+    .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
     body:has(.dock.open) .ar-quick-vote { display: none; }
   }
 </style>
@@ -1271,7 +1275,9 @@ function renderStudioHtml(studio, bundledJs) {
     <span class="ar-quick-label">A&amp;R</span>
     <button id="btn-ar-quick-up" class="ar-quick-btn up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Pick</button>
     <button id="btn-ar-quick-down" class="ar-quick-btn down" type="button" title="Filter out &mdash; skips to next">&#128078; Skip</button>
-    <button id="btn-ar-quick-next" class="ar-quick-btn next" type="button" title="Next track without rating">&#9197; Next</button>
+    <button id="btn-ar-quick-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
+    <button id="btn-ar-quick-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
+    <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
   </div>
 
   <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">
