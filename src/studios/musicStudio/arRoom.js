@@ -1,0 +1,430 @@
+import * as THREE from 'three';
+import { AR_ROOM } from './studioNav.js';
+
+// =============================================================================
+// A&R ROOM — private curation suite east of the control room, entered through a
+// keypad-locked door in the right wall. Pure scene construction (no DOM state).
+// =============================================================================
+
+const H = 3.85;
+
+function makeTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function neonSignTexture() {
+  return makeTex(1024, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 230px "Helvetica Neue", Arial, sans-serif';
+    ctx.shadowColor = '#ff9d47';
+    ctx.shadowBlur = 38;
+    ctx.fillStyle = '#ffd7a3';
+    ctx.fillText('A&R', w / 2, h / 2 + 8);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#f5a642';
+    ctx.lineWidth = 6;
+    roundRect(ctx, 14, 14, w - 28, h - 28, 36);
+    ctx.stroke();
+  });
+}
+
+function badgeTexture(icon, label, color) {
+  return makeTex(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 10;
+    roundRect(ctx, 20, 20, w - 40, h - 40, 40);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '230px sans-serif';
+    ctx.fillStyle = color;
+    ctx.fillText(icon, w / 2, h / 2 - 30);
+    ctx.font = '800 46px "Helvetica Neue", Arial, sans-serif';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    ctx.fillText(label, w / 2, h - 90);
+  });
+}
+
+function monitorTexture(title, sub, accent) {
+  return makeTex(640, 360, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#0b1118');
+    g.addColorStop(1, '#05080c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, w, 6);
+    ctx.textAlign = 'left';
+    ctx.font = '700 44px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#f3e4cf';
+    ctx.fillText(title, 36, 96);
+    ctx.font = '400 26px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#8f97a4';
+    ctx.fillText(sub, 36, 142);
+    // waveform
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 36; x < w - 36; x += 4) {
+      const y = 250 + Math.sin(x * 0.045) * 36 * Math.sin(x * 0.011 + 1.2) + Math.sin(x * 0.19) * 10;
+      if (x === 36) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  });
+}
+
+function keypadTexture() {
+  return makeTex(256, 400, (ctx, w, h) => {
+    ctx.fillStyle = '#0d1014';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c89a60';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#c89a60';
+    ctx.font = '700 22px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('A&R ACCESS', w / 2, 30);
+    // display
+    ctx.fillStyle = '#02130d';
+    roundRect(ctx, 28, 52, w - 56, 36, 6);
+    ctx.fill();
+    ctx.fillStyle = '#2ee6a6';
+    ctx.font = '700 22px monospace';
+    ctx.fillText('- - - - - -', w / 2, 71);
+    const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+    labels.forEach((l, i) => {
+      const cx = 56 + (i % 3) * 72;
+      const cy = 130 + Math.floor(i / 3) * 62;
+      ctx.fillStyle = '#1b2028';
+      roundRect(ctx, cx - 26, cy - 22, 52, 44, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#f3e4cf';
+      ctx.font = '700 24px "Helvetica Neue", Arial, sans-serif';
+      ctx.fillText(l, cx, cy + 1);
+    });
+  });
+}
+
+export function createArRoom(textures) {
+  const group = new THREE.Group();
+  group.name = 'ArRoom';
+
+  const { minX, maxX, minZ, maxZ, wallX, wallT, doorZ0, doorZ1, doorH } = AR_ROOM;
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const iw = maxX - minX;
+  const id = maxZ - minZ;
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: textures.concrete.map,
+    roughnessMap: textures.concrete.roughnessMap,
+    bumpMap: textures.concrete.bumpMap,
+    bumpScale: 0.01,
+    color: 0x6b707a,
+    roughness: 0.88,
+    metalness: 0.05,
+  });
+  const walnutMat = new THREE.MeshStandardMaterial({
+    map: textures.walnut.map,
+    roughnessMap: textures.walnut.roughnessMap,
+    bumpMap: textures.walnut.bumpMap,
+    bumpScale: 0.005,
+    roughness: 0.54,
+    metalness: 0.04,
+  });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: textures.oakFloor.map,
+    roughnessMap: textures.oakFloor.roughnessMap,
+    bumpMap: textures.oakFloor.bumpMap,
+    bumpScale: 0.005,
+    color: 0x9a8a78,
+    roughness: 0.5,
+    metalness: 0.04,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xc89a60,
+    roughnessMap: textures.brushedMetal.roughnessMap,
+    roughness: 0.32,
+    metalness: 0.88,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.38, metalness: 0.88 });
+  const feltMat = new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.95, metalness: 0.02 });
+  const fabricMat = new THREE.MeshStandardMaterial({
+    map: textures.rug.map,
+    bumpMap: textures.rug.bumpMap,
+    bumpScale: 0.004,
+    color: 0x232a35,
+    roughness: 0.94,
+  });
+  const leatherMat = new THREE.MeshStandardMaterial({
+    map: textures.cognacLeather.map,
+    roughnessMap: textures.cognacLeather.roughnessMap,
+    bumpMap: textures.cognacLeather.bumpMap,
+    bumpScale: 0.006,
+    roughness: 0.55,
+  });
+
+  const add = (geo, mat, x, y, z, parent = group) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = false;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // ---- Shell ----------------------------------------------------------------
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(cx, 0.002, cz);
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), concreteMat);
+  ceiling.rotation.x = Math.PI / 2; // faces down; invisible from above like the main room
+  ceiling.position.set(cx, H, cz);
+  group.add(ceiling);
+
+  add(new THREE.BoxGeometry(iw + 0.44, H, 0.22), concreteMat, cx, H / 2, minZ - 0.11); // north
+  add(new THREE.BoxGeometry(iw + 0.44, H, 0.22), concreteMat, cx, H / 2, maxZ + 0.11); // south
+  add(new THREE.BoxGeometry(0.22, H, id + 0.44), concreteMat, maxX + 0.11, H / 2, cz); // east
+
+  // Warm ceiling light panels
+  const ledMat = new THREE.MeshStandardMaterial({
+    color: 0xffd6a6,
+    emissive: new THREE.Color('#ff9d47'),
+    emissiveIntensity: 2.0,
+    roughness: 0.3,
+  });
+  add(new THREE.BoxGeometry(iw - 0.8, 0.04, 0.12), ledMat, cx, H - 0.03, minZ + 0.45);
+  add(new THREE.BoxGeometry(iw - 0.8, 0.04, 0.12), ledMat, cx, H - 0.03, maxZ - 0.45);
+
+  // ---- East wall: walnut slats, neon A&R sign, curation badges --------------
+  for (let z = minZ + 0.2; z < maxZ - 0.15; z += 0.14) {
+    add(new THREE.BoxGeometry(0.05, 3.1, 0.07), walnutMat, maxX - 0.03, 1.7, z);
+  }
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0x000000,
+    emissive: 0xffffff,
+    emissiveMap: neonSignTexture(),
+    emissiveIntensity: 1.7,
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.72), signMat);
+  sign.rotation.y = -Math.PI / 2;
+  sign.position.set(maxX - 0.07, 2.75, cz);
+  group.add(sign);
+
+  const badge = (icon, label, color, z) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x000000,
+      emissive: 0xffffff,
+      emissiveMap: badgeTexture(icon, label, color),
+      emissiveIntensity: 1.25,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), mat);
+    m.rotation.y = -Math.PI / 2;
+    m.position.set(maxX - 0.07, 1.45, z);
+    group.add(m);
+  };
+  badge('\u{1F44D}', "EDITOR'S PICKS", '#4cd58a', cz - 0.95);
+  badge('\u{1F44E}', 'FILTERED OUT', '#ef5944', cz + 0.95);
+
+  // ---- North wall: acoustic panels ------------------------------------------
+  for (let i = 0; i < 4; i++) {
+    add(new THREE.BoxGeometry(0.9, 1.5, 0.08), fabricMat, minX + 0.75 + i * 1.05, 2.3, minZ + 0.05);
+  }
+
+  // ---- South wall: gold record plaques --------------------------------------
+  for (let i = 0; i < 4; i++) {
+    const px = minX + 1.1 + i * 1.0;
+    add(new THREE.BoxGeometry(0.62, 0.62, 0.05), brassMat, px, 2.05, maxZ - 0.03);
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), steelMat, px, 2.05, maxZ - 0.07).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 20), brassMat, px, 2.05, maxZ - 0.09).rotation.x = Math.PI / 2;
+  }
+
+  // ---- Curation desk, monitors, speakers -------------------------------------
+  const deskX = 8.3;
+  add(new THREE.BoxGeometry(2.5, 0.06, 1.0), walnutMat, deskX, 0.76, 0.1);
+  add(new THREE.BoxGeometry(0.06, 0.74, 0.9), steelMat, deskX - 1.15, 0.37, 0.1);
+  add(new THREE.BoxGeometry(0.06, 0.74, 0.9), steelMat, deskX + 1.15, 0.37, 0.1);
+  add(new THREE.BoxGeometry(2.4, 0.5, 0.03), steelMat, deskX, 0.5, -0.32); // modesty panel
+
+  const monitors = [];
+  [
+    { x: deskX - 0.5, ry: 0.16, title: 'NOW CURATING', sub: 'Thumbs up = Editor\u2019s Pick', accent: '#4cd58a' },
+    { x: deskX + 0.5, ry: -0.16, title: 'CATALOG FILTER', sub: 'Thumbs down = removed for all', accent: '#ef5944' },
+  ].forEach((cfg) => {
+    const frame = add(new THREE.BoxGeometry(0.86, 0.5, 0.04), steelMat, cfg.x, 1.22, -0.1);
+    frame.rotation.y = cfg.ry;
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x000000,
+      emissive: 0xffffff,
+      emissiveMap: monitorTexture(cfg.title, cfg.sub, cfg.accent),
+      emissiveIntensity: 1.2,
+    });
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.45), mat);
+    scr.position.set(0, 0, 0.022);
+    frame.add(scr);
+    add(new THREE.BoxGeometry(0.05, 0.4, 0.05), steelMat, cfg.x, 0.97, -0.12);
+    monitors.push(mat);
+  });
+  add(new THREE.BoxGeometry(0.5, 0.015, 0.16), steelMat, deskX, 0.795, 0.3); // keyboard
+  add(new THREE.BoxGeometry(1.1, 0.01, 0.4), feltMat, deskX + 0.05, 0.795, 0.28).renderOrder = -1; // desk mat
+
+  const speaker = (x) => {
+    add(new THREE.BoxGeometry(0.5, 1.1, 0.44), steelMat, x, 0.55, -0.17);
+    const woofer = add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 28), feltMat, x, 0.42, 0.06);
+    woofer.rotation.x = Math.PI / 2;
+    const tweeter = add(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20), brassMat, x, 0.82, 0.06);
+    tweeter.rotation.x = Math.PI / 2;
+  };
+  speaker(6.8);
+  speaker(9.8);
+
+  // ---- Lounge corner: sofa, table, rug -----------------------------------------
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.0), fabricMat);
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(7.9, 0.006, 3.1);
+  group.add(rug);
+  add(new THREE.BoxGeometry(0.9, 0.42, 1.55), leatherMat, 6.5, 0.21, 3.45); // seat
+  add(new THREE.BoxGeometry(0.22, 0.6, 1.55), leatherMat, 6.15, 0.6, 3.45); // back
+  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 2.7); // arm
+  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 4.2); // arm
+  add(new THREE.BoxGeometry(1.1, 0.05, 0.7), walnutMat, 8.2, 0.36, 3.2); // coffee table
+  add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 7.7, 0.17, 3.2);
+  add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 8.7, 0.17, 3.2);
+
+  // ---- Lighting -----------------------------------------------------------------
+  const warm = new THREE.PointLight(0xffb878, 70, 12, 1.6);
+  warm.position.set(cx, 3.2, 1.0);
+  group.add(warm);
+  const cool = new THREE.PointLight(0x7fd8ff, 28, 9, 1.8);
+  cool.position.set(7.0, 2.4, 3.3);
+  group.add(cool);
+  const fill = new THREE.PointLight(0xffe2c0, 40, 10, 1.6);
+  fill.position.set(9.4, 2.6, 3.2);
+  group.add(fill);
+  const hemi = new THREE.HemisphereLight(0xffe9d2, 0x2a2018, 0.9);
+  group.add(hemi);
+
+  // ---- Door (west wall opening), A&R plaque and keypad (main-room side) ----------
+  const doorCz = (doorZ0 + doorZ1) / 2;
+  const doorW = doorZ1 - doorZ0;
+  const wallMidX = wallX + wallT / 2;
+  // brass frame
+  add(new THREE.BoxGeometry(wallT + 0.04, doorH, 0.05), brassMat, wallMidX, doorH / 2, doorZ0 + 0.025);
+  add(new THREE.BoxGeometry(wallT + 0.04, doorH, 0.05), brassMat, wallMidX, doorH / 2, doorZ1 - 0.025);
+  add(new THREE.BoxGeometry(wallT + 0.04, 0.05, doorW), brassMat, wallMidX, doorH - 0.025, doorCz);
+  // sliding leaf (slides toward -z into the wall body)
+  const leaf = new THREE.Group();
+  const leafMesh = add(new THREE.BoxGeometry(0.07, doorH - 0.05, doorW - 0.05), walnutMat, 0, (doorH - 0.05) / 2, 0, leaf);
+  leafMesh.castShadow = true;
+  add(new THREE.BoxGeometry(0.03, 0.04, 0.5), brassMat, -0.05, 1.05, 0.38, leaf); // pull bar (main-room side)
+  leaf.position.set(wallMidX, 0, doorCz);
+  group.add(leaf);
+
+  // A&R plaque above the door (main-room side)
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.28),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: neonSignTexture(), emissiveIntensity: 1.3 })
+  );
+  plaque.rotation.y = -Math.PI / 2;
+  plaque.position.set(wallX - 0.01, doorH + 0.28, doorCz);
+  group.add(plaque);
+
+  // Keypad panel
+  const keypadGroup = new THREE.Group();
+  keypadGroup.position.set(wallX - 0.03, 1.28, doorZ0 - 0.38);
+  keypadGroup.rotation.y = -Math.PI / 2; // faces -x (into the control room)
+  group.add(keypadGroup);
+  add(new THREE.BoxGeometry(0.34, 0.52, 0.05), steelMat, 0, 0, 0, keypadGroup);
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.3, 0.468),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: keypadTexture(), emissiveIntensity: 0.95 })
+  );
+  face.position.z = 0.028;
+  keypadGroup.add(face);
+  const ledMatLocked = new THREE.MeshStandardMaterial({
+    color: 0xff3b30,
+    emissive: new THREE.Color('#ff3b30'),
+    emissiveIntensity: 2.4,
+  });
+  const led = add(new THREE.SphereGeometry(0.014, 12, 12), ledMatLocked, 0.11, 0.225, 0.032, keypadGroup);
+  // generous invisible hit area so the keypad is easy to click
+  const hit = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.75, 0.3),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hit.position.z = 0.1;
+  keypadGroup.add(hit);
+  const keypadLight = new THREE.PointLight(0xff3b30, 0.9, 1.6, 2);
+  keypadLight.position.set(wallX - 0.25, 1.4, doorZ0 - 0.38);
+  group.add(keypadLight);
+
+  const clickables = [hit, face];
+  const leafMeshesForClick = [leafMesh];
+
+  // ---- Runtime ---------------------------------------------------------------------
+  let open = false;
+  let doorT = 0; // 0 closed .. 1 open
+  const slide = doorW - 0.02;
+
+  function setOpen(next, instant = false) {
+    open = Boolean(next);
+    if (instant) doorT = open ? 1 : 0;
+    const col = open ? 0x2ee6a6 : 0xff3b30;
+    ledMatLocked.color.setHex(col);
+    ledMatLocked.emissive.setHex(col);
+    keypadLight.color.setHex(col);
+    leaf.position.z = doorCz - doorT * slide;
+  }
+
+  function update(time, { dt = 0.016, telemetry = null } = {}) {
+    doorT = THREE.MathUtils.lerp(doorT, open ? 1 : 0, Math.min(1, dt * 3.2));
+    if (Math.abs(doorT - (open ? 1 : 0)) < 0.002) doorT = open ? 1 : 0;
+    leaf.position.z = doorCz - doorT * slide;
+    const blink = open ? 1 : 0.55 + 0.45 * Math.sin(time * 4.0);
+    ledMatLocked.emissiveIntensity = 1.4 + blink * 1.4;
+    const beat = telemetry && telemetry.activated && telemetry.playing ? telemetry.beatPulse || 0 : 0;
+    signMat.emissiveIntensity = 1.7 + beat * 0.9;
+    monitors.forEach((m) => { m.emissiveIntensity = 1.2 + beat * 0.35; });
+  }
+
+  return {
+    group,
+    floor,
+    clickables,
+    doorMeshes: leafMeshesForClick,
+    setOpen,
+    update,
+    isOpen: () => open,
+  };
+}

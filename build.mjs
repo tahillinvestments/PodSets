@@ -45,7 +45,7 @@ const STUDIOS = [
     statusBtnId: 'btn-rec',
     statusLabel: 'RECORDING',
     statusTitle: 'Toggle RECORDING status [Space]',
-    hintText: 'WASD / Click floor to walk · E Console · P Play/Pause · [ ] Prev/Next · 1–7 Cams',
+    hintText: 'WASD / Click floor to walk · E Console · P Play/Pause · [ ] Prev/Next · 1–8 Cams',
     accent: '#38d9f5',
     description:
       'Urban masculine minimalist music studio with selectable 3D producer avatars (HV & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
@@ -58,6 +58,7 @@ const STUDIOS = [
       { key: 'gear', label: 'Rack & Gear' },
       { key: 'overview', label: 'Overview' },
       { key: 'follow', label: 'Follow' },
+      { key: 'ar', label: 'A&R Room' },
     ],
     moods: [
       { key: 'midnight', label: 'Midnight Session', active: true },
@@ -745,6 +746,8 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-keypad button:hover { border-color: #d4a36a; }
   .ar-keypad button.alt { font-size: 11px; color: #8f97a4; }
   .ar-actions { display: flex; gap: 8px; }
+  .ar-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 150px; background: rgba(0,0,0,.28); }
+  .ar-modal-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 20px 14px; border-radius: 14px; background: rgba(13,16,20,.94); border: 1px solid rgba(200,154,96,.55); box-shadow: 0 16px 50px rgba(0,0,0,.6); }
   .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
   .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
   .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
@@ -1161,6 +1164,21 @@ function renderStudioHtml(studio, bundledJs) {
 <body>
   <div id="canvas-wrap"></div>
 
+  <div id="ar-door-modal" class="ar-modal" style="display:none;" role="dialog" aria-label="A&amp;R door keypad">
+    <div class="ar-modal-card">
+      <div class="cp-section-label" style="text-align:center;">A&amp;R DOOR &middot; RESTRICTED</div>
+      <div class="ar-dots" aria-label="Passcode entry"></div>
+      <div class="ar-msg">Enter passcode</div>
+      <div class="ar-keypad">
+          <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+          <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+          <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+          <button type="button" data-k="clr" class="alt">CLR</button><button type="button" data-k="0">0</button><button type="button" data-k="del" class="alt">&#9003;</button>
+        </div>
+      <button id="ar-modal-close" class="cp-mini-btn" type="button">Close</button>
+    </div>
+  </div>
+
   <header class="hud-top">
     <div class="brand-card">
       <div>
@@ -1263,6 +1281,21 @@ function renderStudioHtml(studio, bundledJs) {
         <div id="catalog-list" class="cp-list"></div>
       </div>
 
+      <div id="panel-ar" style="display:none; flex-direction:column; gap:8px;">
+        <div class="cp-section-label">A&amp;R ROOM &middot; Curate the catalog</div>
+        <div class="ar-actions">
+          <button id="btn-ar-up" class="ar-thumb up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Editor's Pick</button>
+          <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
+        </div>
+        <div id="ar-stats" class="cp-row-meta"></div>
+        <div class="cp-section-label">Editor's Picks</div>
+        <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
+        <div class="ar-actions">
+          <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
+          <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
+        </div>
+      </div>
+
       <div id="panel-youmix" style="display:flex; flex-direction:column; gap:10px;">
         <div>
           <div class="cp-section-label" style="margin-bottom:6px;">Instrumental Genre</div>
@@ -1310,21 +1343,6 @@ function renderStudioHtml(studio, bundledJs) {
           <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
           <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
           <button type="button" data-k="clr" class="alt">CLR</button><button type="button" data-k="0">0</button><button type="button" data-k="del" class="alt">&#9003;</button>
-        </div>
-      </div>
-
-      <div id="panel-ar" style="display:none; flex-direction:column; gap:8px;">
-        <div class="cp-section-label">A&amp;R ROOM &middot; Curate the catalog</div>
-        <div class="ar-actions">
-          <button id="btn-ar-up" class="ar-thumb up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Editor's Pick</button>
-          <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
-        </div>
-        <div id="ar-stats" class="cp-row-meta"></div>
-        <div class="cp-section-label">Editor's Picks</div>
-        <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
-        <div class="ar-actions">
-          <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
-          <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
         </div>
       </div>
 

@@ -19,6 +19,8 @@ import {
 } from './textures.js';
 import { createStudioEnvironment, createSkyline } from '../../scene/environment.js';
 import { createMusicRoom } from './room.js';
+import { createArRoom } from './arRoom.js';
+import { setArDoorOpen, ANCHORS, AR_ROOM } from './studioNav.js';
 import { createConsoleAndGear } from './consoleAndGear.js';
 import { createLoungeSpace } from './lounge.js';
 import { createMusicLighting } from './lighting.js';
@@ -73,6 +75,18 @@ const CAMERA_PRESETS = {
     pos: [0.95, 1.32, 2.15],
     target: [0.15, 0.92, -0.15],
     fov: 48,
+  },
+  ar: {
+    label: 'A&R Room',
+    pos: [6.3, 1.85, 3.9],
+    target: [8.6, 1.0, 1.4],
+    fov: 66,
+  },
+  door: {
+    label: 'A&R Door',
+    pos: [3.0, 1.55, 3.1],
+    target: [5.8, 1.3, 1.9],
+    fov: 46,
   },
 };
 
@@ -175,6 +189,16 @@ function init() {
   const room = createMusicRoom(textures);
   scene.add(room.group);
 
+  // A&R suite behind the keypad-locked door (restored open if already unlocked this session)
+  const arRoom = createArRoom(textures);
+  scene.add(arRoom.group);
+  {
+    let unlocked = false;
+    try { unlocked = sessionStorage.getItem('studio05_ar_unlocked') === '1'; } catch (_) {}
+    arRoom.setOpen(unlocked, true);
+    setArDoorOpen(unlocked);
+  }
+
   const consoleAndGear = createConsoleAndGear(textures, screens, room.materials);
   scene.add(consoleAndGear.group);
 
@@ -275,7 +299,9 @@ function init() {
   let lastMicRecSignState = false;
 
   function clampCamera() {
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -5.45, 5.45);
+    // Camera may enter the A&R suite only while its door is open
+    const camMaxX = arRoom.isOpen() ? AR_ROOM.maxX - 0.25 : 5.45;
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -5.45, camMaxX);
     camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.38, 3.55);
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, -3.75, 3.82);
   }
@@ -339,6 +365,7 @@ function init() {
     const effectiveRec = state.isRecording || vocalTel.isRecording;
     screens.update(now, effectiveRec, lighting.getAccentHex(), telemetry, forceScreens);
     room.update(now, { dt, doorOpen, telemetry });
+    arRoom.update(now, { dt, telemetry });
     consoleAndGear.update(dt, now, telemetry, {
       characterSeatedAtConsole: character.isSeatedAtConsole(),
     });
@@ -464,6 +491,17 @@ function init() {
           THREE.MathUtils.clamp(p.z + 1.32, -3.5, 3.6)
         ),
         target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
+      };
+    }
+    if (p.x > AR_ROOM.wallX) {
+      // Inside the A&R suite: keep the camera inside its walls
+      return {
+        pos: new THREE.Vector3(
+          THREE.MathUtils.clamp(p.x - 1.7, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
+          p.y + 1.5,
+          THREE.MathUtils.clamp(p.z + 2.0, AR_ROOM.minZ + 0.5, 3.8)
+        ),
+        target: new THREE.Vector3(p.x, p.y + 0.95, p.z),
       };
     }
     const angle = rot + 0.36;
@@ -690,10 +728,28 @@ function init() {
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(pointerNDC, camera);
-    const targets = [...room.walkableMeshes, ...lounge.walkableMeshes];
+
+    // A&R door keypad / locked door -> open the keypad
+    if (!arRoom.isOpen()) {
+      const keyHits = raycaster.intersectObjects([...arRoom.clickables, ...arRoom.doorMeshes], false);
+      if (keyHits.length > 0) {
+        const solid = raycaster.intersectObjects([...room.walkableMeshes], false)[0];
+        if (!solid || solid.distance > keyHits[0].distance - 0.05) {
+          openArDoorModal();
+          return;
+        }
+      }
+    }
+
+    const targets = [
+      ...room.walkableMeshes,
+      ...lounge.walkableMeshes,
+      ...(arRoom.isOpen() ? [arRoom.floor] : []),
+    ];
     const hits = raycaster.intersectObjects(targets, false);
     if (hits.length > 0) {
       const pt = hits[0].point;
+      if (pt.x > AR_ROOM.wallX - 0.2 && !arRoom.isOpen()) return; // AR is locked
       character.walkTo(pt.x, pt.z);
       if (slowMode) {
         // Snap walk step cleanly in slowMode so click-to-walk works immediately
@@ -1664,12 +1720,61 @@ function init() {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  const arDotsEl = document.getElementById('ar-dots');
-  const arMsgEl = document.getElementById('ar-msg');
-  arDotsEl.innerHTML = '<i></i>'.repeat(AR_CODE_LEN);
+  const arDotsEls = [...document.querySelectorAll('.ar-dots')];
+  const arMsgEls = [...document.querySelectorAll('.ar-msg')];
+  const arModal = document.getElementById('ar-door-modal');
+  arDotsEls.forEach((el) => { el.innerHTML = '<i></i>'.repeat(AR_CODE_LEN); });
+  const setArMsg = (t) => arMsgEls.forEach((el) => { el.textContent = t; });
   function renderArDots(err = false) {
-    arDotsEl.classList.toggle('err', err);
-    [...arDotsEl.children].forEach((d, i) => d.classList.toggle('on', i < arEntry.length));
+    arDotsEls.forEach((el) => {
+      el.classList.toggle('err', err);
+      [...el.children].forEach((d, i) => d.classList.toggle('on', i < arEntry.length));
+    });
+  }
+  function isArModalOpen() { return arModal.style.display !== 'none'; }
+  function openArDoorModal() {
+    if (isArUnlocked()) { enterArRoom(); return; }
+    arEntry = '';
+    renderArDots();
+    setArMsg('Enter passcode');
+    arModal.style.display = 'flex';
+    setCamera('door');
+  }
+  function closeArDoorModal() { arModal.style.display = 'none'; }
+  document.getElementById('ar-modal-close').addEventListener('click', closeArDoorModal);
+
+  // Door opens, camera glides to the suite and the avatar walks in
+  function enterArRoom() {
+    arRoom.setOpen(true);
+    setArDoorOpen(true);
+    closeArDoorModal();
+    state.consoleTab = 'ar';
+    state.panelMinimized = false;
+    musicEngine.activate({ source: 'youmix' });
+    setCamera('ar');
+    character.walkTo(ANCHORS.ar.x, ANCHORS.ar.z);
+    syncCharHUD();
+    syncConsolePanel();
+    requestRender({ refreshShadows: true });
+  }
+  let arCloseTimer = 0;
+  function lockArRoom() {
+    try { sessionStorage.removeItem(AR_SESSION_KEY); } catch (_) {}
+    musicEngine.setArMode(false);
+    state.consoleTab = 'youmix';
+    // Walk out first so the avatar is never sealed inside
+    const pos = character.getPosition();
+    if (pos.x > AR_ROOM.wallX - 0.1) character.walkTo(ANCHORS.arDoorOutside.x, ANCHORS.arDoorOutside.z);
+    clearInterval(arCloseTimer);
+    let tries = 0;
+    arCloseTimer = setInterval(() => {
+      tries++;
+      if (character.getPosition().x < AR_ROOM.wallX - 0.45 || tries > 60) {
+        clearInterval(arCloseTimer);
+        if (!isArUnlocked()) { arRoom.setOpen(false); setArDoorOpen(false); }
+      }
+    }, 250);
+    syncConsolePanel();
   }
   async function arSubmit() {
     let ok = false;
@@ -1678,14 +1783,15 @@ function init() {
       try { sessionStorage.setItem(AR_SESSION_KEY, '1'); } catch (_) {}
       arEntry = '';
       renderArDots();
-      arMsgEl.textContent = 'Enter passcode';
+      setArMsg('Enter passcode');
       musicEngine.setArMode(true);
       stopVocalForMusicChange();
       musicEngine.setSource('youmix');
+      enterArRoom();
     } else {
       renderArDots(true);
-      arMsgEl.textContent = 'Access denied';
-      setTimeout(() => { arEntry = ''; arMsgEl.textContent = 'Enter passcode'; renderArDots(); }, 700);
+      setArMsg('Access denied');
+      setTimeout(() => { arEntry = ''; setArMsg('Enter passcode'); renderArDots(); }, 700);
     }
     syncConsolePanel();
   }
@@ -1697,16 +1803,19 @@ function init() {
     renderArDots();
     if (arEntry.length === AR_CODE_LEN) arSubmit();
   }
-  document.getElementById('ar-keypad').addEventListener('click', (e) => {
-    const k = e.target.closest('button')?.dataset.k;
-    if (k !== undefined) arPress(k);
+  document.querySelectorAll('.ar-keypad').forEach((pad) => {
+    pad.addEventListener('click', (e) => {
+      const k = e.target.closest('button')?.dataset.k;
+      if (k !== undefined) arPress(k);
+    });
   });
   // Physical keyboard works on the keypad (captured so digits don't switch cameras)
   window.addEventListener('keydown', (e) => {
-    if (state.consoleTab !== 'ar' || isArUnlocked() || panelArLock.style.display === 'none') return;
+    const lockVisible = isArModalOpen() || (state.consoleTab === 'ar' && !isArUnlocked() && panelArLock.style.display !== 'none');
+    if (!lockVisible) return;
     if (/^[0-9]$/.test(e.key)) arPress(e.key);
     else if (e.key === 'Backspace') arPress('del');
-    else if (e.key === 'Escape') arPress('clr');
+    else if (e.key === 'Escape') { if (isArModalOpen() && !arEntry) closeArDoorModal(); else arPress('clr'); }
     else return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -1752,12 +1861,7 @@ function init() {
     catch (_) { window.prompt('Copy curation JSON:', json); }
     setTimeout(() => { e.target.textContent = 'Copy curation JSON'; }, 1500);
   });
-  document.getElementById('btn-ar-lock').addEventListener('click', () => {
-    try { sessionStorage.removeItem(AR_SESSION_KEY); } catch (_) {}
-    musicEngine.setArMode(false);
-    state.consoleTab = 'youmix';
-    syncConsolePanel();
-  });
+  document.getElementById('btn-ar-lock').addEventListener('click', lockArRoom);
   tabAr.addEventListener('click', () => {
     state.consoleTab = 'ar';
     if (isArUnlocked()) {

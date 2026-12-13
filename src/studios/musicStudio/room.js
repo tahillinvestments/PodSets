@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AR_ROOM } from './studioNav.js';
 import { createMusicPlaqueTexture, createRecordingSignTexture } from './textures.js';
 
 /**
@@ -248,10 +249,18 @@ export function createMusicRoom(textures) {
   group.add(frontWall);
 
   // Right Wall (+X = +5.8, behind recording booth)
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, D), concreteMat);
-  rightWall.position.set(W / 2 + 0.11, H / 2, 0);
-  rightWall.receiveShadow = true;
-  group.add(rightWall);
+  // Segmented around the A&R door opening (z = AR_ROOM.doorZ0..doorZ1, height AR_ROOM.doorH)
+  {
+    const addRightWallPiece = (z0, z1, y0, y1) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.22, y1 - y0, z1 - z0), concreteMat);
+      m.position.set(W / 2 + 0.11, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.receiveShadow = true;
+      group.add(m);
+    };
+    addRightWallPiece(-D / 2 - 0.22, AR_ROOM.doorZ0, 0, H);
+    addRightWallPiece(AR_ROOM.doorZ1, D / 2 + 0.22, 0, H);
+    addRightWallPiece(AR_ROOM.doorZ0, AR_ROOM.doorZ1, AR_ROOM.doorH, H);
+  }
 
   // Back Lounge Wall (+Z = +4.1)
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.22), concreteMat);

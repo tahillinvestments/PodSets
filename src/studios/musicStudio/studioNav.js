@@ -1,15 +1,31 @@
 // Pure 2D Studio 05 Obstacle Colliders, Continuous Sliding & Grid A* Navigation
 // Zero Three.js or DOM dependencies so Node tests can verify every route directly.
 
-export const ROOM_BOUNDS = { minX: -5.32, maxX: 5.32, minZ: -3.65, maxZ: 3.65 };
+// maxX extends east of the main room (wall at x = 5.8) to cover the A&R room (interior x 6.02..10.52).
+export const ROOM_BOUNDS = { minX: -5.32, maxX: 10.82, minZ: -3.65, maxZ: 3.65 };
 export const CHAR_RADIUS = 0.27;
 export const BOOTH_DOOR = { x: 2.40, z: 0.92 };
+
+// A&R room geometry shared by nav + 3D scene (world coordinates, metres)
+export const AR_ROOM = {
+  wallX: 5.8, // main-room right wall inner face
+  wallT: 0.22,
+  minX: 6.02,
+  maxX: 10.52,
+  minZ: -0.4,
+  maxZ: 4.1,
+  doorZ0: 1.75,
+  doorZ1: 2.95,
+  doorH: 2.35,
+};
 
 export const ANCHORS = {
   spawn: { x: 0.15, z: -0.15, rotY: -0.35 },
   lounge: { x: -2.38, z: 2.66, rotY: Math.PI - 0.15 },
   perform: { x: 2.22, z: -1.75, rotY: Math.PI / 2 },
   console: { x: -1.63, z: -0.98, rotY: Math.PI },
+  ar: { x: 8.30, z: 1.45, rotY: 0 },
+  arDoorOutside: { x: 4.85, z: 2.35, rotY: Math.PI / 2 },
 };
 
 export const APPROACH = {
@@ -28,7 +44,25 @@ export const AABB_COLLIDERS = [
   { id: 'boothGlassFrontR', minX: 2.94, maxX: 5.75, minZ: 0.78, maxZ: 1.08 },
   { id: 'boothPiano', minX: 4.19, maxX: 5.18, minZ: -2.60, maxZ: -1.10 },
   { id: 'boothAmp', minX: 4.20, maxX: 5.12, minZ: -3.72, maxZ: -3.04 },
+  // Main-room right wall (door gap z 1.75..2.95 is closed by the arDoor collider while locked)
+  { id: 'rightWallN', minX: 5.60, maxX: 6.05, minZ: -5, maxZ: AR_ROOM.doorZ0 },
+  { id: 'rightWallS', minX: 5.60, maxX: 6.05, minZ: AR_ROOM.doorZ1, maxZ: 5 },
+  // A&R room shell: north wall, east wall, and the void north of it
+  { id: 'arNorthWall', minX: 5.60, maxX: 12, minZ: -5, maxZ: AR_ROOM.minZ + 0.02 },
+  { id: 'arEastWall', minX: AR_ROOM.maxX - 0.08, maxX: 12, minZ: -5, maxZ: 5 },
 ];
+
+// Locked A&R door collider (removed while the door is open)
+const AR_DOOR_COLLIDER = { id: 'arDoor', minX: 5.60, maxX: 6.05, minZ: AR_ROOM.doorZ0, maxZ: AR_ROOM.doorZ1 };
+AABB_COLLIDERS.push(AR_DOOR_COLLIDER);
+// A&R furniture
+AABB_COLLIDERS.push(
+  { id: 'arDesk', minX: 7.05, maxX: 9.55, minZ: -0.40, maxZ: 0.62 },
+  { id: 'arSofa', minX: 6.05, maxX: 6.95, minZ: 2.85, maxZ: 4.20 },
+  { id: 'arTable', minX: 7.65, maxX: 8.75, minZ: 2.85, maxZ: 3.55 },
+  { id: 'arSpeakerL', minX: 6.55, maxX: 7.05, minZ: -0.40, maxZ: 0.05 },
+  { id: 'arSpeakerR', minX: 9.55, maxX: 10.05, minZ: -0.40, maxZ: 0.05 }
+);
 
 export const CIRCLE_COLLIDERS = [
   { id: 'producerChair', x: -1.63, z: -0.87, r: 0.36 },
@@ -234,12 +268,28 @@ function cellCenterZ(row) {
   return GRID_ORIGIN_Z + row * GRID_CELL;
 }
 
-for (let row = 0; row < GRID_ROWS; row++) {
-  const z = cellCenterZ(row);
-  for (let col = 0; col < GRID_COLS; col++) {
-    const x = cellCenterX(col);
-    WALK_GRID[row * GRID_COLS + col] = isPointBlocked(x, z, CHAR_RADIUS) ? 0 : 1;
+function rebuildWalkGrid() {
+  for (let row = 0; row < GRID_ROWS; row++) {
+    const z = cellCenterZ(row);
+    for (let col = 0; col < GRID_COLS; col++) {
+      const x = cellCenterX(col);
+      WALK_GRID[row * GRID_COLS + col] = isPointBlocked(x, z, CHAR_RADIUS) ? 0 : 1;
+    }
   }
+}
+rebuildWalkGrid();
+
+/** Open/close the A&R door for navigation (collision + A* grid). */
+export function setArDoorOpen(open) {
+  const idx = AABB_COLLIDERS.indexOf(AR_DOOR_COLLIDER);
+  if (open && idx >= 0) AABB_COLLIDERS.splice(idx, 1);
+  else if (!open && idx < 0) AABB_COLLIDERS.push(AR_DOOR_COLLIDER);
+  else return;
+  rebuildWalkGrid();
+}
+
+export function isInsideArRoom(x, z) {
+  return x > AR_ROOM.minX && x < AR_ROOM.maxX && z > AR_ROOM.minZ && z < AR_ROOM.maxZ;
 }
 
 function worldToGrid(x, z) {
