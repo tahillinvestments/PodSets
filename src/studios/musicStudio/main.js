@@ -960,6 +960,7 @@ function init() {
     }
     if (btnArQuickDown) {
       btnArQuickDown.disabled = !canRate;
+      btnArQuickDown.classList.toggle('on', Boolean(ms.currentIsBlocked));
     }
   }
 
@@ -1875,6 +1876,7 @@ function init() {
     btnArUp.disabled = !canRate;
     btnArDown.disabled = !canRate;
     btnArUp.classList.toggle('on', Boolean(ms.currentIsPick));
+    btnArDown.classList.toggle('on', Boolean(ms.currentIsBlocked));
     arStatsEl.textContent = `${ms.picks.length} picks · ${ms.blockedCount} filtered out · ${ms.heardCount} heard`;
     const sig = ms.picks.map((p) => p.id).join(',');
     if (sig === renderedArSig) return;

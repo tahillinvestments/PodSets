@@ -741,7 +741,7 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-modal-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 20px 14px; border-radius: 14px; background: rgba(13,16,20,.94); border: 1px solid rgba(200,154,96,.55); box-shadow: 0 16px 50px rgba(0,0,0,.6); }
   .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
   .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
-  .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  .ar-thumb.down:hover, .ar-thumb.down.on { border-color: #ef5944; background: rgba(239,89,68,.18); }
   .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
   .ar-quick-vote {
     position: fixed;
@@ -788,7 +788,8 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-quick-btn:active:not(:disabled) { transform: scale(0.96); }
   .ar-quick-btn.up:hover:not(:disabled),
   .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
-  .ar-quick-btn.down:hover:not(:disabled) { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
+  .ar-quick-btn.down:hover:not(:disabled),
+  .ar-quick-btn.down.on { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;

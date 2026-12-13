@@ -279,8 +279,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function arThumbsUp() {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
+    if (blocked.has(b.id)) blocked.delete(b.id);
     picks.unshift({ ...b, pickedAt: Date.now() });
     dedupePicks();
+    if (!favorites.some((f) => f.id === b.id)) {
+      favorites.unshift({ ...b, favoritedAt: Date.now() });
+      persistFavorites();
+    }
     persistCuration();
     emitChange(); // keeps playing
     return true;
@@ -329,6 +334,18 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       if (Array.isArray(parsed)) favorites = parsed.filter((b) => b && b.id);
     }
   } catch (_) {}
+
+  // Backfill any previously thumbs-upped picks into favorites (skipping blocked).
+  {
+    let favChanged = false;
+    for (const p of picks) {
+      if (p && p.id && !isBlocked(p.id) && !favorites.some((f) => f.id === p.id)) {
+        favorites.push({ ...p, favoritedAt: p.pickedAt || Date.now() });
+        favChanged = true;
+      }
+    }
+    if (favChanged) persistFavorites();
+  }
 
   function persistFavorites() {
     try {
@@ -1025,16 +1042,17 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const key = `${reqGenre}:${reqBpm}`;
     const page = pageTracker.get(key) || 1;
 
-    // Never auto-serve a beat the listener already heard (remembered permanently) or one
-    // curated out of the catalog. Keep paging for fresh content before ever repeating.
-    const isFresh = (b) => !playedIds.has(b.id) && !isBlocked(b.id) && b.id !== state.currentBeat?.id;
-    let pool = (candidateCache.get(key) || []).filter((b) => !isBlocked(b.id));
+    // Never auto-serve a beat the listener already heard (remembered permanently), a favorite,
+    // or one curated out of the catalog. Keep paging for fresh content before ever repeating.
+    const isExcluded = (b) => isBlocked(b.id) || isFavorite(b.id);
+    const isFresh = (b) => !playedIds.has(b.id) && !isExcluded(b) && b.id !== state.currentBeat?.id;
+    let pool = (candidateCache.get(key) || []).filter((b) => !isExcluded(b));
     let unplayed = pool.filter(isFresh);
 
     let curPage = page;
     for (let attempt = 0; unplayed.length === 0 && attempt < 8; attempt++) {
       const before = pool.length;
-      pool = (await fetchBeatCandidates(reqGenre, reqBpm, curPage)).filter((b) => !isBlocked(b.id));
+      pool = (await fetchBeatCandidates(reqGenre, reqBpm, curPage)).filter((b) => !isExcluded(b));
       if (reqSeq !== beatLoadSeq) return null; // Newer track request took over
       curPage += 1;
       pageTracker.set(key, curPage);
@@ -1042,13 +1060,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       if (pool.length === before && unplayed.length === 0 && attempt >= 3) break; // source dried up
     }
 
-    // Last resort only (catalog genuinely exhausted at this genre/BPM): oldest-heard first.
+    // Last resort only (catalog genuinely exhausted at this genre/BPM): oldest-heard non-favorite first.
     if (unplayed.length === 0 && pool.length > 0) {
       const curId = state.currentBeat?.id;
       const order = [...playedIds];
-      const cand = pool.filter((b) => b.id !== curId);
+      const cand = pool.filter((b) => b.id !== curId && !isExcluded(b));
       cand.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-      unplayed = cand.length ? [cand[0]] : pool;
+      unplayed = cand.length ? [cand[0]] : pool.filter((b) => !isExcluded(b));
     }
 
     if (unplayed.length === 0) {
@@ -1803,7 +1821,12 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       globalPicks: [...globalPicks],
       blockedCount: blocked.size,
       heardCount: playedIds.size,
-      currentIsPick: Boolean(state.currentBeat && picks.some((p) => p.id === state.currentBeat.id)),
+      currentIsPick: Boolean(
+        state.currentBeat &&
+        !isBlocked(state.currentBeat.id) &&
+        (picks.some((p) => p.id === state.currentBeat.id) || globalPicks.some((p) => p.id === state.currentBeat.id))
+      ),
+      currentIsBlocked: Boolean(state.currentBeat && isBlocked(state.currentBeat.id)),
       canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
       canGoNext: true,
     };
