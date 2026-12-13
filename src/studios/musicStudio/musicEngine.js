@@ -108,6 +108,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     catalogTrack: HV_CATALOG[0],
 
     // You-Mix Simplified Beats
+    queueContext: 'youmix', // 'youmix' | 'favorites' | 'picks'
     genre: 'hiphop', // NEW-open defaults: Hip Hop @ 130 BPM (overridden by anything saved in memory)
     targetBpm: 130,
     arMode: false,
@@ -515,9 +516,32 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     return idx < 0;
   }
 
-  function playFavorite(id) {
-    const fav = favorites.find((b) => b.id === id) || getEditorPicks().find((b) => b.id === id);
+  function getQueueListForContext(ctx = state.queueContext) {
+    if (ctx === 'favorites') return favorites;
+    if (ctx === 'picks') return getEditorPicks();
+    return null;
+  }
+
+  function setQueueContext(ctx) {
+    if (ctx !== 'youmix' && ctx !== 'favorites' && ctx !== 'picks') return;
+    if (state.queueContext === ctx) return;
+    state.queueContext = ctx;
+    state.error = '';
+    emitChange();
+  }
+
+  function playFavorite(id, context) {
+    const resolvedContext =
+      context === 'favorites' || context === 'picks'
+        ? context
+        : favorites.some((b) => b.id === id)
+        ? 'favorites'
+        : 'picks';
+    const primaryList = resolvedContext === 'picks' ? getEditorPicks() : favorites;
+    const secondaryList = resolvedContext === 'picks' ? favorites : getEditorPicks();
+    const fav = primaryList.find((b) => b.id === id) || secondaryList.find((b) => b.id === id);
     if (!fav) return;
+    state.queueContext = resolvedContext;
     state.source = 'youmix';
     if (!state.activated) state.activated = true;
     resumeAudioGraph();
@@ -1020,6 +1044,24 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
                 );
               }
             }
+            const activeList = getQueueListForContext();
+            if (activeList) {
+              const maxRetries = Math.min(4, activeList.length);
+              if (activeList.length > 1 && errorRetryCount < maxRetries) {
+                errorRetryCount++;
+                const curIdx = badId ? activeList.findIndex((b) => b.id === badId) : -1;
+                const nextItem = activeList[(curIdx + 1) % activeList.length];
+                if (nextItem) {
+                  playFavorite(nextItem.id, state.queueContext);
+                  return;
+                }
+              }
+              state.isLoading = false;
+              state.isPlaying = false;
+              state.error = `YouTube error (${e?.data ?? 'unavailable'}) — try Next`;
+              emitChange();
+              return;
+            }
             if (errorRetryCount < 4) {
               errorRetryCount++;
               loadRandomYouMixBeat(state.isPlaying || state.activated, { replaceCurrent: true });
@@ -1174,6 +1216,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   let prefetching = false;
   async function loadRandomYouMixBeat(autoplay = true, { replaceCurrent = false } = {}) {
+    if (!replaceCurrent) state.queueContext = 'youmix';
     const reqGenre = state.genre;
     const reqBpm = state.targetBpm;
     const reqSeq = ++beatLoadSeq;
@@ -1277,7 +1320,16 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       if (state.currentBeat) {
         applyYouMixBeat(state.currentBeat, true);
       } else {
-        loadRandomYouMixBeat(true);
+        const activeList = getQueueListForContext();
+        if (activeList) {
+          if (activeList.length > 0) playFavorite(activeList[0].id, state.queueContext);
+          else {
+            state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+            emitChange();
+          }
+        } else {
+          loadRandomYouMixBeat(true);
+        }
       }
     }
   }
@@ -1333,6 +1385,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function setYouMixGenre(nextGenre) {
     if (!YOUMIX_GENRES.some((g) => g.id === nextGenre)) return;
+    state.queueContext = 'youmix';
     state.genre = nextGenre;
     state.source = 'youmix';
     persistSession();
@@ -1345,6 +1398,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function setYouMixBpm(nextBpm) {
     const snapped = Math.max(70, Math.min(160, Math.round(Number(nextBpm) / 10) * 10));
+    state.queueContext = 'youmix';
     state.targetBpm = snapped;
     state.source = 'youmix';
     persistSession();
@@ -1388,6 +1442,15 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       emitChange();
     } else {
       if (!state.currentBeat) {
+        const activeList = getQueueListForContext();
+        if (activeList) {
+          if (activeList.length > 0) playFavorite(activeList[0].id, state.queueContext);
+          else {
+            state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+            emitChange();
+          }
+          return;
+        }
         loadRandomYouMixBeat(true);
         return;
       }
@@ -1414,6 +1477,20 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (state.source === 'catalog') {
       loadCatalogIndex(state.catalogIndex + 1, true);
     } else {
+      const activeList = getQueueListForContext();
+      if (activeList) {
+        if (activeList.length === 0) {
+          state.isLoading = false;
+          state.isPlaying = false;
+          state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+          emitChange();
+          return;
+        }
+        const curIdx = state.currentBeat ? activeList.findIndex((b) => b.id === state.currentBeat.id) : -1;
+        const nextIdx = (curIdx + 1) % activeList.length;
+        playFavorite(activeList[nextIdx].id, state.queueContext);
+        return;
+      }
       if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
         state.historyIndex++;
         const beat = state.sessionHistory[state.historyIndex];
@@ -1430,6 +1507,27 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (state.source === 'catalog') {
       loadCatalogIndex(state.catalogIndex - 1, true);
     } else {
+      const activeList = getQueueListForContext();
+      if (activeList) {
+        if (activeList.length === 0) {
+          state.isLoading = false;
+          state.isPlaying = false;
+          state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+          emitChange();
+          return;
+        }
+        const curIdx = state.currentBeat ? activeList.findIndex((b) => b.id === state.currentBeat.id) : -1;
+        if (curIdx > 0) {
+          playFavorite(activeList[curIdx - 1].id, state.queueContext);
+        } else if (curIdx === 0 && activeList.length > 1) {
+          playFavorite(activeList[activeList.length - 1].id, state.queueContext);
+        } else if (curIdx === -1) {
+          playFavorite(activeList[0].id, state.queueContext);
+        } else {
+          seekTo(0);
+        }
+        return;
+      }
       if (state.historyIndex > 0 && state.sessionHistory[state.historyIndex - 1]) {
         state.historyIndex--;
         const beat = state.sessionHistory[state.historyIndex];
@@ -1444,6 +1542,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function jumpToSessionIndex(idx) {
     if (idx < 0 || idx >= state.sessionHistory.length) return;
+    state.queueContext = 'youmix';
     state.source = 'youmix';
     if (!state.activated) state.activated = true;
     state.historyIndex = idx;
@@ -1943,6 +2042,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     return {
       activated: state.activated,
       source: state.source,
+      queueContext: state.queueContext,
       isPlaying: state.isPlaying,
       isLoading: state.isLoading,
       error: state.error,
@@ -1973,7 +2073,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       hasSyncToken: Boolean(arSyncToken),
       syncStatus,
       syncMessage,
-      canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
+      canGoPrev:
+        state.source === 'catalog' ||
+        (getQueueListForContext() ? getQueueListForContext().length > 0 : state.historyIndex > 0),
       canGoNext: true,
     };
   }
@@ -2034,6 +2136,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     activate,
     deactivate,
     setSource,
+    setQueueContext,
     selectCatalogTrack,
     setYouMixGenre,
     setYouMixBpm,

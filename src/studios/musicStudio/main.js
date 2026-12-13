@@ -885,7 +885,7 @@ function init() {
       row.append(t, m);
       row.addEventListener('click', () => {
         stopVocalForMusicChange();
-        musicEngine.playFavorite(p.id);
+        musicEngine.playFavorite(p.id, 'picks');
       });
       picksListEl.appendChild(row);
     });
@@ -894,6 +894,7 @@ function init() {
     state.consoleTab = 'picks';
     stopVocalForMusicChange();
     musicEngine.setSource('youmix');
+    musicEngine.setQueueContext('picks');
     syncConsolePanel();
   });
   const panelArLock = document.getElementById('panel-ar-lock');
@@ -1361,7 +1362,7 @@ function init() {
       row.append(titleSpan, metaSpan, btnRemove);
       row.addEventListener('click', () => {
         stopVocalForMusicChange();
-        musicEngine.playFavorite(fav.id);
+        musicEngine.playFavorite(fav.id, 'favorites');
       });
       favoritesListEl.appendChild(row);
     });
@@ -1434,7 +1435,12 @@ function init() {
       btnNext.disabled = false;
     } else {
       const b = ms.currentBeat;
-      npSourceEl.textContent = 'YOU-MIX BEATS';
+      npSourceEl.textContent =
+        ms.queueContext === 'picks'
+          ? "EDITOR'S PICKS"
+          : ms.queueContext === 'favorites'
+          ? 'FAVORITES'
+          : 'YOU-MIX BEATS';
       npBpmEl.textContent = b ? `${b.bpm} BPM` : `${ms.targetBpm} BPM`;
       npTitleEl.textContent = b ? b.title : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`;
       npArtistEl.textContent = b ? b.author : 'Instrumental Beats Engine';
@@ -1879,6 +1885,7 @@ function init() {
       musicEngine.setArMode(true);
       stopVocalForMusicChange();
       musicEngine.setSource('youmix');
+      musicEngine.setQueueContext('youmix');
       enterArRoom();
     } else {
       renderArDots(true);
@@ -1994,6 +2001,7 @@ function init() {
     if (isArUnlocked()) {
       stopVocalForMusicChange();
       musicEngine.setSource('youmix');
+      musicEngine.setQueueContext('youmix');
       musicEngine.setArMode(true);
     }
     syncConsolePanel();
@@ -2002,11 +2010,15 @@ function init() {
     state.consoleTab = 'youmix';
     stopVocalForMusicChange();
     musicEngine.setSource('youmix');
+    musicEngine.setQueueContext('youmix');
     syncConsolePanel();
   });
   if (tabFavorites) {
     tabFavorites.addEventListener('click', () => {
       state.consoleTab = 'favorites';
+      stopVocalForMusicChange();
+      musicEngine.setSource('youmix');
+      musicEngine.setQueueContext('favorites');
       syncConsolePanel();
     });
   }
@@ -2644,11 +2656,15 @@ function init() {
       }
     },
     setConsoleTab: (tab) => {
-      if (tab === 'youmix' || tab === 'catalog' || tab === 'takes' || tab === 'favorites') {
+      if (tab === 'youmix' || tab === 'catalog' || tab === 'takes' || tab === 'favorites' || tab === 'picks') {
         state.consoleTab = tab;
-        if (tab === 'youmix' || tab === 'catalog') {
+        if (tab === 'catalog') {
           stopVocalForMusicChange();
-          musicEngine.setSource(tab);
+          musicEngine.setSource('catalog');
+        } else if (tab === 'youmix' || tab === 'favorites' || tab === 'picks') {
+          stopVocalForMusicChange();
+          musicEngine.setSource('youmix');
+          musicEngine.setQueueContext(tab);
         }
         syncConsolePanel();
       }
