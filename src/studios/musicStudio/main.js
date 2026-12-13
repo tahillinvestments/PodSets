@@ -297,6 +297,8 @@ function init() {
   let lastSlowOrbitRender = 0;
   let wasInBooth = character.isInBooth();
   let lastMicRecSignState = false;
+  let followOrbitFree = false;
+  const prevFollowCharPos = character.getPosition().clone();
 
   function clampCamera() {
     // Camera may enter the A&R suite only while its door is open
@@ -487,7 +489,7 @@ function init() {
   function getFollowTargetAndPos() {
     const p = character.getPosition();
     const rot = character.getRotationY();
-    if (character.isSeatedAtConsole()) {
+    if (character.isSeatedAtConsole() && character.getMode() === 'console') {
       return {
         pos: new THREE.Vector3(
           THREE.MathUtils.clamp(p.x + 1.12, -5.2, 5.2),
@@ -497,7 +499,7 @@ function init() {
         target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
       };
     }
-    if (character.isSeatedAtAr()) {
+    if (character.isSeatedAtAr() && character.getMode() === 'ar') {
       return {
         pos: new THREE.Vector3(
           THREE.MathUtils.clamp(p.x - 1.15, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
@@ -540,6 +542,8 @@ function init() {
     let destPos = new THREE.Vector3(...preset.pos);
     let destTarget = new THREE.Vector3(...preset.target);
     if (key === 'follow') {
+      followOrbitFree = false;
+      prevFollowCharPos.copy(character.getPosition());
       const f = getFollowTargetAndPos();
       destPos = f.pos;
       destTarget = f.target;
@@ -578,6 +582,8 @@ function init() {
     );
     const destTarget = new THREE.Vector3(p.x, p.y + targetHeight, p.z);
     state.cameraKey = 'follow';
+    followOrbitFree = false;
+    prevFollowCharPos.copy(character.getPosition());
 
     if (slowMode) {
       transition.active = false;
@@ -715,6 +721,10 @@ function init() {
     transition.active = false;
     state.userInteracting = true;
     state.lastUserAction = performance.now() * 0.001;
+    if (state.cameraKey === 'follow') {
+      followOrbitFree = true;
+      prevFollowCharPos.copy(character.getPosition());
+    }
   });
   controls.addEventListener('change', () => {
     if (slowMode) {
@@ -2264,8 +2274,29 @@ function init() {
     }
 
     if (mx !== 0 || mz !== 0) {
+      const startingKeyWalk = !wasKeyWalking;
+      const curMode = character.getMode();
+      const curPose = character.getActivePose();
+      const wasSeatedOrPerforming =
+        curMode === 'lounge' ||
+        curMode === 'console' ||
+        curMode === 'ar' ||
+        curMode === 'perform' ||
+        curPose === 'lounge' ||
+        curPose === 'console' ||
+        curPose === 'ar' ||
+        curPose === 'perform' ||
+        character.isSeatedAtConsole() ||
+        character.isSeatedAtAr();
+
       wasKeyWalking = true;
       character.moveByDirection(mx, mz, dt);
+      if (
+        (wasSeatedOrPerforming && state.cameraKey !== 'follow') ||
+        (startingKeyWalk && (state.cameraKey !== 'follow' || followOrbitFree))
+      ) {
+        setCamera('follow');
+      }
       syncCharHUD();
       if (character.isInBooth() !== wasInBooth) {
         syncBoothPresence();
@@ -2424,13 +2455,29 @@ function init() {
       }
       if (t >= 1) transition.active = false;
     } else if (state.cameraKey === 'follow' && !state.userInteracting) {
-      const f = getFollowTargetAndPos();
-      camera.position.lerp(f.pos, Math.min(1, dt * 3.8));
-      controls.target.lerp(f.target, Math.min(1, dt * 5.2));
+      if (followOrbitFree) {
+        const curPos = character.getPosition();
+        const dx = curPos.x - prevFollowCharPos.x;
+        const dy = curPos.y - prevFollowCharPos.y;
+        const dz = curPos.z - prevFollowCharPos.z;
+        if (dx !== 0 || dy !== 0 || dz !== 0) {
+          camera.position.x += dx;
+          camera.position.y += dy;
+          camera.position.z += dz;
+          controls.target.x += dx;
+          controls.target.y += dy;
+          controls.target.z += dz;
+        }
+      } else {
+        const f = getFollowTargetAndPos();
+        camera.position.lerp(f.pos, Math.min(1, dt * 3.8));
+        controls.target.lerp(f.target, Math.min(1, dt * 5.2));
+      }
     } else if (state.drift && !state.userInteracting && now - state.lastUserAction > 4.0) {
       camera.position.x += Math.cos(now * 0.34) * 0.00045;
       camera.position.y += Math.sin(now * 0.26) * 0.00018;
     }
+    prevFollowCharPos.copy(character.getPosition());
 
     controls.update();
     clampCamera();
