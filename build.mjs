@@ -1461,10 +1461,105 @@ function renderStudioHtml(studio, bundledJs) {
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }
     .wt-stem { height: 10px; }
   }
+
+  /* Track Start Marquee (One-Pass Left -> Right Across Screen) */
+  .track-marquee {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 15;
+  }
+  .track-marquee-inner {
+    position: fixed;
+    left: 0;
+    top: 44%;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.42em;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate3d(-100%, -50%, 0);
+    will-change: transform, opacity;
+    font-family: "Space Grotesk", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: clamp(3.6rem, 11.5vw, 10rem);
+    font-weight: 900;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .track-marquee-inner.active {
+    opacity: 1;
+    animation: track-marquee-ltr 11.5s linear 1 forwards;
+  }
+  .tm-title {
+    color: rgba(244, 239, 232, 0.44);
+    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.14);
+    text-shadow: 0 6px 32px rgba(0, 0, 0, 0.50), 0 2px 10px rgba(0, 0, 0, 0.36);
+  }
+  .tm-sep {
+    color: rgba(56, 217, 245, 0.44);
+    font-size: 0.56em;
+    font-weight: 700;
+    transform: translateY(-0.1em);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.42);
+  }
+  .tm-artist {
+    color: rgba(226, 230, 238, 0.36);
+    font-size: 0.78em;
+    font-weight: 700;
+    -webkit-text-stroke: 0.6px rgba(255, 255, 255, 0.10);
+    text-shadow: 0 6px 28px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.34);
+  }
+  .tm-bpm {
+    color: rgba(232, 190, 139, 0.52);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.64em;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    -webkit-text-stroke: 0.6px rgba(232, 190, 139, 0.20);
+    text-shadow: 0 6px 28px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.34);
+  }
+  @keyframes track-marquee-ltr {
+    0% {
+      transform: translate3d(-100%, -50%, 0);
+    }
+    100% {
+      transform: translate3d(100vw, -50%, 0);
+    }
+  }
+  @media (max-width: 720px) {
+    .track-marquee-inner {
+      top: 42%;
+      font-size: clamp(2.8rem, 13vw, 4.8rem);
+    }
+    .track-marquee-inner.active {
+      animation-duration: 9.5s;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .track-marquee-inner {
+      left: 50%;
+      font-size: clamp(1.4rem, 4.5vw, 3.2rem);
+      white-space: normal;
+      text-align: center;
+      max-width: 88vw;
+      transform: translate3d(-50%, -50%, 0);
+    }
+    .track-marquee-inner.active {
+      animation: track-marquee-fade 4s ease 1 forwards;
+    }
+    @keyframes track-marquee-fade {
+      0%, 100% { opacity: 0; }
+      18%, 78% { opacity: 1; }
+    }
+  }
 </style>
 </head>
 <body>
   <div id="canvas-wrap"></div>
+  ${studio.id === 'music' ? `<div id="track-marquee" class="track-marquee" aria-hidden="true"><div id="track-marquee-inner" class="track-marquee-inner"></div></div>` : ''}
 
   <div id="ar-door-modal" class="ar-modal" style="display:none;" role="dialog" aria-label="A&amp;R door keypad">
     <div class="ar-modal-card">

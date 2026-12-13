@@ -923,6 +923,98 @@ function init() {
   const npBpmEl = document.getElementById('np-bpm');
   const npTitleEl = document.getElementById('np-title');
   const npArtistEl = document.getElementById('np-artist');
+  const trackMarqueeInner = document.getElementById('track-marquee-inner');
+  if (trackMarqueeInner) {
+    trackMarqueeInner.addEventListener('animationend', () => {
+      trackMarqueeInner.classList.remove('active');
+    });
+  }
+  let lastMarqueeTrackKey = '';
+  let wasMarqueePlaying = false;
+
+  function triggerTrackMarquee({ title, artist, bpm }) {
+    if (!trackMarqueeInner || !title) return;
+    trackMarqueeInner.classList.remove('active');
+    trackMarqueeInner.textContent = '';
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'tm-title';
+    titleEl.textContent = title;
+    trackMarqueeInner.appendChild(titleEl);
+
+    if (artist) {
+      const sep1 = document.createElement('span');
+      sep1.className = 'tm-sep';
+      sep1.textContent = '•';
+      const artistEl = document.createElement('span');
+      artistEl.className = 'tm-artist';
+      artistEl.textContent = artist;
+      trackMarqueeInner.append(sep1, artistEl);
+    }
+
+    if (bpm) {
+      const sep2 = document.createElement('span');
+      sep2.className = 'tm-sep';
+      sep2.textContent = '•';
+      const bpmEl = document.createElement('span');
+      bpmEl.className = 'tm-bpm';
+      bpmEl.textContent = typeof bpm === 'number' ? `${Math.round(bpm)} BPM` : String(bpm);
+      trackMarqueeInner.append(sep2, bpmEl);
+    }
+
+    // Force reflow so switching tracks mid-pass cleanly restarts the single pass.
+    void trackMarqueeInner.offsetWidth;
+    trackMarqueeInner.classList.add('active');
+  }
+
+  function syncTrackMarquee(ms, bs) {
+    if (!trackMarqueeInner) return;
+    let playing = false;
+    let trackKey = '';
+    let payload = null;
+
+    if (bs && bs.isPlayingVocal) {
+      const targetTake = bs.takes.find((t) => t.id === bs.playingTakeId) || bs.activeTake || bs.takes[0] || null;
+      if (targetTake) {
+        const hasBeat = targetTake.trackMeta && targetTake.trackMeta.source !== 'none';
+        playing = true;
+        trackKey = `booth:${targetTake.id}`;
+        payload = {
+          title: targetTake.name,
+          artist: hasBeat ? targetTake.trackMeta.title : 'Studio Vocal',
+          bpm: hasBeat ? Math.round(targetTake.trackMeta.bpm || 120) : 'ACAPELLA',
+        };
+      }
+    } else if (ms && ms.isPlaying) {
+      if (ms.source === 'catalog' && ms.catalogTrack) {
+        const tr = ms.catalogTrack;
+        playing = true;
+        trackKey = `catalog:${tr.id || tr.title}`;
+        payload = {
+          title: tr.title,
+          artist: tr.artist || 'Troy Hill',
+          bpm: tr.bpm || 100,
+        };
+      } else if (ms.currentBeat) {
+        const b = ms.currentBeat;
+        playing = true;
+        trackKey = `beat:${b.id || b.title}`;
+        payload = {
+          title: b.title,
+          artist: b.author || 'You-Mix Beats',
+          bpm: b.bpm || ms.targetBpm,
+        };
+      }
+    }
+
+    if (playing && payload && (!wasMarqueePlaying || trackKey !== lastMarqueeTrackKey)) {
+      triggerTrackMarquee(payload);
+      lastMarqueeTrackKey = trackKey;
+    } else if (!playing) {
+      lastMarqueeTrackKey = '';
+    }
+    wasMarqueePlaying = playing;
+  }
   const npStatusEl = document.getElementById('np-status');
   const npProgressWrap = document.getElementById('np-progress-wrap');
   const npProgressFill = document.getElementById('np-progress-fill');
@@ -1458,6 +1550,7 @@ function init() {
     volSlider.value = String(Math.round(ms.volume * 100));
 
     updateNowPlayingProgress(ms, null);
+    syncTrackMarquee(ms, bs);
     renderCatalogList(ms);
     renderYouMixControls(ms);
     renderConsoleTakesList(bs);
