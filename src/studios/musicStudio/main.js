@@ -72,9 +72,9 @@ const CAMERA_PRESETS = {
   },
   follow: {
     label: 'Follow',
-    pos: [0.95, 1.32, 2.15],
-    target: [0.15, 0.92, -0.15],
-    fov: 48,
+    pos: [1.35, 1.56, 3.15],
+    target: [0.15, 0.95, -0.15],
+    fov: 54,
   },
   ar: {
     label: 'A&R Room',
@@ -487,15 +487,27 @@ function init() {
     syncSlowMusicTicker();
   });
 
+  function getFollowMetrics() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (aspect < 0.85) {
+      return { dist: 4.45, height: 1.78, fov: 64 };
+    }
+    if (aspect < 1.15 || window.innerWidth <= 900) {
+      return { dist: 3.95, height: 1.66, fov: 58 };
+    }
+    return { dist: 3.55, height: 1.56, fov: 54 };
+  }
+
   function getFollowTargetAndPos() {
     const p = character.getPosition();
     const rot = character.getRotationY();
+    const fm = getFollowMetrics();
     if (character.isSeatedAtConsole() && character.getMode() === 'console') {
       return {
         pos: new THREE.Vector3(
-          THREE.MathUtils.clamp(p.x + 1.12, -5.2, 5.2),
-          p.y + 1.48,
-          THREE.MathUtils.clamp(p.z + 1.32, -3.5, 3.6)
+          THREE.MathUtils.clamp(p.x + 1.38, -5.2, 5.2),
+          p.y + fm.height,
+          THREE.MathUtils.clamp(p.z + 1.68, -3.5, 3.6)
         ),
         target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
       };
@@ -503,9 +515,9 @@ function init() {
     if (character.isSeatedAtAr() && character.getMode() === 'ar') {
       return {
         pos: new THREE.Vector3(
-          THREE.MathUtils.clamp(p.x - 1.15, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
-          p.y + 1.48,
-          THREE.MathUtils.clamp(p.z + 1.45, AR_ROOM.minZ + 0.5, 3.8)
+          THREE.MathUtils.clamp(p.x - 1.45, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
+          p.y + fm.height,
+          THREE.MathUtils.clamp(p.z + 1.85, AR_ROOM.minZ + 0.5, 3.8)
         ),
         target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
       };
@@ -514,9 +526,9 @@ function init() {
       // Inside the A&R suite: keep the camera inside its walls
       return {
         pos: new THREE.Vector3(
-          THREE.MathUtils.clamp(p.x - 1.7, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
-          p.y + 1.5,
-          THREE.MathUtils.clamp(p.z + 2.0, AR_ROOM.minZ + 0.5, 3.8)
+          THREE.MathUtils.clamp(p.x - 2.1, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
+          p.y + fm.height,
+          THREE.MathUtils.clamp(p.z + 2.35, AR_ROOM.minZ + 0.5, 3.8)
         ),
         target: new THREE.Vector3(p.x, p.y + 0.95, p.z),
       };
@@ -526,11 +538,11 @@ function init() {
     const angle = rot;
     const fx = Math.sin(angle);
     const fz = Math.cos(angle);
-    const target = new THREE.Vector3(p.x, p.y + 0.92, p.z);
+    const target = new THREE.Vector3(p.x, p.y + 0.95, p.z);
     const pos = new THREE.Vector3(
-      THREE.MathUtils.clamp(p.x - fx * 2.45, -5.2, 5.2),
-      p.y + 1.32,
-      THREE.MathUtils.clamp(p.z - fz * 2.45, -3.5, 3.6)
+      THREE.MathUtils.clamp(p.x - fx * fm.dist, -5.25, 5.25),
+      p.y + fm.height,
+      THREE.MathUtils.clamp(p.z - fz * fm.dist, -3.55, 3.68)
     );
     return { pos, target };
   }
@@ -542,19 +554,21 @@ function init() {
 
     let destPos = new THREE.Vector3(...preset.pos);
     let destTarget = new THREE.Vector3(...preset.target);
+    let destFov = preset.fov;
     if (key === 'follow') {
       followOrbitFree = false;
       prevFollowCharPos.copy(character.getPosition());
       const f = getFollowTargetAndPos();
       destPos = f.pos;
       destTarget = f.target;
+      destFov = getFollowMetrics().fov;
     }
 
     if (slowMode) {
       transition.active = false;
       camera.position.copy(destPos);
       controls.target.copy(destTarget);
-      camera.fov = preset.fov;
+      camera.fov = destFov;
       camera.updateProjectionMatrix();
       controls.update();
       requestRender({ forceScreens: true });
@@ -566,7 +580,7 @@ function init() {
       transition.fromTarget.copy(controls.target);
       transition.toTarget.copy(destTarget);
       transition.fromFov = camera.fov;
-      transition.toFov = preset.fov;
+      transition.toFov = destFov;
     }
     syncHUD();
   }
@@ -2589,6 +2603,9 @@ function init() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     camera.aspect = w / h;
+    if (state.cameraKey === 'follow' && !transition.active) {
+      camera.fov = getFollowMetrics().fov;
+    }
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     if (composer && !slowMode && !lowPowerRender) {
