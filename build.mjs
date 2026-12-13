@@ -1462,7 +1462,7 @@ function renderStudioHtml(studio, bundledJs) {
     .wt-stem { height: 10px; }
   }
 
-  /* Track Start Marquee (One-Pass Left -> Right Across Screen) */
+  /* Track Start Marquee (One-Pass Right -> Left Across Upper Screen) */
   .track-marquee {
     position: fixed;
     inset: 0;
@@ -1473,13 +1473,13 @@ function renderStudioHtml(studio, bundledJs) {
   .track-marquee-inner {
     position: fixed;
     left: 0;
-    top: 44%;
+    top: 16%;
     display: inline-flex;
     align-items: baseline;
     gap: 0.42em;
     white-space: nowrap;
     opacity: 0;
-    transform: translate3d(-100%, -50%, 0);
+    transform: translate3d(100vw, -50%, 0);
     will-change: transform, opacity;
     font-family: "Space Grotesk", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: clamp(3.6rem, 11.5vw, 10rem);
@@ -1491,7 +1491,7 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .track-marquee-inner.active {
     opacity: 1;
-    animation: track-marquee-ltr 11.5s linear 1 forwards;
+    animation: track-marquee-rtl 11.5s linear 1 forwards;
   }
   .tm-title {
     color: rgba(244, 239, 232, 0.44);
@@ -1521,17 +1521,17 @@ function renderStudioHtml(studio, bundledJs) {
     -webkit-text-stroke: 0.6px rgba(232, 190, 139, 0.20);
     text-shadow: 0 6px 28px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.34);
   }
-  @keyframes track-marquee-ltr {
+  @keyframes track-marquee-rtl {
     0% {
-      transform: translate3d(-100%, -50%, 0);
+      transform: translate3d(100vw, -50%, 0);
     }
     100% {
-      transform: translate3d(100vw, -50%, 0);
+      transform: translate3d(-100%, -50%, 0);
     }
   }
   @media (max-width: 720px) {
     .track-marquee-inner {
-      top: 42%;
+      top: 15%;
       font-size: clamp(2.8rem, 13vw, 4.8rem);
     }
     .track-marquee-inner.active {
