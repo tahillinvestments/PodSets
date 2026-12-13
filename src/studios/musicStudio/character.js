@@ -2194,6 +2194,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       lounge: 0,
       perform: 0,
       console: 0,
+      ar: 0,
     },
   };
 
@@ -2229,7 +2230,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   }
 
   function setMode(nextMode, { instant = false } = {}) {
-    if (!['walk', 'lounge', 'perform', 'console'].includes(nextMode)) return;
+    if (!['walk', 'lounge', 'perform', 'console', 'ar'].includes(nextMode)) return;
     const prevMode = charState.mode;
     charState.targetMode = nextMode;
 
@@ -2237,6 +2238,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       charState.mode = 'walk';
       const inLoungeNow = prevMode === 'lounge' || charState.poseBlend.lounge > 0.35;
       const inConsoleNow = prevMode === 'console' || charState.poseBlend.console > 0.35;
+      const inArNow = prevMode === 'ar' || charState.poseBlend.ar > 0.35;
       const inBoothNow =
         prevMode === 'perform' ||
         charState.poseBlend.perform > 0.35 ||
@@ -2259,6 +2261,16 @@ export function createStudioCharacter({ initialCharacter } = {}) {
           APPROACH.console.x,
           APPROACH.console.z,
           { targetMode: 'walk', currentMode: 'console' }
+        );
+        charState.finalRotY = 0;
+        charState.isMoving = charState.waypoints.length > 0;
+      } else if (inArNow) {
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          APPROACH.ar.x,
+          APPROACH.ar.z,
+          { targetMode: 'walk', currentMode: 'ar' }
         );
         charState.finalRotY = 0;
         charState.isMoving = charState.waypoints.length > 0;
@@ -2286,6 +2298,10 @@ export function createStudioCharacter({ initialCharacter } = {}) {
           root.position.set(APPROACH.console.x, getFloorY(APPROACH.console.x, APPROACH.console.z), APPROACH.console.z);
           root.rotation.y = 0;
           charState.finalRotY = 0;
+        } else if (inArNow) {
+          root.position.set(APPROACH.ar.x, getFloorY(APPROACH.ar.x, APPROACH.ar.z), APPROACH.ar.z);
+          root.rotation.y = 0;
+          charState.finalRotY = 0;
         } else if (inBoothNow) {
           root.position.set(2.40, getFloorY(2.40, 1.48), 1.48);
           root.rotation.y = 0;
@@ -2294,6 +2310,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         charState.poseBlend.lounge = 0;
         charState.poseBlend.perform = 0;
         charState.poseBlend.console = 0;
+        charState.poseBlend.ar = 0;
         charState.waypoints = [];
         charState.isMoving = false;
         updateHeadphonesVisibility();
@@ -2304,12 +2321,12 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
     const anchor = ANCHORS[nextMode];
     if (
-      nextMode === 'console' &&
+      (nextMode === 'console' || nextMode === 'ar') &&
       !instant &&
-      (prevMode === 'console' || charState.poseBlend.console > 0.65)
+      (prevMode === nextMode || charState.poseBlend[nextMode] > 0.65)
     ) {
-      charState.mode = 'console';
-      charState.targetMode = 'console';
+      charState.mode = nextMode;
+      charState.targetMode = nextMode;
       charState.waypoints = [];
       charState.isMoving = false;
       charState.finalRotY = anchor.rotY;
@@ -2317,7 +2334,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       return;
     }
     if (
-      nextMode === 'console' &&
+      (nextMode === 'console' || nextMode === 'ar') &&
       !instant &&
       charState.isMoving &&
       charState.waypoints.length > 0 &&
@@ -2327,7 +2344,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         charState.waypoints[charState.waypoints.length - 1].z - anchor.z
       ) < 0.05
     ) {
-      charState.targetMode = 'console';
+      charState.targetMode = nextMode;
       charState.finalRotY = anchor.rotY;
       return;
     }
@@ -2342,6 +2359,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       charState.poseBlend.lounge = nextMode === 'lounge' ? 1 : 0;
       charState.poseBlend.perform = nextMode === 'perform' ? 1 : 0;
       charState.poseBlend.console = nextMode === 'console' ? 1 : 0;
+      charState.poseBlend.ar = nextMode === 'ar' ? 1 : 0;
       updateHeadphonesVisibility();
       applyPoses(0, null);
       return;
@@ -2408,12 +2426,18 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         prevMode === 'console' ||
         charState.poseBlend.console > 0.35 ||
         Math.hypot(startX - ANCHORS.console.x, startZ - ANCHORS.console.z) < 0.55;
+      const nearArSeat =
+        prevMode === 'ar' ||
+        charState.poseBlend.ar > 0.35 ||
+        Math.hypot(startX - ANCHORS.ar.x, startZ - ANCHORS.ar.z) < 0.55;
 
-      if (nearLoungeSeat || nearConsoleSeat) {
+      if (nearLoungeSeat || nearConsoleSeat || nearArSeat) {
         const exitTarget = nearLoungeSeat
           ? startZ > 2.28 && startX < -1.25
             ? APPROACH.loungeLegroom
             : APPROACH.lounge
+          : nearArSeat
+          ? APPROACH.ar
           : APPROACH.console;
         const ex = exitTarget.x - startX;
         const ez = exitTarget.z - startZ;
@@ -2509,7 +2533,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
     const wLounge = charState.poseBlend.lounge;
     const wPerform = charState.poseBlend.perform;
-    const wConsole = charState.poseBlend.console;
+    const wConsole = charState.poseBlend.console + charState.poseBlend.ar;
     const wWalk = Math.max(0, 1 - (wLounge + wPerform + wConsole));
 
     const m = charState.musicBlend;
@@ -2777,7 +2801,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     }
 
     const blendRate = Math.min(1, dt * 6.5);
-    for (const m of ['lounge', 'perform', 'console']) {
+    for (const m of ['lounge', 'perform', 'console', 'ar']) {
       const target = charState.mode === m ? 1 : 0;
       charState.poseBlend[m] += (target - charState.poseBlend[m]) * blendRate;
     }
@@ -2817,6 +2841,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     getActivePose: () => charState.mode,
     isMoving: () => charState.isMoving,
     isSeatedAtConsole: () => charState.mode === 'console' || charState.poseBlend.console > 0.65,
+    isSeatedAtAr: () => charState.mode === 'ar' || charState.poseBlend.ar > 0.65,
     getPosition: () => root.position,
     getRotationY: () => root.rotation.y,
     getHeadWorldPosition: (out = new THREE.Vector3()) => activeRig.head.getWorldPosition(out),

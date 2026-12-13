@@ -365,7 +365,11 @@ function init() {
     const effectiveRec = state.isRecording || vocalTel.isRecording;
     screens.update(now, effectiveRec, lighting.getAccentHex(), telemetry, forceScreens);
     room.update(now, { dt, doorOpen, telemetry });
-    arRoom.update(now, { dt, telemetry });
+    arRoom.update(now, {
+      dt,
+      telemetry,
+      characterSeatedAtAr: character.isSeatedAtAr(),
+    });
     consoleAndGear.update(dt, now, telemetry, {
       characterSeatedAtConsole: character.isSeatedAtConsole(),
     });
@@ -493,6 +497,16 @@ function init() {
         target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
       };
     }
+    if (character.isSeatedAtAr()) {
+      return {
+        pos: new THREE.Vector3(
+          THREE.MathUtils.clamp(p.x - 1.15, AR_ROOM.minX + 0.3, AR_ROOM.maxX - 0.5),
+          p.y + 1.48,
+          THREE.MathUtils.clamp(p.z + 1.45, AR_ROOM.minZ + 0.5, 3.8)
+        ),
+        target: new THREE.Vector3(p.x, p.y + 1.05, p.z - 0.35),
+      };
+    }
     if (p.x > AR_ROOM.wallX) {
       // Inside the A&R suite: keep the camera inside its walls
       return {
@@ -509,9 +523,9 @@ function init() {
     const fz = Math.cos(angle);
     const target = new THREE.Vector3(p.x, p.y + 0.92, p.z);
     const pos = new THREE.Vector3(
-      THREE.MathUtils.clamp(p.x + fx * 2.45, -5.2, 5.2),
+      THREE.MathUtils.clamp(p.x - fx * 2.45, -5.2, 5.2),
       p.y + 1.32,
-      THREE.MathUtils.clamp(p.z + fz * 2.45, -3.5, 3.6)
+      THREE.MathUtils.clamp(p.z - fz * 2.45, -3.5, 3.6)
     );
     return { pos, target };
   }
@@ -636,6 +650,12 @@ function init() {
   }
 
   function setCharacterMode(mode, { instant = false, moveCamera = true } = {}) {
+    if (mode === 'ar' && !isArUnlocked()) return;
+    if (mode === 'ar') {
+      arRoom.setOpen(true);
+      setArDoorOpen(true);
+      musicEngine.setArMode(true);
+    }
     character.setMode(mode, { instant: instant || slowMode });
     if (mode === 'perform') {
       setRecording(true);
@@ -648,6 +668,7 @@ function init() {
       if (mode === 'lounge') setCamera('lounge');
       else if (mode === 'perform') setCamera('booth');
       else if (mode === 'console') setCamera('console');
+      else if (mode === 'ar') setCamera('ar');
     }
     if (!slowMode) {
       state.shadowRefreshUntil = performance.now() * 0.001 + 2.5;
@@ -779,6 +800,10 @@ function init() {
   // Wire Character Action Bar & Console Panel
   const avatarButtons = document.querySelectorAll('[data-avatar]');
   const charButtons = document.querySelectorAll('[data-char]');
+  const btnCharAr = document.getElementById('btn-char-ar');
+  const arQuickVoteEl = document.getElementById('ar-quick-vote');
+  const btnArQuickUp = document.getElementById('btn-ar-quick-up');
+  const btnArQuickDown = document.getElementById('btn-ar-quick-down');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -925,6 +950,19 @@ function init() {
     btnDrift.classList.toggle('active', state.drift);
   }
 
+  function syncArQuickVote(ms = musicEngine.getState()) {
+    const unlocked = isArUnlocked();
+    if (arQuickVoteEl) arQuickVoteEl.classList.toggle('open', unlocked);
+    const canRate = unlocked && ms.source === 'youmix' && Boolean(ms.currentBeat);
+    if (btnArQuickUp) {
+      btnArQuickUp.disabled = !canRate;
+      btnArQuickUp.classList.toggle('on', Boolean(ms.currentIsPick));
+    }
+    if (btnArQuickDown) {
+      btnArQuickDown.disabled = !canRate;
+    }
+  }
+
   function syncCharHUD() {
     const activeChar = character.getCharacterId();
     avatarButtons.forEach((b) => {
@@ -932,11 +970,13 @@ function init() {
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    if (btnCharAr) btnCharAr.style.display = isArUnlocked() ? '' : 'none';
     const mode = character.getMode();
     charButtons.forEach((b) => b.classList.toggle('active', b.dataset.char === mode));
     const ms = musicEngine.getState();
     btnActivateConsole.classList.toggle('active', ms.activated);
     btnActivateConsole.textContent = ms.activated ? 'Console Active' : 'Activate Console';
+    syncArQuickVote(ms);
   }
 
   function setActiveCharacter(id) {
@@ -1284,6 +1324,7 @@ function init() {
     const bs = vocalBooth.getState();
     renderFavorites(ms);
     renderEditorPicks(ms);
+    syncArQuickVote(ms);
     consolePanel.classList.toggle('open', ms.activated);
     consolePanel.classList.toggle('minimized', state.panelMinimized);
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
@@ -1743,7 +1784,7 @@ function init() {
   function closeArDoorModal() { arModal.style.display = 'none'; }
   document.getElementById('ar-modal-close').addEventListener('click', closeArDoorModal);
 
-  // Door opens, camera glides to the suite and the avatar walks in
+  // Door opens, camera glides to the suite and the avatar walks in to sit at the AR desk
   function enterArRoom() {
     arRoom.setOpen(true);
     setArDoorOpen(true);
@@ -1752,7 +1793,7 @@ function init() {
     state.panelMinimized = false;
     musicEngine.activate({ source: 'youmix' });
     setCamera('ar');
-    character.walkTo(ANCHORS.ar.x, ANCHORS.ar.z);
+    character.setMode('ar', { instant: slowMode });
     syncCharHUD();
     syncConsolePanel();
     requestRender({ refreshShadows: true });
@@ -1764,7 +1805,9 @@ function init() {
     state.consoleTab = 'youmix';
     // Walk out first so the avatar is never sealed inside
     const pos = character.getPosition();
-    if (pos.x > AR_ROOM.wallX - 0.1) character.walkTo(ANCHORS.arDoorOutside.x, ANCHORS.arDoorOutside.z);
+    if (pos.x > AR_ROOM.wallX - 0.1 || character.isSeatedAtAr()) {
+      character.walkTo(ANCHORS.arDoorOutside.x, ANCHORS.arDoorOutside.z);
+    }
     clearInterval(arCloseTimer);
     let tries = 0;
     arCloseTimer = setInterval(() => {
@@ -1774,6 +1817,7 @@ function init() {
         if (!isArUnlocked()) { arRoom.setOpen(false); setArDoorOpen(false); }
       }
     }, 250);
+    syncCharHUD();
     syncConsolePanel();
   }
   async function arSubmit() {
@@ -1855,6 +1899,8 @@ function init() {
   }
   btnArUp.addEventListener('click', () => musicEngine.arThumbsUp());
   btnArDown.addEventListener('click', () => musicEngine.arThumbsDown());
+  if (btnArQuickUp) btnArQuickUp.addEventListener('click', () => musicEngine.arThumbsUp());
+  if (btnArQuickDown) btnArQuickDown.addEventListener('click', () => musicEngine.arThumbsDown());
   document.getElementById('btn-ar-export').addEventListener('click', async (e) => {
     const json = musicEngine.exportCuration();
     try { await navigator.clipboard.writeText(json); e.target.textContent = 'Copied!'; }
@@ -2065,13 +2111,22 @@ function init() {
 
   // Keyboard Controls (WASD/Arrows walk, E activate console, 1-7 cams, H HUD, Space REC)
   const keysDown = new Set();
+  const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+  let wasKeyWalking = false;
+
+  function stopKeyboardWalk() {
+    if (!wasKeyWalking) return;
+    wasKeyWalking = false;
+    character.moveByDirection(0, 0, 0);
+    if (slowMode) requestRender({ refreshShadows: true });
+  }
 
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     const lower = e.key.toLowerCase();
-    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(lower)) {
+    if (MOVE_KEYS.has(lower)) {
       keysDown.add(lower);
       if (slowMode) {
         handleKeyboardWalk(0.08);
@@ -2125,7 +2180,15 @@ function init() {
   });
 
   window.addEventListener('keyup', (e) => {
-    keysDown.delete(e.key.toLowerCase());
+    const lower = e.key.toLowerCase();
+    keysDown.delete(lower);
+    if (MOVE_KEYS.has(lower) && keysDown.size === 0) {
+      stopKeyboardWalk();
+    }
+  });
+  window.addEventListener('blur', () => {
+    keysDown.clear();
+    stopKeyboardWalk();
   });
 
   const camForward = new THREE.Vector3();
@@ -2133,7 +2196,10 @@ function init() {
   const upVec = new THREE.Vector3(0, 1, 0);
 
   function handleKeyboardWalk(dt) {
-    if (keysDown.size === 0) return false;
+    if (keysDown.size === 0) {
+      stopKeyboardWalk();
+      return false;
+    }
     camera.getWorldDirection(camForward);
     camForward.y = 0;
     if (camForward.lengthSq() < 1e-5) camForward.set(0, 0, -1);
@@ -2160,6 +2226,7 @@ function init() {
     }
 
     if (mx !== 0 || mz !== 0) {
+      wasKeyWalking = true;
       character.moveByDirection(mx, mz, dt);
       syncCharHUD();
       if (character.isInBooth() !== wasInBooth) {
@@ -2167,6 +2234,7 @@ function init() {
       }
       return true;
     }
+    stopKeyboardWalk();
     return false;
   }
 
@@ -2235,6 +2303,7 @@ function init() {
       activePose: character.getActivePose(),
       isMoving: character.isMoving(),
       isSeatedAtConsole: character.isSeatedAtConsole(),
+      isSeatedAtAr: character.isSeatedAtAr(),
       isInBooth: character.isInBooth(),
       position: character.getPosition().toArray(),
       rotationY: character.getRotationY(),

@@ -299,6 +299,51 @@ export function createArRoom(textures) {
   add(new THREE.BoxGeometry(0.5, 0.015, 0.16), steelMat, deskX, 0.795, 0.3); // keyboard
   add(new THREE.BoxGeometry(1.1, 0.01, 0.4), feltMat, deskX + 0.05, 0.795, 0.28).renderOrder = -1; // desk mat
 
+  // ---- Ergonomic producer chair at curation desk -----------------------------
+  const blackLeatherMat = new THREE.MeshStandardMaterial({
+    map: textures.blackLeather.map,
+    roughnessMap: textures.blackLeather.roughnessMap,
+    bumpMap: textures.blackLeather.bumpMap,
+    bumpScale: 0.005,
+    roughness: 0.48,
+  });
+  const arChair = new THREE.Group();
+  arChair.name = 'ArDeskChair';
+  arChair.position.set(deskX, 0, 1.08);
+  arChair.rotation.y = Math.PI + 0.18;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.32), steelMat);
+    arm.position.set(Math.sin(a) * 0.15, 0.06, Math.cos(a) * 0.15);
+    arm.rotation.y = a;
+    arChair.add(arm);
+  }
+  const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.38, 14), steelMat);
+  piston.position.y = 0.26;
+  arChair.add(piston);
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.085, 0.52), leatherMat);
+  chairSeat.position.y = 0.48;
+  chairSeat.castShadow = true;
+  arChair.add(chairSeat);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.64, 0.08), leatherMat);
+  chairBack.position.set(0, 0.84, -0.24);
+  chairBack.rotation.x = -0.12;
+  chairBack.castShadow = true;
+  arChair.add(chairBack);
+  const shellBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.03), steelMat);
+  shellBack.position.set(0, 0.84, -0.29);
+  shellBack.rotation.x = -0.12;
+  arChair.add(shellBack);
+  for (const ax of [-0.29, 0.29]) {
+    const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.32), blackLeatherMat);
+    armrest.position.set(ax, 0.67, -0.02);
+    arChair.add(armrest);
+    const armPost = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.20, 0.04), steelMat);
+    armPost.position.set(ax, 0.57, -0.08);
+    arChair.add(armPost);
+  }
+  group.add(arChair);
+
   const speaker = (x) => {
     add(new THREE.BoxGeometry(0.5, 1.1, 0.44), steelMat, x, 0.55, -0.17);
     const woofer = add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 28), feltMat, x, 0.42, 0.06);
@@ -407,7 +452,7 @@ export function createArRoom(textures) {
     leaf.position.z = doorCz - doorT * slide;
   }
 
-  function update(time, { dt = 0.016, telemetry = null } = {}) {
+  function update(time, { dt = 0.016, telemetry = null, characterSeatedAtAr = false } = {}) {
     doorT = THREE.MathUtils.lerp(doorT, open ? 1 : 0, Math.min(1, dt * 3.2));
     if (Math.abs(doorT - (open ? 1 : 0)) < 0.002) doorT = open ? 1 : 0;
     leaf.position.z = doorCz - doorT * slide;
@@ -416,6 +461,10 @@ export function createArRoom(textures) {
     const beat = telemetry && telemetry.activated && telemetry.playing ? telemetry.beatPulse || 0 : 0;
     signMat.emissiveIntensity = 1.7 + beat * 0.9;
     monitors.forEach((m) => { m.emissiveIntensity = 1.2 + beat * 0.35; });
+    const targetChairZ = characterSeatedAtAr ? 0.96 : 1.08;
+    const targetChairRot = characterSeatedAtAr ? Math.PI : Math.PI + 0.18;
+    arChair.position.z = THREE.MathUtils.lerp(arChair.position.z, targetChairZ, Math.min(1, dt * 7));
+    arChair.rotation.y = THREE.MathUtils.lerp(arChair.rotation.y, targetChairRot, Math.min(1, dt * 7));
   }
 
   return {

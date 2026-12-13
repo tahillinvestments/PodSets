@@ -365,13 +365,15 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden .dock-wrap,
   body.ui-hidden .char-dock,
   body.ui-hidden .console-panel,
-  body.ui-hidden .booth-panel {
+  body.ui-hidden .booth-panel,
+  body.ui-hidden .ar-quick-vote {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
   }
   body.ui-hidden .dock-wrap,
-  body.ui-hidden .char-dock {
+  body.ui-hidden .char-dock,
+  body.ui-hidden .ar-quick-vote {
     transform: translate(-50%, 14px);
   }
   body.ui-hidden #btn-show {
@@ -386,7 +388,8 @@ function renderStudioHtml(studio, bundledJs) {
   body.perf-lite .dock,
   body.perf-lite .char-dock,
   body.perf-lite .console-panel,
-  body.perf-lite .booth-panel {
+  body.perf-lite .booth-panel,
+  body.perf-lite .ar-quick-vote {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: none;
@@ -752,6 +755,53 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
   .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
   .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
+  .ar-quick-vote {
+    position: fixed;
+    bottom: 124px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 21;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(12, 14, 18, 0.88);
+    border: 1px solid rgba(200, 154, 96, 0.38);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    max-width: calc(100vw - 24px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .ar-quick-vote.open { display: flex; }
+  .ar-quick-label {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #c89a60;
+    white-space: nowrap;
+  }
+  .ar-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 68px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f3e4cf;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+  .ar-quick-btn:active:not(:disabled) { transform: scale(0.96); }
+  .ar-quick-btn.up:hover:not(:disabled),
+  .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
+  .ar-quick-btn.down:hover:not(:disabled) { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
+  .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 10px;
@@ -1158,6 +1208,9 @@ function renderStudioHtml(studio, bundledJs) {
     .char-dock > .pill-btn { min-height: 34px; padding: 6px 2px; }
     /* Studio Controls drawer takes the bottom sheet while open; character actions return when it closes */
     body:has(.dock.open) .char-dock { display: none; }
+    .ar-quick-vote { bottom: 164px; padding: 6px 8px; gap: 6px; }
+    .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
+    body:has(.dock.open) .ar-quick-vote { display: none; }
   }
 </style>
 </head>
@@ -1215,8 +1268,15 @@ function renderStudioHtml(studio, bundledJs) {
     <button class="pill-btn" type="button" data-char="lounge">Lounge</button>
     <button class="pill-btn" type="button" data-char="perform">Perform</button>
     <button class="pill-btn" type="button" data-char="console">Console</button>
+    <button id="btn-char-ar" class="pill-btn" type="button" data-char="ar" style="display:none;">AR</button>
     <div class="dock-sep"></div>
     <button id="btn-activate-console" class="activate-btn" type="button" title="Sit at console & activate music [E]">Activate Console</button>
+  </div>
+
+  <div id="ar-quick-vote" class="ar-quick-vote" role="group" aria-label="A&amp;R quick curation">
+    <span class="ar-quick-label">A&amp;R</span>
+    <button id="btn-ar-quick-up" class="ar-quick-btn up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Pick</button>
+    <button id="btn-ar-quick-down" class="ar-quick-btn down" type="button" title="Filter out &mdash; skips to next">&#128078; Skip</button>
   </div>
 
   <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">

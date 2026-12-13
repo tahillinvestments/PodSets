@@ -24,12 +24,13 @@ export const ANCHORS = {
   lounge: { x: -2.38, z: 2.66, rotY: Math.PI - 0.15 },
   perform: { x: 2.22, z: -1.75, rotY: Math.PI / 2 },
   console: { x: -1.63, z: -0.98, rotY: Math.PI },
-  ar: { x: 8.30, z: 1.45, rotY: 0 },
+  ar: { x: 8.30, z: 0.96, rotY: Math.PI },
   arDoorOutside: { x: 4.85, z: 2.35, rotY: Math.PI / 2 },
 };
 
 export const APPROACH = {
   console: { x: -0.92, z: -0.52 },
+  ar: { x: 8.30, z: 1.78 },
   lounge: { x: -0.84, z: 2.22 },
   loungeLegroom: { x: -2.38, z: 2.18 },
 };
@@ -66,6 +67,7 @@ AABB_COLLIDERS.push(
 
 export const CIRCLE_COLLIDERS = [
   { id: 'producerChair', x: -1.63, z: -0.87, r: 0.36 },
+  { id: 'arChair', x: 8.30, z: 1.06, r: 0.36 },
   { id: 'accentChair', x: -0.22, z: 1.38, r: 0.50 },
   { id: 'arcLamp', x: -4.95, z: 3.42, r: 0.28 },
   { id: 'planter', x: 4.85, z: 3.35, r: 0.44 },
@@ -521,6 +523,10 @@ export function computeNavPath(
     currentMode === 'console' ||
     (Math.hypot(startX - ANCHORS.console.x, startZ - ANCHORS.console.z) < 0.48 &&
       isPointBlocked(startX, startZ, CHAR_RADIUS));
+  const nearArSeat =
+    currentMode === 'ar' ||
+    (Math.hypot(startX - ANCHORS.ar.x, startZ - ANCHORS.ar.z) < 0.48 &&
+      isPointBlocked(startX, startZ, CHAR_RADIUS));
 
   if (nearLoungeSeat) {
     waypoints.push({ x: APPROACH.loungeLegroom.x, z: APPROACH.loungeLegroom.z, dock: true });
@@ -531,6 +537,10 @@ export function computeNavPath(
     waypoints.push({ x: APPROACH.console.x, z: APPROACH.console.z, dock: true });
     navStartX = APPROACH.console.x;
     navStartZ = APPROACH.console.z;
+  } else if (nearArSeat) {
+    waypoints.push({ x: APPROACH.ar.x, z: APPROACH.ar.z, dock: true });
+    navStartX = APPROACH.ar.x;
+    navStartZ = APPROACH.ar.z;
   } else if (isPointBlocked(navStartX, navStartZ, CHAR_RADIUS)) {
     const safeStart = findNearestWalkable(navStartX, navStartZ, CHAR_RADIUS);
     navStartX = safeStart.x;
@@ -553,6 +563,15 @@ export function computeNavPath(
       waypoints.push(...pts);
     }
     waypoints.push({ x: ANCHORS.console.x, z: ANCHORS.console.z, dock: true });
+    return waypoints;
+  }
+
+  if (targetMode === 'ar') {
+    if (Math.hypot(navStartX - APPROACH.ar.x, navStartZ - APPROACH.ar.z) > 0.08) {
+      const pts = runGridAStar(navStartX, navStartZ, APPROACH.ar.x, APPROACH.ar.z);
+      waypoints.push(...pts);
+    }
+    waypoints.push({ x: ANCHORS.ar.x, z: ANCHORS.ar.z, dock: true });
     return waypoints;
   }
 
