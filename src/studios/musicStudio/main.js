@@ -2356,47 +2356,33 @@ function init() {
       pos: new THREE.Vector3(ANCHORS.lounge.x, 1.18, ANCHORS.lounge.z),
       charPos: new THREE.Vector2(ANCHORS.lounge.x, ANCHORS.lounge.z),
       maxDist: 10.5,
-      isVisible: () => true,
-      getLabel: () => (character.getMode() === 'lounge' || character.getActivePose() === 'lounge' ? 'Stand' : 'Sit'),
-      isActive: () => character.getMode() === 'lounge' || character.getActivePose() === 'lounge',
+      isVisible: () => !(character.getMode() === 'lounge' || character.getActivePose() === 'lounge'),
+      getLabel: () => 'Sit',
+      isActive: () => false,
       isLocked: () => false,
-      onClick: () => {
-        const active = character.getMode() === 'lounge' || character.getActivePose() === 'lounge';
-        setCharacterMode(active ? 'walk' : 'lounge', { moveCamera: !active });
-      },
+      onClick: () => setCharacterMode('lounge', { moveCamera: true }),
     },
     {
       id: 'console',
       pos: new THREE.Vector3(ANCHORS.console.x, 1.46, -1.62),
       charPos: new THREE.Vector2(ANCHORS.console.x, ANCHORS.console.z),
       maxDist: 10.5,
-      isVisible: () => true,
-      getLabel: () => {
-        if (character.isSeatedAtConsole() || character.getMode() === 'console') {
-          return 'Stand';
-        }
-        return 'Mix';
-      },
-      isActive: () => character.isSeatedAtConsole() || character.getMode() === 'console',
+      isVisible: () => !(character.isSeatedAtConsole() || character.getMode() === 'console'),
+      getLabel: () => 'Mix',
+      isActive: () => false,
       isLocked: () => false,
-      onClick: () => {
-        const active = character.isSeatedAtConsole() || character.getMode() === 'console';
-        setCharacterMode(active ? 'walk' : 'console', { moveCamera: !active });
-      },
+      onClick: () => setCharacterMode('console', { moveCamera: true }),
     },
     {
       id: 'perform',
       pos: new THREE.Vector3(ANCHORS.perform.x + 0.35, 1.56, ANCHORS.perform.z),
       charPos: new THREE.Vector2(ANCHORS.perform.x, ANCHORS.perform.z),
       maxDist: 10.5,
-      isVisible: () => true,
-      getLabel: () => (character.getMode() === 'perform' || character.getActivePose() === 'perform' ? 'Exit Booth' : 'Perform'),
-      isActive: () => character.getMode() === 'perform' || character.getActivePose() === 'perform',
+      isVisible: () => !(character.getMode() === 'perform' || character.getActivePose() === 'perform'),
+      getLabel: () => 'Perform',
+      isActive: () => false,
       isLocked: () => false,
-      onClick: () => {
-        const active = character.getMode() === 'perform' || character.getActivePose() === 'perform';
-        setCharacterMode(active ? 'walk' : 'perform', { moveCamera: !active });
-      },
+      onClick: () => setCharacterMode('perform', { moveCamera: true }),
     },
     {
       id: 'ar-door',
@@ -2414,14 +2400,11 @@ function init() {
       pos: new THREE.Vector3(ANCHORS.ar.x, 1.38, ANCHORS.ar.z - 0.36),
       charPos: new THREE.Vector2(ANCHORS.ar.x, ANCHORS.ar.z),
       maxDist: 10.5,
-      isVisible: () => arRoom.isOpen(),
-      getLabel: () => (character.isSeatedAtAr() || character.getMode() === 'ar' ? 'Stand' : 'A&R Seat'),
-      isActive: () => character.isSeatedAtAr() || character.getMode() === 'ar',
+      isVisible: () => arRoom.isOpen() && !(character.isSeatedAtAr() || character.getMode() === 'ar'),
+      getLabel: () => 'A&R Seat',
+      isActive: () => false,
       isLocked: () => false,
-      onClick: () => {
-        const active = character.isSeatedAtAr() || character.getMode() === 'ar';
-        setCharacterMode(active ? 'walk' : 'ar', { moveCamera: !active });
-      },
+      onClick: () => setCharacterMode('ar', { moveCamera: true }),
     },
   ];
 
