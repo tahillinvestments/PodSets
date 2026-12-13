@@ -355,16 +355,17 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden .dock-wrap,
   body.ui-hidden .char-dock,
   body.ui-hidden .console-panel,
-  body.ui-hidden .booth-panel,
-  body.ui-hidden .ar-quick-vote {
+  body.ui-hidden .booth-panel {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
   }
   body.ui-hidden .dock-wrap,
-  body.ui-hidden .char-dock,
-  body.ui-hidden .ar-quick-vote {
+  body.ui-hidden .char-dock {
     transform: translate(-50%, 14px);
+  }
+  body.ui-hidden .ar-quick-vote {
+    bottom: 20px;
   }
   body.ui-hidden #btn-show {
     opacity: 1;
@@ -790,6 +791,7 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
   .ar-quick-btn.down:hover:not(:disabled),
   .ar-quick-btn.down.on { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
+  .ar-quick-btn.next:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -1269,6 +1271,7 @@ function renderStudioHtml(studio, bundledJs) {
     <span class="ar-quick-label">A&amp;R</span>
     <button id="btn-ar-quick-up" class="ar-quick-btn up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Pick</button>
     <button id="btn-ar-quick-down" class="ar-quick-btn down" type="button" title="Filter out &mdash; skips to next">&#128078; Skip</button>
+    <button id="btn-ar-quick-next" class="ar-quick-btn next" type="button" title="Next track without rating">&#9197; Next</button>
   </div>
 
   <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">

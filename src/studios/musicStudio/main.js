@@ -806,6 +806,7 @@ function init() {
   const arQuickVoteEl = document.getElementById('ar-quick-vote');
   const btnArQuickUp = document.getElementById('btn-ar-quick-up');
   const btnArQuickDown = document.getElementById('btn-ar-quick-down');
+  const btnArQuickNext = document.getElementById('btn-ar-quick-next');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -963,6 +964,9 @@ function init() {
     if (btnArQuickDown) {
       btnArQuickDown.disabled = !canRate;
       btnArQuickDown.classList.toggle('on', Boolean(ms.currentIsBlocked));
+    }
+    if (btnArQuickNext) {
+      btnArQuickNext.disabled = !unlocked;
     }
   }
 
@@ -1905,6 +1909,7 @@ function init() {
   btnArDown.addEventListener('click', () => musicEngine.arThumbsDown());
   if (btnArQuickUp) btnArQuickUp.addEventListener('click', () => musicEngine.arThumbsUp());
   if (btnArQuickDown) btnArQuickDown.addEventListener('click', () => musicEngine.arThumbsDown());
+  if (btnArQuickNext) btnArQuickNext.addEventListener('click', () => musicEngine.nextTrack());
   document.getElementById('btn-ar-export').addEventListener('click', async (e) => {
     const json = musicEngine.exportCuration();
     try { await navigator.clipboard.writeText(json); e.target.textContent = 'Copied!'; }
