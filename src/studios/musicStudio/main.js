@@ -518,7 +518,9 @@ function init() {
         target: new THREE.Vector3(p.x, p.y + 0.95, p.z),
       };
     }
-    const angle = rot + 0.36;
+    // Align follow camera directly behind the character so W/ArrowUp walks straight
+    // without a rotational feedback loop from camera-relative steering.
+    const angle = rot;
     const fx = Math.sin(angle);
     const fz = Math.cos(angle);
     const target = new THREE.Vector3(p.x, p.y + 0.92, p.z);
