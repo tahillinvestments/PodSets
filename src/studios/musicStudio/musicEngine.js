@@ -395,6 +395,19 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function arThumbsUp() {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
+    const isCurrentlyPick =
+      !isBlocked(b.id) &&
+      (picks.some((p) => p.id === b.id) || globalPicks.some((p) => p.id === b.id));
+    if (isCurrentlyPick) {
+      picks = picks.filter((p) => p.id !== b.id);
+      globalPicks = globalPicks.filter((p) => p.id !== b.id);
+      favorites = favorites.filter((f) => f.id !== b.id);
+      persistFavorites();
+      persistCuration();
+      scheduleCurationSync();
+      emitChange(); // keeps playing, unhighlights
+      return true;
+    }
     if (blocked.has(b.id)) blocked.delete(b.id);
     if (globalBlocked.has(b.id)) globalBlocked.delete(b.id);
     picks.unshift({ ...b, pickedAt: Date.now() });
@@ -411,6 +424,14 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function arThumbsDown() {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
+    if (isBlocked(b.id)) {
+      blocked.delete(b.id);
+      globalBlocked.delete(b.id);
+      persistCuration();
+      scheduleCurationSync();
+      emitChange(); // keeps playing, removes from filter list & unhighlights
+      return true;
+    }
     blocked.set(b.id, b.title || '');
     picks = picks.filter((p) => p.id !== b.id);
     globalPicks = globalPicks.filter((p) => p.id !== b.id);
