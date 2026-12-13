@@ -518,7 +518,7 @@ function renderStudioHtml(studio, bundledJs) {
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -1216,6 +1216,7 @@ function renderStudioHtml(studio, bundledJs) {
     <div class="cp-tabs">
       <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">You-Mix Beats</button>
       <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog</button>
+      <button id="tab-picks" class="cp-tab" type="button" data-source="picks">&#9733; Editor's Picks</button>
       <button id="tab-favorites" class="cp-tab" type="button" data-source="favorites">&#9733; Favorites (0)</button>
       <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
       <button id="tab-ar" class="cp-tab" type="button" data-source="ar" title="A&amp;R room (passcode)">&#128274; AR</button>
@@ -1293,6 +1294,11 @@ function renderStudioHtml(studio, bundledJs) {
           </div>
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
         </div>
+      </div>
+
+      <div id="panel-picks" style="display:none; flex-direction:column; gap:8px;">
+        <div class="cp-section-label">Editor's Picks &middot; hand-selected beats</div>
+        <div id="picks-list" class="cp-list" style="max-height:300px;"></div>
       </div>
 
       <div id="panel-ar-lock" class="ar-lock" style="display:none;">

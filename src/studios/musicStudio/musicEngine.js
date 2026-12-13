@@ -261,6 +261,21 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       .catch(() => {});
   } catch (_) {}
 
+  // Catalog-wide Editor's Picks: shipped list first, then local AR picks; deduped, never blocked.
+  function getEditorPicks() {
+    const ids = new Set();
+    const titles = new Set();
+    const out = [];
+    for (const p of [...globalPicks, ...picks]) {
+      const t = normTitle(p.title);
+      if (!p || !p.id || isBlocked(p.id) || ids.has(p.id) || (t && titles.has(t))) continue;
+      ids.add(p.id);
+      if (t) titles.add(t);
+      out.push(p);
+    }
+    return out;
+  }
+
   function arThumbsUp() {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
@@ -341,7 +356,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   }
 
   function playFavorite(id) {
-    const fav = favorites.find((b) => b.id === id);
+    const fav = favorites.find((b) => b.id === id) || getEditorPicks().find((b) => b.id === id);
     if (!fav) return;
     state.source = 'youmix';
     if (!state.activated) state.activated = true;
@@ -1752,6 +1767,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       historyIndex: state.historyIndex,
       arMode: state.arMode,
       picks: [...picks],
+      editorPicks: getEditorPicks(),
       globalPicks: [...globalPicks],
       blockedCount: blocked.size,
       heardCount: playedIds.size,

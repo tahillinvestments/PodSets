@@ -734,6 +734,53 @@ function init() {
   const panelYoumix = document.getElementById('panel-youmix');
   const panelTakes = document.getElementById('panel-takes');
   const tabAr = document.getElementById('tab-ar');
+  const tabPicks = document.getElementById('tab-picks');
+  const panelPicks = document.getElementById('panel-picks');
+  const picksListEl = document.getElementById('picks-list');
+  let renderedPicksSig = '';
+  function renderEditorPicks(ms) {
+    const list = ms.editorPicks || [];
+    const curId = ms.source === 'youmix' ? ms.currentBeat?.id : null;
+    tabPicks.textContent = `\u2605 Editor's Picks (${list.length})`;
+    tabPicks.classList.toggle('active', state.consoleTab === 'picks');
+    panelPicks.style.display = state.consoleTab === 'picks' ? 'flex' : 'none';
+    const sig = list.map((p) => p.id).join(',') + '|' + curId;
+    if (sig === renderedPicksSig) return;
+    renderedPicksSig = sig;
+    picksListEl.innerHTML = '';
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cp-row-meta';
+      empty.style.padding = '8px 4px';
+      empty.textContent = 'No Editor\'s Picks yet.';
+      picksListEl.appendChild(empty);
+      return;
+    }
+    list.forEach((p) => {
+      const row = document.createElement('div');
+      row.className = `cp-row${p.id === curId ? ' active' : ''}`;
+      row.style.cursor = 'pointer';
+      row.title = 'Play Editor\'s Pick';
+      const t = document.createElement('span');
+      t.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      t.textContent = p.title;
+      const m = document.createElement('span');
+      m.className = 'cp-row-meta';
+      m.textContent = `${p.bpm || ''} BPM`;
+      row.append(t, m);
+      row.addEventListener('click', () => {
+        stopVocalForMusicChange();
+        musicEngine.playFavorite(p.id);
+      });
+      picksListEl.appendChild(row);
+    });
+  }
+  tabPicks.addEventListener('click', () => {
+    state.consoleTab = 'picks';
+    stopVocalForMusicChange();
+    musicEngine.setSource('youmix');
+    syncConsolePanel();
+  });
   const panelArLock = document.getElementById('panel-ar-lock');
   const panelAr = document.getElementById('panel-ar');
   const tabFavorites = document.getElementById('tab-favorites');
@@ -1180,6 +1227,7 @@ function init() {
     const ms = musicEngine.getState();
     const bs = vocalBooth.getState();
     renderFavorites(ms);
+    renderEditorPicks(ms);
     consolePanel.classList.toggle('open', ms.activated);
     consolePanel.classList.toggle('minimized', state.panelMinimized);
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
