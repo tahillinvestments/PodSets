@@ -203,16 +203,22 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // Local choices persist in this browser; ./curation.json ships the catalog-wide list.
   // ---------------------------------------------------------------------------
   const CURATION_STORAGE_KEY = 'studio05_ar_curation_v1';
+  const AR_SYNC_TOKEN_KEY = 'studio05_ar_sync_token_v1';
   let picks = [];
   const blocked = new Map(); // id -> title
-  const globalBlocked = new Set();
+  const globalBlocked = new Map(); // id -> title
   let globalPicks = [];
+  let arSyncToken = '';
+  let syncStatus = 'idle'; // 'idle' | 'syncing' | 'synced' | 'error'
+  let syncMessage = '';
+  let syncTimer = 0;
   try {
     const cur = JSON.parse(localStorage.getItem(CURATION_STORAGE_KEY) || 'null');
     if (cur) {
       if (Array.isArray(cur.picks)) picks = cur.picks.filter((b) => b && b.id);
       if (Array.isArray(cur.blocked)) cur.blocked.forEach((b) => b && b.id && blocked.set(b.id, b.title || ''));
     }
+    arSyncToken = localStorage.getItem(AR_SYNC_TOKEN_KEY) || '';
   } catch (_) {}
   const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   // Remove duplicate picks (same video id, or same normalized title); first (newest) wins.
@@ -249,17 +255,127 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function isBlocked(id) {
     return blocked.has(id) || globalBlocked.has(id);
   }
+  function applyGlobalCuration(j) {
+    if (!j || typeof j !== 'object') return false;
+    if (Array.isArray(j.blocked)) {
+      globalBlocked.clear();
+      j.blocked.forEach((b) => {
+        const id = typeof b === 'string' ? b : b?.id;
+        const title = typeof b === 'string' ? '' : (b?.title || '');
+        if (id) globalBlocked.set(id, title);
+      });
+    }
+    if (Array.isArray(j.picks)) globalPicks = j.picks.filter((b) => b && b.id);
+    emitChange();
+    return true;
+  }
+  // Load live curation from /api/curation (GitHub) first; fall back to static ./curation.json.
   try {
-    fetch('./curation.json', { cache: 'no-cache' })
+    fetch('/api/curation', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (!j) return;
-        if (Array.isArray(j.blocked)) j.blocked.forEach((b) => globalBlocked.add(typeof b === 'string' ? b : b?.id));
-        if (Array.isArray(j.picks)) globalPicks = j.picks.filter((b) => b && b.id);
-        emitChange();
+        if (applyGlobalCuration(j)) return;
+        return fetch('./curation.json', { cache: 'no-cache' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((fallback) => applyGlobalCuration(fallback));
       })
-      .catch(() => {});
+      .catch(() =>
+        fetch('./curation.json', { cache: 'no-cache' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((fallback) => applyGlobalCuration(fallback))
+          .catch(() => {})
+      );
   } catch (_) {}
+
+  function buildGlobalCurationPayload() {
+    const cleanPick = ({ id, title, author, bpm, genre, durationSeconds }) => ({
+      id,
+      title,
+      author,
+      bpm,
+      genre,
+      durationSeconds,
+    });
+    const mergedBlocked = new Map();
+    for (const [id, title] of globalBlocked) mergedBlocked.set(id, title || '');
+    for (const [id, title] of blocked) mergedBlocked.set(id, title || mergedBlocked.get(id) || '');
+    return {
+      picks: getEditorPicks().map(cleanPick),
+      blocked: [...mergedBlocked].map(([id, title]) => ({ id, title })),
+    };
+  }
+
+  function setArSyncToken(token) {
+    arSyncToken = String(token || '').trim();
+    try {
+      if (arSyncToken) localStorage.setItem(AR_SYNC_TOKEN_KEY, arSyncToken);
+      else localStorage.removeItem(AR_SYNC_TOKEN_KEY);
+    } catch (_) {}
+    if (!arSyncToken) {
+      syncStatus = 'idle';
+      syncMessage = '';
+    }
+    emitChange();
+  }
+
+  function getArSyncToken() {
+    return arSyncToken;
+  }
+
+  async function syncCurationToGitHub() {
+    if (!arSyncToken) {
+      syncStatus = 'error';
+      syncMessage = 'Enter your AR sync token first.';
+      emitChange();
+      return { ok: false, error: syncMessage };
+    }
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+    }
+    const payload = buildGlobalCurationPayload();
+    syncStatus = 'syncing';
+    syncMessage = 'Committing to GitHub...';
+    emitChange();
+    try {
+      const res = await fetch('/api/curation', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-AR-Token': arSyncToken,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        syncStatus = 'error';
+        syncMessage = data.error || `Sync failed (${res.status})`;
+        emitChange();
+        return { ok: false, error: syncMessage };
+      }
+      globalPicks = payload.picks.slice();
+      globalBlocked.clear();
+      payload.blocked.forEach((b) => globalBlocked.set(b.id, b.title || ''));
+      syncStatus = 'synced';
+      syncMessage = `Synced (${data.picksCount} picks, ${data.blockedCount} blocked)`;
+      emitChange();
+      return { ok: true, ...data };
+    } catch (err) {
+      syncStatus = 'error';
+      syncMessage = err?.message || 'Network error syncing to GitHub';
+      emitChange();
+      return { ok: false, error: syncMessage };
+    }
+  }
+
+  function scheduleCurationSync() {
+    if (!arSyncToken) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncTimer = 0;
+      syncCurationToGitHub();
+    }, 800);
+  }
 
   // Catalog-wide Editor's Picks: shipped list first, then local AR picks; deduped, never blocked.
   function getEditorPicks() {
@@ -280,6 +396,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
     if (blocked.has(b.id)) blocked.delete(b.id);
+    if (globalBlocked.has(b.id)) globalBlocked.delete(b.id);
     picks.unshift({ ...b, pickedAt: Date.now() });
     dedupePicks();
     if (!favorites.some((f) => f.id === b.id)) {
@@ -287,6 +404,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       persistFavorites();
     }
     persistCuration();
+    scheduleCurationSync();
     emitChange(); // keeps playing
     return true;
   }
@@ -295,16 +413,20 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (!b || state.source !== 'youmix') return false;
     blocked.set(b.id, b.title || '');
     picks = picks.filter((p) => p.id !== b.id);
+    globalPicks = globalPicks.filter((p) => p.id !== b.id);
     favorites = favorites.filter((f) => f.id !== b.id);
     persistFavorites();
     persistCuration();
+    scheduleCurationSync();
     candidateCache.forEach((list, k) => candidateCache.set(k, list.filter((x) => x.id !== b.id)));
     nextTrack(); // skip
     return true;
   }
   function removePick(id) {
     picks = picks.filter((p) => p.id !== id);
+    globalPicks = globalPicks.filter((p) => p.id !== id);
     persistCuration();
+    scheduleCurationSync();
     emitChange();
   }
   function setArMode(on) {
@@ -1827,6 +1949,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         (picks.some((p) => p.id === state.currentBeat.id) || globalPicks.some((p) => p.id === state.currentBeat.id))
       ),
       currentIsBlocked: Boolean(state.currentBeat && isBlocked(state.currentBeat.id)),
+      hasSyncToken: Boolean(arSyncToken),
+      syncStatus,
+      syncMessage,
       canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
       canGoNext: true,
     };
@@ -1902,6 +2027,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     arThumbsDown,
     removePick,
     setArMode,
+    setArSyncToken,
+    getArSyncToken,
+    syncCurationToGitHub,
     exportCuration,
     toggleFavorite,
     isFavorite,

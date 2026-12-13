@@ -1876,6 +1876,10 @@ function init() {
   const btnArDown = document.getElementById('btn-ar-down');
   const arPicksEl = document.getElementById('ar-picks');
   const arStatsEl = document.getElementById('ar-stats');
+  const arSyncTokenEl = document.getElementById('ar-sync-token');
+  const btnArSync = document.getElementById('btn-ar-sync');
+  const arSyncStatusEl = document.getElementById('ar-sync-status');
+  if (arSyncTokenEl) arSyncTokenEl.value = musicEngine.getArSyncToken();
   let renderedArSig = '';
   function renderAr(ms) {
     const canRate = ms.source === 'youmix' && Boolean(ms.currentBeat);
@@ -1884,6 +1888,21 @@ function init() {
     btnArUp.classList.toggle('on', Boolean(ms.currentIsPick));
     btnArDown.classList.toggle('on', Boolean(ms.currentIsBlocked));
     arStatsEl.textContent = `${ms.picks.length} picks · ${ms.blockedCount} filtered out · ${ms.heardCount} heard`;
+    if (btnArSync) {
+      btnArSync.disabled = ms.syncStatus === 'syncing';
+      btnArSync.textContent = ms.syncStatus === 'syncing' ? 'Syncing...' : 'Sync now';
+    }
+    if (arSyncStatusEl) {
+      if (ms.syncMessage) {
+        arSyncStatusEl.textContent = ms.syncMessage;
+      } else if (ms.hasSyncToken) {
+        arSyncStatusEl.textContent = 'Auto-sync armed · commits on vote';
+      } else {
+        arSyncStatusEl.textContent = 'Enter AR_SYNC_TOKEN to auto-commit to GitHub';
+      }
+      arSyncStatusEl.style.color =
+        ms.syncStatus === 'error' ? '#ef5944' : ms.syncStatus === 'synced' ? '#4cd58a' : '';
+    }
     const sig = ms.picks.map((p) => p.id).join(',');
     if (sig === renderedArSig) return;
     renderedArSig = sig;
@@ -1910,6 +1929,16 @@ function init() {
   if (btnArQuickUp) btnArQuickUp.addEventListener('click', () => musicEngine.arThumbsUp());
   if (btnArQuickDown) btnArQuickDown.addEventListener('click', () => musicEngine.arThumbsDown());
   if (btnArQuickNext) btnArQuickNext.addEventListener('click', () => musicEngine.nextTrack());
+  if (arSyncTokenEl) {
+    arSyncTokenEl.addEventListener('change', () => musicEngine.setArSyncToken(arSyncTokenEl.value));
+    arSyncTokenEl.addEventListener('blur', () => musicEngine.setArSyncToken(arSyncTokenEl.value));
+  }
+  if (btnArSync) {
+    btnArSync.addEventListener('click', () => {
+      if (arSyncTokenEl) musicEngine.setArSyncToken(arSyncTokenEl.value);
+      musicEngine.syncCurationToGitHub();
+    });
+  }
   document.getElementById('btn-ar-export').addEventListener('click', async (e) => {
     const json = musicEngine.exportCuration();
     try { await navigator.clipboard.writeText(json); e.target.textContent = 'Copied!'; }

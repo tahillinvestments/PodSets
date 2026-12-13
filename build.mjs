@@ -1345,6 +1345,12 @@ function renderStudioHtml(studio, bundledJs) {
         <div id="ar-stats" class="cp-row-meta"></div>
         <div class="cp-section-label">Editor's Picks</div>
         <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
+        <div class="cp-section-label">Global Sync (GitHub)</div>
+        <div class="ar-actions">
+          <input id="ar-sync-token" class="cp-input" type="password" autocomplete="off" placeholder="AR sync token" style="flex:1; min-width:0;" />
+          <button id="btn-ar-sync" class="cp-mini-btn" type="button">Sync now</button>
+        </div>
+        <div id="ar-sync-status" class="cp-row-meta"></div>
         <div class="ar-actions">
           <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
           <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
