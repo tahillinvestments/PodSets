@@ -108,12 +108,24 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     catalogTrack: HV_CATALOG[0],
 
     // You-Mix Simplified Beats
-    genre: 'trap',
-    targetBpm: 140,
+    genre: 'hiphop', // NEW-open defaults: Hip Hop @ 130 BPM (overridden by anything saved in memory)
+    targetBpm: 130,
+    arMode: false,
     sessionHistory: [],
     historyIndex: -1,
     currentBeat: null,
   };
+
+  // Restore remembered genre/BPM (localStorage, survives reopen) before session memory.
+  // Defaults above apply only when nothing has ever been saved.
+  const PREFS_STORAGE_KEY = 'studio05_youmix_prefs_v1';
+  try {
+    const prefs = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || 'null');
+    if (prefs) {
+      if (prefs.genre && YOUMIX_GENRES.some((g) => g.id === prefs.genre)) state.genre = prefs.genre;
+      if (prefs.targetBpm && YOUMIX_BPM_STEPS.includes(prefs.targetBpm)) state.targetBpm = prefs.targetBpm;
+    }
+  } catch (_) {}
 
   // Restore You-Mix session memory from sessionStorage
   try {
@@ -148,6 +160,9 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function persistSession() {
     try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ genre: state.genre, targetBpm: state.targetBpm }));
+    } catch (_) {}
+    try {
       sessionStorage.setItem(
         SESSION_STORAGE_KEY,
         JSON.stringify({
@@ -158,6 +173,135 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         })
       );
     } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // Heard memory: every beat a listener has played is remembered permanently (this
+  // browser) and never auto-served again. Only explicit replays from history repeat.
+  // ---------------------------------------------------------------------------
+  const HEARD_STORAGE_KEY = 'studio05_youmix_heard_v1';
+  const HEARD_CAP = 6000;
+  const playedIds = new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(HEARD_STORAGE_KEY) || '[]');
+    if (Array.isArray(raw)) raw.forEach((id) => typeof id === 'string' && playedIds.add(id));
+  } catch (_) {}
+  state.sessionHistory.forEach((b) => b && b.id && playedIds.add(b.id));
+
+  function markHeard(id) {
+    if (!id) return;
+    playedIds.delete(id);
+    playedIds.add(id); // Set keeps insertion order -> oldest first
+    while (playedIds.size > HEARD_CAP) playedIds.delete(playedIds.values().next().value);
+    try {
+      localStorage.setItem(HEARD_STORAGE_KEY, JSON.stringify([...playedIds]));
+    } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // Curation (AR room): Editor's Picks (thumbs up) + Blocked (thumbs down).
+  // Local choices persist in this browser; ./curation.json ships the catalog-wide list.
+  // ---------------------------------------------------------------------------
+  const CURATION_STORAGE_KEY = 'studio05_ar_curation_v1';
+  let picks = [];
+  const blocked = new Map(); // id -> title
+  const globalBlocked = new Set();
+  let globalPicks = [];
+  try {
+    const cur = JSON.parse(localStorage.getItem(CURATION_STORAGE_KEY) || 'null');
+    if (cur) {
+      if (Array.isArray(cur.picks)) picks = cur.picks.filter((b) => b && b.id);
+      if (Array.isArray(cur.blocked)) cur.blocked.forEach((b) => b && b.id && blocked.set(b.id, b.title || ''));
+    }
+  } catch (_) {}
+  const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // Remove duplicate picks (same video id, or same normalized title); first (newest) wins.
+  function dedupePicks() {
+    const ids = new Set();
+    const titles = new Set();
+    const out = [];
+    for (const p of picks) {
+      const t = normTitle(p.title);
+      if (ids.has(p.id) || (t && titles.has(t))) continue;
+      ids.add(p.id);
+      if (t) titles.add(t);
+      out.push(p);
+    }
+    picks = out;
+  }
+  // Fold favorites into Editor's Picks (skips blocked tracks and duplicates).
+  function syncFavoritesToPicks() {
+    for (const f of favorites) {
+      if (f && f.id && !isBlocked(f.id)) picks.push({ ...f, pickedAt: f.favoritedAt || Date.now() });
+    }
+    // existing picks first so original entries win over re-added favorites
+    dedupePicks();
+    persistCuration();
+  }
+  function persistCuration() {
+    try {
+      localStorage.setItem(
+        CURATION_STORAGE_KEY,
+        JSON.stringify({ picks, blocked: [...blocked].map(([id, title]) => ({ id, title })) })
+      );
+    } catch (_) {}
+  }
+  function isBlocked(id) {
+    return blocked.has(id) || globalBlocked.has(id);
+  }
+  try {
+    fetch('./curation.json', { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        if (Array.isArray(j.blocked)) j.blocked.forEach((b) => globalBlocked.add(typeof b === 'string' ? b : b?.id));
+        if (Array.isArray(j.picks)) globalPicks = j.picks.filter((b) => b && b.id);
+        emitChange();
+      })
+      .catch(() => {});
+  } catch (_) {}
+
+  function arThumbsUp() {
+    const b = state.currentBeat;
+    if (!b || state.source !== 'youmix') return false;
+    picks.unshift({ ...b, pickedAt: Date.now() });
+    dedupePicks();
+    persistCuration();
+    emitChange(); // keeps playing
+    return true;
+  }
+  function arThumbsDown() {
+    const b = state.currentBeat;
+    if (!b || state.source !== 'youmix') return false;
+    blocked.set(b.id, b.title || '');
+    picks = picks.filter((p) => p.id !== b.id);
+    favorites = favorites.filter((f) => f.id !== b.id);
+    persistFavorites();
+    persistCuration();
+    candidateCache.forEach((list, k) => candidateCache.set(k, list.filter((x) => x.id !== b.id)));
+    nextTrack(); // skip
+    return true;
+  }
+  function removePick(id) {
+    picks = picks.filter((p) => p.id !== id);
+    persistCuration();
+    emitChange();
+  }
+  function setArMode(on) {
+    state.arMode = Boolean(on);
+    if (state.arMode) syncFavoritesToPicks();
+    emitChange();
+  }
+  function exportCuration() {
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        picks: picks.map(({ id, title, author, bpm, genre, durationSeconds }) => ({ id, title, author, bpm, genre, durationSeconds })),
+        blocked: [...blocked].map(([id, title]) => ({ id, title })),
+      },
+      null,
+      2
+    );
   }
 
   // Favorite instrumentals (persist across sessions)
@@ -191,6 +335,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       favorites.unshift({ ...target, favoritedAt: Date.now() });
     }
     persistFavorites();
+    if (state.arMode && idx < 0) syncFavoritesToPicks();
     emitChange();
     return idx < 0;
   }
@@ -209,7 +354,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
     state.sessionHistory.push(entry);
     state.historyIndex = state.sessionHistory.length - 1;
-    playedIds.add(entry.id);
+    markHeard(entry.id);
     persistSession();
     applyYouMixBeat(entry, true);
   }
@@ -434,7 +579,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // 2. SIMPLIFIED YOU-MIX INSTRUMENTAL BEATS ENGINE + YOUTUBE IFRAME API
   // ---------------------------------------------------------------------------
   const candidateCache = new Map(); // `${genre}:${bpm}` -> Array<beat>
-  const playedIds = new Set();
+  
   const pageTracker = new Map(); // `${genre}:${bpm}` -> nextPageNumber
   let ytApiReady = false;
   let ytApiLoading = false;
@@ -837,21 +982,30 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const key = `${reqGenre}:${reqBpm}`;
     const page = pageTracker.get(key) || 1;
 
-    let pool = candidateCache.get(key) || [];
-    let unplayed = pool.filter((b) => !playedIds.has(b.id) && b.id !== state.currentBeat?.id);
+    // Never auto-serve a beat the listener already heard (remembered permanently) or one
+    // curated out of the catalog. Keep paging for fresh content before ever repeating.
+    const isFresh = (b) => !playedIds.has(b.id) && !isBlocked(b.id) && b.id !== state.currentBeat?.id;
+    let pool = (candidateCache.get(key) || []).filter((b) => !isBlocked(b.id));
+    let unplayed = pool.filter(isFresh);
 
-    if (unplayed.length === 0) {
-      pool = await fetchBeatCandidates(reqGenre, reqBpm, page);
+    let curPage = page;
+    for (let attempt = 0; unplayed.length === 0 && attempt < 8; attempt++) {
+      const before = pool.length;
+      pool = (await fetchBeatCandidates(reqGenre, reqBpm, curPage)).filter((b) => !isBlocked(b.id));
       if (reqSeq !== beatLoadSeq) return null; // Newer track request took over
-      pageTracker.set(key, page + 1);
-      unplayed = pool.filter((b) => !playedIds.has(b.id) && b.id !== state.currentBeat?.id);
+      curPage += 1;
+      pageTracker.set(key, curPage);
+      unplayed = pool.filter(isFresh);
+      if (pool.length === before && unplayed.length === 0 && attempt >= 3) break; // source dried up
     }
 
+    // Last resort only (catalog genuinely exhausted at this genre/BPM): oldest-heard first.
     if (unplayed.length === 0 && pool.length > 0) {
       const curId = state.currentBeat?.id;
-      pool.forEach((b) => playedIds.delete(b.id));
-      unplayed = pool.filter((b) => b.id !== curId);
-      if (unplayed.length === 0) unplayed = pool;
+      const order = [...playedIds];
+      const cand = pool.filter((b) => b.id !== curId);
+      cand.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+      unplayed = cand.length ? [cand[0]] : pool;
     }
 
     if (unplayed.length === 0) {
@@ -863,7 +1017,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
 
     const chosen = unplayed[Math.floor(Math.random() * unplayed.length)];
-    playedIds.add(chosen.id);
+    markHeard(chosen.id);
 
     const entry = {
       ...chosen,
@@ -1101,8 +1255,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     state.sessionHistory = [];
     state.historyIndex = -1;
     state.currentBeat = null;
-    playedIds.clear();
-    pageTracker.clear();
+    pageTracker.clear(); // heard-memory intentionally persists so listeners keep getting fresh beats
     pendingVideoId = '';
     pendingStartSeconds = 0;
     wantAutoplayAfterReady = false;
@@ -1597,6 +1750,12 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       sessionHistory: [...state.sessionHistory],
       favorites: [...favorites],
       historyIndex: state.historyIndex,
+      arMode: state.arMode,
+      picks: [...picks],
+      globalPicks: [...globalPicks],
+      blockedCount: blocked.size,
+      heardCount: playedIds.size,
+      currentIsPick: Boolean(state.currentBeat && picks.some((p) => p.id === state.currentBeat.id)),
       canGoPrev: state.source === 'catalog' || state.historyIndex > 0,
       canGoNext: true,
     };
@@ -1668,6 +1827,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     prevTrack,
     jumpToSessionIndex,
     clearYouMixQueue,
+    arThumbsUp,
+    arThumbsDown,
+    removePick,
+    setArMode,
+    exportCuration,
     toggleFavorite,
     isFavorite,
     playFavorite,

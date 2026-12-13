@@ -733,6 +733,9 @@ function init() {
   const panelCatalog = document.getElementById('panel-catalog');
   const panelYoumix = document.getElementById('panel-youmix');
   const panelTakes = document.getElementById('panel-takes');
+  const tabAr = document.getElementById('tab-ar');
+  const panelArLock = document.getElementById('panel-ar-lock');
+  const panelAr = document.getElementById('panel-ar');
   const tabFavorites = document.getElementById('tab-favorites');
   const panelFavorites = document.getElementById('panel-favorites');
   const favoritesListEl = document.getElementById('favorites-list');
@@ -1188,7 +1191,15 @@ function init() {
     tabCatalog.classList.toggle('active', state.consoleTab === 'catalog');
     tabYoumix.classList.toggle('active', state.consoleTab === 'youmix');
     panelCatalog.style.display = state.consoleTab === 'catalog' ? 'block' : 'none';
-    panelYoumix.style.display = state.consoleTab === 'youmix' ? 'flex' : 'none';
+    const arOpen = state.consoleTab === 'ar';
+    const arUnlocked = isArUnlocked();
+    tabAr.classList.toggle('active', arOpen);
+    tabAr.innerHTML = arUnlocked ? '&#128275; AR' : '&#128274; AR';
+    panelArLock.style.display = arOpen && !arUnlocked ? 'flex' : 'none';
+    panelAr.style.display = arOpen && arUnlocked ? 'flex' : 'none';
+    // AR room = normal You-Mix listening plus curation controls
+    panelYoumix.style.display = state.consoleTab === 'youmix' || (arOpen && arUnlocked) ? 'flex' : 'none';
+    if (arOpen && arUnlocked) renderAr(ms);
     if (panelTakes) {
       panelTakes.style.display = state.consoleTab === 'takes' ? 'flex' : 'none';
     }
@@ -1591,6 +1602,121 @@ function init() {
     state.consoleTab = 'catalog';
     stopVocalForMusicChange();
     musicEngine.setSource('catalog');
+    syncConsolePanel();
+  });
+  // ---- AR room: passcode keypad + curation ---------------------------------
+  const AR_HASH = '903a50a1352a9cb9f79cffd3303187e41a3d80675642add2ca607cd8d1b9a51b'; // SHA-256 of passcode
+  const AR_SESSION_KEY = 'studio05_ar_unlocked';
+  const AR_CODE_LEN = 6;
+  let arEntry = '';
+  function isArUnlocked() {
+    try { return sessionStorage.getItem(AR_SESSION_KEY) === '1'; } catch (_) { return false; }
+  }
+  async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  const arDotsEl = document.getElementById('ar-dots');
+  const arMsgEl = document.getElementById('ar-msg');
+  arDotsEl.innerHTML = '<i></i>'.repeat(AR_CODE_LEN);
+  function renderArDots(err = false) {
+    arDotsEl.classList.toggle('err', err);
+    [...arDotsEl.children].forEach((d, i) => d.classList.toggle('on', i < arEntry.length));
+  }
+  async function arSubmit() {
+    let ok = false;
+    try { ok = (await sha256Hex(arEntry)) === AR_HASH; } catch (_) {}
+    if (ok) {
+      try { sessionStorage.setItem(AR_SESSION_KEY, '1'); } catch (_) {}
+      arEntry = '';
+      renderArDots();
+      arMsgEl.textContent = 'Enter passcode';
+      musicEngine.setArMode(true);
+      stopVocalForMusicChange();
+      musicEngine.setSource('youmix');
+    } else {
+      renderArDots(true);
+      arMsgEl.textContent = 'Access denied';
+      setTimeout(() => { arEntry = ''; arMsgEl.textContent = 'Enter passcode'; renderArDots(); }, 700);
+    }
+    syncConsolePanel();
+  }
+  function arPress(k) {
+    if (arEntry.length >= AR_CODE_LEN && k !== 'del' && k !== 'clr') return;
+    if (k === 'clr') arEntry = '';
+    else if (k === 'del') arEntry = arEntry.slice(0, -1);
+    else arEntry += k;
+    renderArDots();
+    if (arEntry.length === AR_CODE_LEN) arSubmit();
+  }
+  document.getElementById('ar-keypad').addEventListener('click', (e) => {
+    const k = e.target.closest('button')?.dataset.k;
+    if (k !== undefined) arPress(k);
+  });
+  // Physical keyboard works on the keypad (captured so digits don't switch cameras)
+  window.addEventListener('keydown', (e) => {
+    if (state.consoleTab !== 'ar' || isArUnlocked() || panelArLock.style.display === 'none') return;
+    if (/^[0-9]$/.test(e.key)) arPress(e.key);
+    else if (e.key === 'Backspace') arPress('del');
+    else if (e.key === 'Escape') arPress('clr');
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+
+  const btnArUp = document.getElementById('btn-ar-up');
+  const btnArDown = document.getElementById('btn-ar-down');
+  const arPicksEl = document.getElementById('ar-picks');
+  const arStatsEl = document.getElementById('ar-stats');
+  let renderedArSig = '';
+  function renderAr(ms) {
+    const canRate = ms.source === 'youmix' && Boolean(ms.currentBeat);
+    btnArUp.disabled = !canRate;
+    btnArDown.disabled = !canRate;
+    btnArUp.classList.toggle('on', Boolean(ms.currentIsPick));
+    arStatsEl.textContent = `${ms.picks.length} picks · ${ms.blockedCount} filtered out · ${ms.heardCount} heard`;
+    const sig = ms.picks.map((p) => p.id).join(',');
+    if (sig === renderedArSig) return;
+    renderedArSig = sig;
+    arPicksEl.innerHTML = '';
+    if (!ms.picks.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cp-row-meta';
+      empty.textContent = 'No picks yet. Thumbs up a beat to add it.';
+      arPicksEl.appendChild(empty);
+      return;
+    }
+    ms.picks.forEach((p) => {
+      const row = document.createElement('div');
+      row.className = 'cp-row';
+      row.style.cursor = 'pointer';
+      row.title = 'Click to remove from Editor\'s Picks';
+      row.textContent = `${p.title} · ${p.bpm || ''} BPM`;
+      row.addEventListener('click', () => musicEngine.removePick(p.id));
+      arPicksEl.appendChild(row);
+    });
+  }
+  btnArUp.addEventListener('click', () => musicEngine.arThumbsUp());
+  btnArDown.addEventListener('click', () => musicEngine.arThumbsDown());
+  document.getElementById('btn-ar-export').addEventListener('click', async (e) => {
+    const json = musicEngine.exportCuration();
+    try { await navigator.clipboard.writeText(json); e.target.textContent = 'Copied!'; }
+    catch (_) { window.prompt('Copy curation JSON:', json); }
+    setTimeout(() => { e.target.textContent = 'Copy curation JSON'; }, 1500);
+  });
+  document.getElementById('btn-ar-lock').addEventListener('click', () => {
+    try { sessionStorage.removeItem(AR_SESSION_KEY); } catch (_) {}
+    musicEngine.setArMode(false);
+    state.consoleTab = 'youmix';
+    syncConsolePanel();
+  });
+  tabAr.addEventListener('click', () => {
+    state.consoleTab = 'ar';
+    if (isArUnlocked()) {
+      stopVocalForMusicChange();
+      musicEngine.setSource('youmix');
+      musicEngine.setArMode(true);
+    }
     syncConsolePanel();
   });
   tabYoumix.addEventListener('click', () => {

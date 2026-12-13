@@ -518,7 +518,7 @@ function renderStudioHtml(studio, bundledJs) {
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -734,6 +734,21 @@ function renderStudioHtml(studio, bundledJs) {
     color: #828a97;
     white-space: nowrap;
   }
+  .ar-lock { flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; }
+  .ar-dots { display: flex; gap: 10px; justify-content: center; margin: 4px 0; }
+  .ar-dots i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4a36a; background: transparent; transition: background .12s; }
+  .ar-dots i.on { background: #d4a36a; }
+  .ar-dots.err i { border-color: #ef5944; background: #ef5944; }
+  .ar-msg { text-align: center; font-size: 11px; color: #8f97a4; min-height: 14px; }
+  .ar-keypad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; }
+  .ar-keypad button { height: 42px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f3e4cf; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .ar-keypad button:hover { border-color: #d4a36a; }
+  .ar-keypad button.alt { font-size: 11px; color: #8f97a4; }
+  .ar-actions { display: flex; gap: 8px; }
+  .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
+  .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+  .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 10px;
@@ -1203,19 +1218,20 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog</button>
       <button id="tab-favorites" class="cp-tab" type="button" data-source="favorites">&#9733; Favorites (0)</button>
       <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
+      <button id="tab-ar" class="cp-tab" type="button" data-source="ar" title="A&amp;R room (passcode)">&#128274; AR</button>
     </div>
 
     <div class="cp-now">
       <div class="cp-np-top">
         <div class="cp-badges">
           <span id="np-source" class="cp-badge">YOU-MIX BEATS</span>
-          <span id="np-bpm" class="cp-badge bpm">140 BPM</span>
+          <span id="np-bpm" class="cp-badge bpm">130 BPM</span>
         </div>
         <div id="np-bars" class="cp-bars">
           <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
         </div>
       </div>
-      <div id="np-title" class="cp-track-title">Ready (TRAP · 140 BPM)</div>
+      <div id="np-title" class="cp-track-title">Ready (HIP HOP · 130 BPM)</div>
       <div id="np-artist" class="cp-track-artist">Instrumental Beats Engine</div>
       <div id="np-status" class="cp-status"></div>
 
@@ -1257,7 +1273,7 @@ function renderStudioHtml(studio, bundledJs) {
           <div class="cp-bpm-box">
             <button id="btn-bpm-dec" class="cp-tbtn" type="button">-10</button>
             <div class="cp-bpm-center">
-              <div id="youmix-bpm-val" class="cp-bpm-main">140 BPM</div>
+              <div id="youmix-bpm-val" class="cp-bpm-main">130 BPM</div>
               <div id="youmix-bpm-range" class="cp-bpm-sub">Random beat within 135–145 BPM</div>
             </div>
             <button id="btn-bpm-inc" class="cp-tbtn" type="button">+10</button>
@@ -1276,6 +1292,33 @@ function renderStudioHtml(studio, bundledJs) {
             </div>
           </div>
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
+        </div>
+      </div>
+
+      <div id="panel-ar-lock" class="ar-lock" style="display:none;">
+        <div class="cp-section-label" style="text-align:center;">A&amp;R ROOM &middot; RESTRICTED</div>
+        <div id="ar-dots" class="ar-dots" aria-label="Passcode entry"></div>
+        <div id="ar-msg" class="ar-msg">Enter passcode</div>
+        <div id="ar-keypad" class="ar-keypad">
+          <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+          <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+          <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+          <button type="button" data-k="clr" class="alt">CLR</button><button type="button" data-k="0">0</button><button type="button" data-k="del" class="alt">&#9003;</button>
+        </div>
+      </div>
+
+      <div id="panel-ar" style="display:none; flex-direction:column; gap:8px;">
+        <div class="cp-section-label">A&amp;R ROOM &middot; Curate the catalog</div>
+        <div class="ar-actions">
+          <button id="btn-ar-up" class="ar-thumb up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Editor's Pick</button>
+          <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
+        </div>
+        <div id="ar-stats" class="cp-row-meta"></div>
+        <div class="cp-section-label">Editor's Picks</div>
+        <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
+        <div class="ar-actions">
+          <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
+          <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
         </div>
       </div>
 

@@ -378,11 +378,12 @@
     display: none;
     flex-direction: column;
     border-radius: 12px;
-    background: rgba(11, 13, 18, 0.86);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    /* No backdrop-filter: blurring the live WebGL canvas every frame starves the GPU/main thread
+       and causes audio (YouTube stream) rebuffering, worse the larger the panel is. */
+    background: rgba(11, 13, 18, 0.95);
     border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    contain: layout paint;
     z-index: 22;
     overflow: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease;
@@ -427,7 +428,7 @@
 
   .cp-tabs {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 5px;
     padding: 10px 14px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -643,6 +644,21 @@
     color: #828a97;
     white-space: nowrap;
   }
+  .ar-lock { flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; }
+  .ar-dots { display: flex; gap: 10px; justify-content: center; margin: 4px 0; }
+  .ar-dots i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #d4a36a; background: transparent; transition: background .12s; }
+  .ar-dots i.on { background: #d4a36a; }
+  .ar-dots.err i { border-color: #ef5944; background: #ef5944; }
+  .ar-msg { text-align: center; font-size: 11px; color: #8f97a4; min-height: 14px; }
+  .ar-keypad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; }
+  .ar-keypad button { height: 42px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f3e4cf; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .ar-keypad button:hover { border-color: #d4a36a; }
+  .ar-keypad button.alt { font-size: 11px; color: #8f97a4; }
+  .ar-actions { display: flex; gap: 8px; }
+  .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
+  .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+  .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 10px;
@@ -719,11 +735,9 @@
     display: none;
     flex-direction: column;
     border-radius: 12px;
-    background: rgba(11, 13, 18, 0.88);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: rgba(11, 13, 18, 0.95);
     border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     z-index: 23;
     overflow: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease;
