@@ -396,6 +396,7 @@ function init() {
     } else {
       renderer.render(scene, camera);
     }
+    updateWorldTags();
   }
 
   function requestRender({ instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
@@ -640,6 +641,10 @@ function init() {
   function toggleUI(force) {
     state.uiHidden = typeof force === 'boolean' ? force : !state.uiHidden;
     document.body.classList.toggle('ui-hidden', state.uiHidden);
+    if (!state.uiHidden) {
+      resetJoystick();
+    }
+    updateWorldTags();
     requestRender();
     syncHUD();
   }
@@ -2250,6 +2255,7 @@ function init() {
   });
   window.addEventListener('blur', () => {
     keysDown.clear();
+    resetJoystick();
     stopKeyboardWalk();
   });
 
@@ -2257,8 +2263,278 @@ function init() {
   const camRight = new THREE.Vector3();
   const upVec = new THREE.Vector3(0, 1, 0);
 
-  function handleKeyboardWalk(dt) {
+  // Hidden-HUD Virtual Joystick (pointer/touch steering circle)
+  const vjoyEl = document.getElementById('vjoy');
+  const vjoyKnobEl = document.getElementById('vjoy-knob');
+  const vjoyState = { active: false, pointerId: null, x: 0, y: 0, maxR: 34 };
+
+  function applyJoystickVisual() {
+    if (!vjoyEl || !vjoyKnobEl) return;
+    const px = vjoyState.x * vjoyState.maxR;
+    const py = vjoyState.y * vjoyState.maxR;
+    vjoyKnobEl.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+    vjoyEl.classList.toggle('active', vjoyState.active);
+    const gx = 50 + vjoyState.x * 46;
+    const gy = 50 + vjoyState.y * 46;
+    vjoyEl.style.setProperty('--gx', `${gx.toFixed(1)}%`);
+    vjoyEl.style.setProperty('--gy', `${gy.toFixed(1)}%`);
+  }
+
+  function resetJoystick() {
+    vjoyState.active = false;
+    vjoyState.pointerId = null;
+    vjoyState.x = 0;
+    vjoyState.y = 0;
+    applyJoystickVisual();
     if (keysDown.size === 0) {
+      stopKeyboardWalk();
+    }
+  }
+
+  function updateJoystickFromPointer(e) {
+    if (!vjoyEl) return;
+    const rect = vjoyEl.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    vjoyState.maxR = Math.max(24, rect.width * 0.30);
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, vjoyState.maxR);
+    if (dist > 1e-4) {
+      vjoyState.x = (dx / dist) * (clamped / vjoyState.maxR);
+      vjoyState.y = (dy / dist) * (clamped / vjoyState.maxR);
+    } else {
+      vjoyState.x = 0;
+      vjoyState.y = 0;
+    }
+    applyJoystickVisual();
+  }
+
+  if (vjoyEl) {
+    vjoyEl.addEventListener('pointerdown', (e) => {
+      if (!state.uiHidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      vjoyState.active = true;
+      vjoyState.pointerId = e.pointerId;
+      try { vjoyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoystickFromPointer(e);
+      if (slowMode) {
+        handleKeyboardWalk(0.08);
+        requestRender({ refreshShadows: true });
+      }
+    });
+    vjoyEl.addEventListener('pointermove', (e) => {
+      if (!vjoyState.active || e.pointerId !== vjoyState.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateJoystickFromPointer(e);
+      if (slowMode) {
+        handleKeyboardWalk(0.08);
+        requestRender({ refreshShadows: true });
+      }
+    });
+    const endJoy = (e) => {
+      if (e.pointerId !== vjoyState.pointerId) return;
+      e.stopPropagation();
+      resetJoystick();
+    };
+    vjoyEl.addEventListener('pointerup', endJoy);
+    vjoyEl.addEventListener('pointercancel', endJoy);
+    vjoyEl.addEventListener('lostpointercapture', () => {
+      if (vjoyState.active) resetJoystick();
+    });
+  }
+
+  // Hidden-HUD Smart World-Space Action Tags
+  const worldTagsLayer = document.getElementById('world-tags');
+  const tagProjVec = new THREE.Vector3();
+  const WORLD_TAG_DEFS = [
+    {
+      id: 'lounge',
+      pos: new THREE.Vector3(ANCHORS.lounge.x, 1.18, ANCHORS.lounge.z),
+      charPos: new THREE.Vector2(ANCHORS.lounge.x, ANCHORS.lounge.z),
+      maxDist: 10.5,
+      isVisible: () => true,
+      getLabel: () => (character.getMode() === 'lounge' || character.getActivePose() === 'lounge' ? 'Stand' : 'Sit'),
+      isActive: () => character.getMode() === 'lounge' || character.getActivePose() === 'lounge',
+      isLocked: () => false,
+      onClick: () => {
+        const active = character.getMode() === 'lounge' || character.getActivePose() === 'lounge';
+        setCharacterMode(active ? 'walk' : 'lounge', { moveCamera: !active });
+      },
+    },
+    {
+      id: 'console',
+      pos: new THREE.Vector3(ANCHORS.console.x, 1.46, -1.62),
+      charPos: new THREE.Vector2(ANCHORS.console.x, ANCHORS.console.z),
+      maxDist: 10.5,
+      isVisible: () => true,
+      getLabel: () => {
+        if (character.isSeatedAtConsole() || character.getMode() === 'console') {
+          return 'Stand';
+        }
+        return 'Mix';
+      },
+      isActive: () => character.isSeatedAtConsole() || character.getMode() === 'console',
+      isLocked: () => false,
+      onClick: () => {
+        const active = character.isSeatedAtConsole() || character.getMode() === 'console';
+        setCharacterMode(active ? 'walk' : 'console', { moveCamera: !active });
+      },
+    },
+    {
+      id: 'perform',
+      pos: new THREE.Vector3(ANCHORS.perform.x + 0.35, 1.56, ANCHORS.perform.z),
+      charPos: new THREE.Vector2(ANCHORS.perform.x, ANCHORS.perform.z),
+      maxDist: 10.5,
+      isVisible: () => true,
+      getLabel: () => (character.getMode() === 'perform' || character.getActivePose() === 'perform' ? 'Exit Booth' : 'Perform'),
+      isActive: () => character.getMode() === 'perform' || character.getActivePose() === 'perform',
+      isLocked: () => false,
+      onClick: () => {
+        const active = character.getMode() === 'perform' || character.getActivePose() === 'perform';
+        setCharacterMode(active ? 'walk' : 'perform', { moveCamera: !active });
+      },
+    },
+    {
+      id: 'ar-door',
+      pos: new THREE.Vector3(AR_ROOM.wallX - 0.12, 1.46, (AR_ROOM.doorZ0 + AR_ROOM.doorZ1) * 0.5),
+      charPos: new THREE.Vector2(ANCHORS.arDoorOutside.x, ANCHORS.arDoorOutside.z),
+      maxDist: 10.5,
+      isVisible: () => !arRoom.isOpen(),
+      getLabel: () => 'A&R Door',
+      isActive: () => false,
+      isLocked: () => true,
+      onClick: () => openArDoorModal(),
+    },
+    {
+      id: 'ar-desk',
+      pos: new THREE.Vector3(ANCHORS.ar.x, 1.38, ANCHORS.ar.z - 0.36),
+      charPos: new THREE.Vector2(ANCHORS.ar.x, ANCHORS.ar.z),
+      maxDist: 10.5,
+      isVisible: () => arRoom.isOpen(),
+      getLabel: () => (character.isSeatedAtAr() || character.getMode() === 'ar' ? 'Stand' : 'A&R Seat'),
+      isActive: () => character.isSeatedAtAr() || character.getMode() === 'ar',
+      isLocked: () => false,
+      onClick: () => {
+        const active = character.isSeatedAtAr() || character.getMode() === 'ar';
+        setCharacterMode(active ? 'walk' : 'ar', { moveCamera: !active });
+      },
+    },
+  ];
+
+  const worldTagNodes = new Map();
+  if (worldTagsLayer) {
+    WORLD_TAG_DEFS.forEach((def) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'world-tag';
+      btn.dataset.tagId = def.id;
+      const pill = document.createElement('span');
+      pill.className = 'wt-pill';
+      const dot = document.createElement('span');
+      dot.className = 'wt-dot';
+      const text = document.createElement('span');
+      text.className = 'wt-text';
+      text.textContent = def.getLabel();
+      pill.append(dot, text);
+      const stem = document.createElement('span');
+      stem.className = 'wt-stem';
+      const anchor = document.createElement('span');
+      anchor.className = 'wt-anchor';
+      btn.append(pill, stem, anchor);
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        def.onClick();
+        updateWorldTags();
+      });
+      worldTagsLayer.appendChild(btn);
+      worldTagNodes.set(def.id, { btn, text });
+    });
+  }
+
+  function updateWorldTags() {
+    if (!worldTagsLayer || !state.uiHidden) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const cp = character.getPosition();
+
+    // Find closest visible tag to the character so we can highlight it cleanly
+    let nearestId = null;
+    let nearestDist = Infinity;
+    const tagData = [];
+
+    for (let i = 0; i < WORLD_TAG_DEFS.length; i++) {
+      const def = WORLD_TAG_DEFS[i];
+      const node = worldTagNodes.get(def.id);
+      if (!node) continue;
+      if (!def.isVisible()) {
+        node.btn.classList.remove('visible', 'near', 'active', 'locked');
+        node.btn.style.opacity = '0';
+        continue;
+      }
+
+      const dChar = Math.hypot(cp.x - def.charPos.x, cp.z - def.charPos.y);
+      const dCam = camera.position.distanceTo(def.pos);
+      if (dCam > def.maxDist) {
+        node.btn.classList.remove('visible', 'near', 'active', 'locked');
+        node.btn.style.opacity = '0';
+        continue;
+      }
+
+      tagProjVec.copy(def.pos).project(camera);
+      if (tagProjVec.z < -1 || tagProjVec.z > 1) {
+        node.btn.classList.remove('visible', 'near', 'active', 'locked');
+        node.btn.style.opacity = '0';
+        continue;
+      }
+
+      const sx = (tagProjVec.x * 0.5 + 0.5) * w;
+      const sy = (-tagProjVec.y * 0.5 + 0.5) * h;
+      if (sx < 44 || sx > w - 44 || sy < 44 || sy > h - 36) {
+        node.btn.classList.remove('visible', 'near', 'active', 'locked');
+        node.btn.style.opacity = '0';
+        continue;
+      }
+
+      const isActive = def.isActive();
+      const isLocked = def.isLocked();
+      if (dChar < nearestDist && dChar < 3.6) {
+        nearestDist = dChar;
+        nearestId = def.id;
+      }
+      tagData.push({ def, node, sx, sy, dChar, dCam, isActive, isLocked });
+    }
+
+    // Apply transforms, labels, and distance-aware opacity
+    for (let i = 0; i < tagData.length; i++) {
+      const { def, node, sx, sy, dCam, isActive, isLocked } = tagData[i];
+      const nextLabel = def.getLabel();
+      if (node.text.textContent !== nextLabel) node.text.textContent = nextLabel;
+
+      const isNear = isActive || def.id === nearestId;
+      node.btn.classList.add('visible');
+      node.btn.classList.toggle('near', isNear);
+      node.btn.classList.toggle('active', isActive);
+      node.btn.classList.toggle('locked', isLocked);
+
+      const distFade = THREE.MathUtils.clamp(1.15 - dCam / def.maxDist, 0.35, 1);
+      const opacity = isActive ? 0.96 : isNear ? Math.max(0.84, distFade) : Math.min(0.68, distFade * 0.8);
+      node.btn.style.opacity = opacity.toFixed(2);
+      // Anchor bottom center dot right at (sx, sy)
+      node.btn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
+  }
+
+  function handleKeyboardWalk(dt) {
+    const joyMag = vjoyState.active ? Math.hypot(vjoyState.x, vjoyState.y) : 0;
+    const joyActive = joyMag > 0.12;
+    if (keysDown.size === 0 && !joyActive) {
       stopKeyboardWalk();
       return false;
     }
@@ -2285,6 +2561,11 @@ function init() {
     if (keysDown.has('a') || keysDown.has('arrowleft')) {
       mx -= camRight.x;
       mz -= camRight.z;
+    }
+    if (joyActive) {
+      // Push up (negative screen y) moves forward along camera direction
+      mx += camRight.x * vjoyState.x - camForward.x * vjoyState.y;
+      mz += camRight.z * vjoyState.x - camForward.z * vjoyState.y;
     }
 
     if (mx !== 0 || mz !== 0) {
@@ -2507,6 +2788,7 @@ function init() {
     } else {
       renderer.render(scene, camera);
     }
+    updateWorldTags();
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);

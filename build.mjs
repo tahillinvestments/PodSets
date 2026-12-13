@@ -372,6 +372,225 @@ function renderStudioHtml(studio, bundledJs) {
     pointer-events: auto;
   }
 
+  /* Hidden-HUD Virtual Joystick (Game Control Circle) */
+  .vjoy {
+    position: fixed;
+    left: max(28px, env(safe-area-inset-left, 0px) + 16px);
+    bottom: max(28px, env(safe-area-inset-bottom, 0px) + 16px);
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    z-index: 24;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.92);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body.ui-hidden .vjoy {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+  .vjoy-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(10, 12, 16, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .vjoy.active .vjoy-ring {
+    background: rgba(10, 12, 16, 0.46);
+    border-color: rgba(56, 217, 245, 0.42);
+  }
+  .vjoy-tick {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 1px;
+    pointer-events: none;
+  }
+  .vjoy-tick.n { top: 8px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+  .vjoy-tick.s { bottom: 8px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+  .vjoy-tick.w { left: 8px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+  .vjoy-tick.e { right: 8px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+  .vjoy-glow {
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(56, 217, 245, 0.34), transparent 58%);
+    transition: opacity 0.18s ease;
+  }
+  .vjoy.active .vjoy-glow { opacity: 1; }
+  .vjoy-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+    background: rgba(236, 231, 223, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    pointer-events: none;
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
+    will-change: transform;
+  }
+  .vjoy.active .vjoy-knob {
+    transition: background 0.15s ease, border-color 0.15s ease;
+    background: rgba(56, 217, 245, 0.28);
+    border-color: rgba(56, 217, 245, 0.78);
+  }
+  .vjoy-hint {
+    position: absolute;
+    left: 50%;
+    bottom: -19px;
+    transform: translateX(-50%);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: rgba(236, 231, 223, 0.45);
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Hidden-HUD Smart World-Space Action Tags */
+  .world-tags-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 18;
+    opacity: 0;
+    transition: opacity 0.28s ease;
+    overflow: hidden;
+  }
+  body.ui-hidden .world-tags-layer {
+    opacity: 1;
+  }
+  .world-tag {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: #efeae2;
+    cursor: pointer;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate3d(-9999px, -9999px, 0);
+    will-change: transform, opacity;
+    transition: opacity 0.22s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body.ui-hidden .world-tag.visible {
+    pointer-events: auto;
+  }
+  .wt-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(10, 12, 16, 0.46);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(244, 239, 232, 0.90);
+    white-space: nowrap;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  }
+  .wt-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+    transition: background 0.18s ease, box-shadow 0.18s ease;
+  }
+  .wt-stem {
+    width: 1px;
+    height: 14px;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.06));
+    pointer-events: none;
+  }
+  .wt-anchor {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.50);
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  .world-tag.near .wt-pill {
+    background: rgba(12, 16, 22, 0.64);
+    border-color: rgba(56, 217, 245, 0.52);
+    color: #ffffff;
+  }
+  .world-tag.near .wt-dot {
+    background: #38d9f5;
+    box-shadow: 0 0 8px rgba(56, 217, 245, 0.8);
+  }
+  .world-tag.near .wt-stem {
+    background: linear-gradient(to bottom, rgba(56, 217, 245, 0.55), rgba(56, 217, 245, 0.10));
+  }
+  .world-tag.near .wt-anchor {
+    background: #38d9f5;
+  }
+  .world-tag.active .wt-pill {
+    background: rgba(56, 217, 245, 0.20);
+    border-color: rgba(56, 217, 245, 0.78);
+    color: #ffffff;
+  }
+  .world-tag.active .wt-dot {
+    background: #38d9f5;
+    box-shadow: 0 0 10px rgba(56, 217, 245, 0.95);
+  }
+  .world-tag.locked .wt-dot {
+    background: #d4a36a;
+  }
+  .world-tag.locked.near .wt-pill {
+    border-color: rgba(212, 163, 106, 0.68);
+  }
+  .world-tag:hover .wt-pill,
+  .world-tag:focus-visible .wt-pill {
+    background: rgba(12, 16, 22, 0.80);
+    border-color: rgba(56, 217, 245, 0.85);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+  .world-tag:focus-visible { outline: none; }
+  .world-tag:active .wt-pill { transform: scale(0.95); }
+
+  body.perf-lite .vjoy-ring,
+  body.perf-lite .wt-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(10, 12, 16, 0.68);
+  }
+
   body.perf-lite .brand-card,
   body.perf-lite .hint-chip,
   body.perf-lite .icon-btn,
@@ -1118,6 +1337,24 @@ function renderStudioHtml(studio, bundledJs) {
     z-index: 1;
   }
 
+  @media (pointer: coarse) {
+    .vjoy {
+      width: 122px;
+      height: 122px;
+      left: max(20px, env(safe-area-inset-left, 0px) + 12px);
+      bottom: max(28px, env(safe-area-inset-bottom, 0px) + 18px);
+    }
+    .vjoy-knob {
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 0 -24px;
+    }
+    .wt-pill {
+      min-height: 36px;
+      padding: 7px 13px;
+      font-size: 12px;
+    }
+  }
   @media (max-width: 1020px) {
     .hint-chip { display: none; }
     .dock-label { display: none; }
@@ -1209,6 +1446,10 @@ function renderStudioHtml(studio, bundledJs) {
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
     body:has(.dock.open) .ar-quick-vote { display: none; }
+    .vjoy { left: 18px; bottom: 26px; width: 102px; height: 102px; }
+    .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+    .wt-pill { padding: 5px 9px; font-size: 10.5px; }
+    .wt-stem { height: 10px; }
   }
 </style>
 </head>
@@ -1547,6 +1788,19 @@ function renderStudioHtml(studio, bundledJs) {
   </aside>
 
   <div id="yt-beats-host"></div>
+
+  <div id="world-tags" class="world-tags-layer" aria-label="Interactive studio actions"></div>
+
+  <div id="vjoy" class="vjoy" role="application" aria-label="Character movement joystick">
+    <div class="vjoy-ring"></div>
+    <div class="vjoy-glow"></div>
+    <span class="vjoy-tick n"></span>
+    <span class="vjoy-tick s"></span>
+    <span class="vjoy-tick w"></span>
+    <span class="vjoy-tick e"></span>
+    <div id="vjoy-knob" class="vjoy-knob"></div>
+    <span class="vjoy-hint">Move</span>
+  </div>
   ` : ''}
 
   <div class="dock-wrap">
