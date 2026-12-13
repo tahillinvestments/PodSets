@@ -722,35 +722,60 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
   }
 
-  // If the YT player stays in BUFFERING (common right after a load on desktop), nudge it by
-  // re-seeking to the current position, which forces a fresh range request.
+  // Gentle stall recovery: wait for normal buffering to complete before intervening.
+  // Calling seekTo() too early cancels the in-flight range request and causes rebuffering loops
+  // on desktop browsers. Only nudge with playVideo() first, then one seekTo() if truly stuck.
   let stallTimer = null;
   let stallNudges = 0;
+  let stallStartTime = 0;
+  let stallStartPos = 0;
+  function clearStallWatchdog() {
+    if (stallTimer) {
+      clearInterval(stallTimer);
+      stallTimer = null;
+    }
+    stallNudges = 0;
+  }
   function startStallWatchdog() {
     if (stallTimer) return;
     stallNudges = 0;
+    stallStartTime = performance.now();
+    try { stallStartPos = ytPlayer?.getCurrentTime?.() || ytPollLastTime || 0; } catch (_) { stallStartPos = ytPollLastTime || 0; }
     stallTimer = setInterval(() => {
       const YTState = window.YT?.PlayerState || { PLAYING: 1, BUFFERING: 3 };
       let st;
-      try { st = ytPlayer && ytPlayer.getPlayerState(); } catch (_) {}
-      if (st !== YTState.BUFFERING || state.source !== 'youmix') {
-        clearInterval(stallTimer);
-        stallTimer = null;
-        return;
-      }
-      if (stallNudges >= 3) {
-        clearInterval(stallTimer);
-        stallTimer = null;
-        return;
-      }
-      stallNudges++;
+      let curT = 0;
       try {
-        markExpectedSeek(3000);
-        const t = ytPlayer.getCurrentTime() || ytPollLastTime || 0;
-        ytPlayer.seekTo(t, true);
-        if (state.isPlaying || wantAutoplayAfterReady) ytPlayer.playVideo();
+        st = ytPlayer && ytPlayer.getPlayerState();
+        curT = ytPlayer && typeof ytPlayer.getCurrentTime === 'function' ? (ytPlayer.getCurrentTime() || 0) : 0;
       } catch (_) {}
-    }, 2500);
+      if (st !== YTState.BUFFERING || state.source !== 'youmix' || !state.isPlaying) {
+        clearStallWatchdog();
+        return;
+      }
+      // If playback position actually moved, reset the watchdog instead of interrupting it
+      if (curT > stallStartPos + 0.25) {
+        stallStartPos = curT;
+        stallStartTime = performance.now();
+        stallNudges = 0;
+        return;
+      }
+      const elapsed = performance.now() - stallStartTime;
+      if (stallNudges === 0 && elapsed >= 6000) {
+        stallNudges = 1;
+        try {
+          if (state.isPlaying || wantAutoplayAfterReady) ytPlayer.playVideo();
+        } catch (_) {}
+      } else if (stallNudges === 1 && elapsed >= 14000) {
+        stallNudges = 2;
+        try {
+          markExpectedSeek(4000);
+          ytPlayer.seekTo(curT || ytPollLastTime || 0, true);
+          if (state.isPlaying || wantAutoplayAfterReady) ytPlayer.playVideo();
+        } catch (_) {}
+        clearStallWatchdog();
+      }
+    }, 2000);
   }
 
   function ensureYouTubePlayer(initialVideoId) {
@@ -793,6 +818,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             if (state.source !== 'youmix') return;
             const YTState = window.YT?.PlayerState || { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
             if (e.data === YTState.PLAYING) {
+              clearStallWatchdog();
               errorRetryCount = 0;
               state.isLoading = false;
               state.isPlaying = true;
@@ -805,10 +831,12 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
               } catch (_) {}
               emitChange();
             } else if (e.data === YTState.PAUSED) {
+              clearStallWatchdog();
               state.isLoading = false;
               state.isPlaying = false;
               emitChange();
             } else if (e.data === YTState.ENDED) {
+              clearStallWatchdog();
               state.isPlaying = false;
               if (state.activated) {
                 nextTrack();
@@ -818,7 +846,6 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             } else if (e.data === YTState.BUFFERING) {
               state.isLoading = true;
               emitChange();
-              try { ytPlayer.setPlaybackQuality('tiny'); } catch (_) {}
               startStallWatchdog();
             }
           },
@@ -851,6 +878,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   }
 
   function pauseYouTubeInternal() {
+    clearStallWatchdog();
     wantAutoplayAfterReady = false;
     if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
       try {
@@ -1266,6 +1294,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   }
 
   function clearYouMixQueue() {
+    clearStallWatchdog();
     beatLoadSeq++;
     state.sessionHistory = [];
     state.historyIndex = -1;
@@ -1530,6 +1559,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   };
 
   let lastTelemetryTime = 0;
+  let lastYtBridgePollMs = 0;
 
   function getTelemetry(nowSec) {
     const dt = lastTelemetryTime > 0 ? Math.min(0.08, Math.max(0.001, nowSec - lastTelemetryTime)) : 0.016;
@@ -1558,14 +1588,16 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         telemetry.currentTime = 0;
         telemetry.duration = 0;
       } else {
-        if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && telemetry.playing) {
+        const nowMs = performance.now();
+        if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && telemetry.playing && nowMs - lastYtBridgePollMs >= 250) {
+          lastYtBridgePollMs = nowMs;
           try {
             const ytT = ytPlayer.getCurrentTime();
             if (typeof ytT === 'number' && !Number.isNaN(ytT)) {
               checkStuckLoop(ytT);
               if (Math.abs(ytT - ytPollLastTime) > 0.01) {
                 ytPollLastTime = ytT;
-                ytPollTimestamp = performance.now();
+                ytPollTimestamp = nowMs;
               }
             }
             const ytD = ytPlayer.getDuration();
@@ -1574,7 +1606,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             }
           } catch (_) {}
         }
-        const interpOffset = telemetry.playing ? (performance.now() - ytPollTimestamp) * 0.001 : 0;
+        const interpOffset = telemetry.playing ? (nowMs - ytPollTimestamp) * 0.001 : 0;
         state.currentTime = Math.min(state.duration || 300, ytPollLastTime + Math.max(0, Math.min(0.35, interpOffset)));
         telemetry.currentTime = state.currentTime;
         telemetry.duration = state.duration || 180;

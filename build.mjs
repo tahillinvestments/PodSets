@@ -150,9 +150,7 @@ function renderStudioHtml(studio, bundledJs) {
     align-items: center;
     gap: 16px;
     padding: 10px 16px;
-    background: rgba(12, 14, 18, 0.72);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgba(12, 14, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
   }
@@ -219,9 +217,7 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 3px;
     padding: 3px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(12, 14, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
   .switch-link {
@@ -245,9 +241,7 @@ function renderStudioHtml(studio, bundledJs) {
   .hint-chip {
     padding: 7px 12px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.64);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(12, 14, 18, 0.88);
     border: 1px solid rgba(255, 255, 255, 0.07);
     font-size: 11px;
     color: #8b919c;
@@ -256,9 +250,7 @@ function renderStudioHtml(studio, bundledJs) {
   .icon-btn {
     padding: 7px 12px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(12, 14, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.09);
     color: #c9c4bc;
     font-size: 11px;
@@ -288,9 +280,7 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 6px;
     padding: 7px 10px;
     border-radius: 12px;
-    background: rgba(12, 14, 18, 0.78);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: rgba(12, 14, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
     overflow-x: auto;
@@ -409,9 +399,7 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 5px;
     padding: 6px 10px;
     border-radius: 12px;
-    background: rgba(12, 14, 18, 0.80);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: rgba(12, 14, 18, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
     max-width: calc(100vw - 24px);
@@ -1116,9 +1104,12 @@ function renderStudioHtml(studio, bundledJs) {
     right: 0;
     width: 200px;
     height: 200px;
-    opacity: 0.001;
+    opacity: 0.01;
     pointer-events: none;
-    z-index: -1;
+    overflow: hidden;
+    /* Keep above #canvas-wrap (z-index: auto) so desktop Chromium doesn't occlusion-throttle
+       the YouTube iframe behind the full-screen WebGL canvas; below all HUD layers (20+). */
+    z-index: 1;
   }
 
   @media (max-width: 1020px) {
