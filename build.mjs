@@ -1355,6 +1355,11 @@ function renderStudioHtml(studio, bundledJs) {
       font-size: 12px;
     }
   }
+  @media (pointer: coarse) and (orientation: portrait) {
+    body.ui-hidden .ar-quick-vote {
+      bottom: calc(max(28px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
+    }
+  }
   @media (max-width: 1020px) {
     .hint-chip { display: none; }
     .dock-label { display: none; }
@@ -1442,7 +1447,12 @@ function renderStudioHtml(studio, bundledJs) {
     .char-dock > .pill-btn { min-height: 34px; padding: 6px 2px; }
     /* Studio Controls drawer takes the bottom sheet while open; character actions return when it closes */
     body:has(.dock.open) .char-dock { display: none; }
-    .ar-quick-vote { bottom: 164px; padding: 6px 8px; gap: 6px; }
+    .ar-quick-vote,
+    body.ui-hidden .ar-quick-vote {
+      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
+      padding: 6px 8px;
+      gap: 6px;
+    }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
     body:has(.dock.open) .ar-quick-vote { display: none; }
