@@ -1073,7 +1073,7 @@ function init() {
         trackKey = `catalog:${tr.id || tr.title}`;
         payload = {
           title: tr.title,
-          artist: tr.artist || 'Troy Hill',
+          artist: tr.artist || 'HV Music',
           bpm: tr.bpm || 100,
         };
       } else if (ms.currentBeat) {
@@ -1192,7 +1192,7 @@ function init() {
     const tr = ms.catalogTrack || HV_CATALOG[0];
     if (hvBpmEl) hvBpmEl.textContent = `${tr?.bpm || 100} BPM`;
     if (hvTitleEl) hvTitleEl.textContent = tr?.title || 'Select an HV Track';
-    if (hvArtistEl) hvArtistEl.textContent = tr ? `${tr.artist || 'Troy Hill'} · HV Lab` : 'Troy Hill · HV Lab';
+    if (hvArtistEl) hvArtistEl.textContent = tr ? `${tr.artist || 'HV Music'} · HV Lab` : 'HV Music · HV Lab';
     if (btnHvPlay) btnHvPlay.textContent = isCat && ms.isPlaying ? 'Pause' : 'Play';
     if (btnHvPrev) btnHvPrev.disabled = isCat ? !ms.canGoPrev : false;
     if (hvVolSlider) hvVolSlider.value = String(Math.round(ms.volume * 100));
@@ -1654,7 +1654,7 @@ function init() {
       npSourceEl.textContent = 'HV CATALOG';
       npBpmEl.textContent = `${tr?.bpm || 100} BPM`;
       npTitleEl.textContent = tr?.title || 'Select Track';
-      npArtistEl.textContent = tr?.artist || 'Troy Hill';
+      npArtistEl.textContent = tr?.artist || 'HV Music';
       btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
       btnPlay.disabled = false;
       btnPrev.disabled = !ms.canGoPrev;

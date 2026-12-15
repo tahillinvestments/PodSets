@@ -1641,7 +1641,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         downbeatOffset: tr?.downbeatOffset || 0,
         trackId: tr?.id || '',
         title: tr?.title || 'HV Catalog',
-        artist: tr?.artist || 'Troy Hill',
+        artist: tr?.artist || 'HV Music',
         genre: 'catalog',
         targetBpm: tr?.bpm || 100,
         isAdvancing,
@@ -1832,7 +1832,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (state.source === 'catalog') {
       const tr = state.catalogTrack || HV_CATALOG[0];
       telemetry.title = tr?.title || 'HV Catalog';
-      telemetry.artist = tr?.artist || 'Troy Hill';
+      telemetry.artist = tr?.artist || 'HV Music';
       telemetry.bpm = tr?.bpm || 100;
       telemetry.currentTime = audio.currentTime || state.currentTime || 0;
       telemetry.duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (tr?.duration || 180);

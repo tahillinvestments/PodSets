@@ -222,7 +222,7 @@ export function createHvLab(textures) {
   const monMat = new THREE.MeshStandardMaterial({
     color: 0x000000,
     emissive: 0xffffff,
-    emissiveMap: monitorTexture('HV CATALOG · LAB', '45 Original Troy Hill Tracks', '#38d9f5'),
+    emissiveMap: monitorTexture('HV CATALOG · LAB', '45 Original HV Music Tracks', '#38d9f5'),
     emissiveIntensity: 1.25,
   });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.5), monMat);

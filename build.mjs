@@ -1084,8 +1084,9 @@ function renderStudioHtml(studio, bundledJs) {
     transition: opacity 0.28s ease, transform 0.28s ease;
   }
   .ar-console-panel {
-    left: auto;
-    right: 24px;
+    top: 74px;
+    left: 24px;
+    right: auto;
     border-color: rgba(200, 154, 96, 0.42);
   }
   .hvlab-panel.open,
@@ -1531,11 +1532,14 @@ function renderStudioHtml(studio, bundledJs) {
     .cp-head { padding-left: 10px; padding-right: 10px; }
     /* When two panels are open, split the space; each scrolls internally */
     body:has(.console-panel.open):has(.booth-panel.open) .console-panel,
-    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
+    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel,
+    body:has(.console-panel.open):has(.ar-console-panel.open) .console-panel,
+    body:has(.console-panel.open):has(.ar-console-panel.open) .ar-console-panel {
       max-height: calc((100vh - 144px) / 2);
       max-height: calc((100dvh - 144px) / 2);
     }
-    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
+    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel,
+    body:has(.console-panel.open):has(.ar-console-panel.open) .ar-console-panel {
       top: calc(60px + (100vh - 144px) / 2 + 8px);
       top: calc(60px + (100dvh - 144px) / 2 + 8px);
     }
@@ -1905,7 +1909,7 @@ function renderStudioHtml(studio, bundledJs) {
         </div>
       </div>
       <div id="hv-title" class="cp-track-title">Select an HV Track</div>
-      <div id="hv-artist" class="cp-track-artist">Troy Hill · HV Lab</div>
+      <div id="hv-artist" class="cp-track-artist">HV Music · HV Lab</div>
       <div class="cp-prog-row">
         <div id="hv-progress-wrap" class="cp-prog-bar" title="Seek track">
           <div id="hv-progress-fill" class="cp-prog-fill"></div>
