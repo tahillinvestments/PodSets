@@ -989,10 +989,8 @@ function init() {
   const consoleTakesList = document.getElementById('console-takes-list');
   const catalogFilterEl = document.getElementById('catalog-filter');
   const catalogListEl = document.getElementById('catalog-list');
-  const youmixGenresEl = document.getElementById('youmix-genres');
   const youmixBpmValEl = document.getElementById('youmix-bpm-val');
   const youmixBpmRangeEl = document.getElementById('youmix-bpm-range');
-  const youmixBpmPillsEl = document.getElementById('youmix-bpm-pills');
   const btnBpmDec = document.getElementById('btn-bpm-dec');
   const btnBpmInc = document.getElementById('btn-bpm-inc');
   const btnYoumixRandom = document.getElementById('btn-youmix-random');
@@ -1322,50 +1320,11 @@ function init() {
     });
   }
 
-  let chipsInitialized = false;
   let renderedHistorySig = '';
 
   function renderYouMixControls(ms) {
-    if (!chipsInitialized) {
-      chipsInitialized = true;
-      youmixGenresEl.innerHTML = '';
-      YOUMIX_GENRES.forEach((g) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.dataset.genre = g.id;
-        chip.className = 'cp-chip';
-        chip.textContent = g.label;
-        chip.addEventListener('click', () => {
-          stopVocalForMusicChange();
-          musicEngine.setYouMixGenre(g.id);
-        });
-        youmixGenresEl.appendChild(chip);
-      });
-
-      youmixBpmPillsEl.innerHTML = '';
-      YOUMIX_BPM_STEPS.forEach((bpmVal) => {
-        const pill = document.createElement('button');
-        pill.type = 'button';
-        pill.dataset.bpm = String(bpmVal);
-        pill.className = 'cp-chip';
-        pill.textContent = String(bpmVal);
-        pill.addEventListener('click', () => {
-          stopVocalForMusicChange();
-          musicEngine.setYouMixBpm(bpmVal);
-        });
-        youmixBpmPillsEl.appendChild(pill);
-      });
-    }
-
-    youmixGenresEl.querySelectorAll('.cp-chip').forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.genre === ms.genre);
-    });
-    youmixBpmPillsEl.querySelectorAll('.cp-chip').forEach((pill) => {
-      pill.classList.toggle('active', Number(pill.dataset.bpm) === ms.targetBpm);
-    });
-
     youmixBpmValEl.textContent = `${ms.targetBpm} BPM`;
-    youmixBpmRangeEl.textContent = `Random beat within ${ms.targetBpm - 5}–${ms.targetBpm + 5} BPM`;
+    youmixBpmRangeEl.textContent = `${ms.targetBpm - 5}–${ms.targetBpm + 5} BPM`;
     btnBpmDec.disabled = ms.targetBpm <= 70;
     btnBpmInc.disabled = ms.targetBpm >= 160;
 
@@ -1780,7 +1739,9 @@ function init() {
   function syncBoothPanel() {
     if (!boothPanel) return;
     const bs = vocalBooth.getState();
-    const inBooth = character.isInBooth() || bs.isRecording || bs.isCountingIn;
+    const activeRec = bs.isRecording || bs.isCountingIn;
+    const inOtherRoom = state.arConsoleOpen || character.isSeatedAtAr() || character.isInHvLab();
+    const inBooth = (character.isInBooth() && !inOtherRoom) || activeRec;
 
     boothPanel.classList.toggle('open', inBooth);
     boothPanel.classList.toggle('minimized', state.boothMinimized);
@@ -2079,6 +2040,7 @@ function init() {
     setCamera('ar');
     character.setMode('ar', { instant: slowMode });
     syncCharHUD();
+    syncBoothPanel();
     syncConsolePanel();
     requestRender({ refreshShadows: true });
   }

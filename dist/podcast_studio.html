@@ -999,8 +999,9 @@
   }
   .hvlab-panel.open,
   .ar-console-panel.open { display: flex; }
+  .ar-console-panel .cp-body { display: flex; flex-direction: column; gap: 8px; }
   .hvlab-panel.minimized .cp-body,
-  .ar-console-panel.minimized .cp-body { display: none; }
+  .ar-console-panel.minimized .cp-body { display: none !important; }
 
   /* Compact Dropdown Bar for Phones & Tablets */
   .compact-bar {

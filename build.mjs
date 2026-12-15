@@ -1091,8 +1091,9 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .hvlab-panel.open,
   .ar-console-panel.open { display: flex; }
+  .ar-console-panel .cp-body { display: flex; flex-direction: column; gap: 8px; }
   .hvlab-panel.minimized .cp-body,
-  .ar-console-panel.minimized .cp-body { display: none; }
+  .ar-console-panel.minimized .cp-body { display: none !important; }
 
   /* Compact Dropdown Bar for Phones & Tablets */
   .compact-bar {
@@ -1837,24 +1838,18 @@ function renderStudioHtml(studio, bundledJs) {
     <div class="cp-body">
       <div id="panel-youmix" style="display:flex; flex-direction:column; gap:10px;">
         <div>
-          <div class="cp-section-label" style="margin-bottom:6px;">Instrumental Genre</div>
-          <div id="youmix-genres" class="cp-chip-grid"></div>
-        </div>
-
-        <div>
-          <div class="cp-section-label" style="margin-bottom:6px;">Target BPM (Steps of 10 · ±5 BPM Match)</div>
+          <div class="cp-section-label" style="margin-bottom:6px;">Target BPM (±5 Match)</div>
           <div class="cp-bpm-box">
             <button id="btn-bpm-dec" class="cp-tbtn" type="button">-10</button>
             <div class="cp-bpm-center">
               <div id="youmix-bpm-val" class="cp-bpm-main">130 BPM</div>
-              <div id="youmix-bpm-range" class="cp-bpm-sub">Random beat within 135–145 BPM</div>
+              <div id="youmix-bpm-range" class="cp-bpm-sub">125–135 BPM</div>
             </div>
             <button id="btn-bpm-inc" class="cp-tbtn" type="button">+10</button>
           </div>
-          <div id="youmix-bpm-pills" class="cp-chip-grid" style="margin-top:6px;"></div>
         </div>
 
-        <button id="btn-youmix-random" class="cp-random-btn" type="button">Load Random Instrumental Beat</button>
+        <button id="btn-youmix-random" class="cp-random-btn" type="button">Load Random Beat</button>
 
         <div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
@@ -1945,7 +1940,7 @@ function renderStudioHtml(studio, bundledJs) {
         <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
       </div>
     </div>
-    <div class="cp-body" style="display:flex; flex-direction:column; gap:8px;">
+    <div class="cp-body">
       <div class="cp-section-label">A&amp;R ROOM &middot; Curate &#8734; Beats</div>
       <div id="ar-now-title" class="cp-track-title" style="font-size:13px;">Ready</div>
       <div class="ar-actions">
