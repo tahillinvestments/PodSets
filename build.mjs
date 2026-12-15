@@ -59,6 +59,7 @@ const STUDIOS = [
       { key: 'overview', label: 'Overview' },
       { key: 'follow', label: 'Follow' },
       { key: 'ar', label: 'A&R Room' },
+      { key: 'hvlab', label: 'HV Lab' },
     ],
     moods: [
       { key: 'midnight', label: 'Midnight Session', active: true },
@@ -354,8 +355,11 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden .hud-top,
   body.ui-hidden .dock-wrap,
   body.ui-hidden .char-dock,
+  body.ui-hidden .compact-bar,
   body.ui-hidden .console-panel,
-  body.ui-hidden .booth-panel {
+  body.ui-hidden .booth-panel,
+  body.ui-hidden .hvlab-panel,
+  body.ui-hidden .ar-console-panel {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
@@ -960,8 +964,12 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 150px; background: rgba(0,0,0,.28); }
   .ar-modal-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 20px 14px; border-radius: 14px; background: rgba(13,16,20,.94); border: 1px solid rgba(200,154,96,.55); box-shadow: 0 16px 50px rgba(0,0,0,.6); }
   .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
-  .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
-  .ar-thumb.down:hover, .ar-thumb.down.on { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+  .ar-thumb.down.on { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  @media (hover: hover) and (pointer: fine) {
+    .ar-thumb.up:hover { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+    .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  }
   .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
   .ar-quick-vote {
     position: fixed;
@@ -1006,15 +1014,137 @@ function renderStudioHtml(studio, bundledJs) {
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   }
   .ar-quick-btn:active:not(:disabled) { transform: scale(0.96); }
-  .ar-quick-btn.up:hover:not(:disabled),
   .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
-  .ar-quick-btn.down:hover:not(:disabled),
   .ar-quick-btn.down.on { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
-  .ar-quick-btn.next:hover:not(:disabled),
-  .ar-quick-btn.icon:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  @media (hover: hover) and (pointer: fine) {
+    .ar-quick-btn.up:hover:not(:disabled) { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
+    .ar-quick-btn.down:hover:not(:disabled) { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
+    .ar-quick-btn.next:hover:not(:disabled),
+    .ar-quick-btn.icon:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  }
   .ar-quick-btn.icon { min-width: 36px; padding: 6px 9px; font-size: 13px; line-height: 1; }
   .ar-quick-btn.icon.on { border-color: #d4a36a; background: rgba(212, 163, 106, 0.22); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Hidden-HUD Mini Transport for non-AR users */
+  .mini-transport {
+    position: fixed;
+    bottom: max(28px, env(safe-area-inset-bottom, 0px) + 18px);
+    left: 50%;
+    transform: translateX(-50%) translateY(12px);
+    z-index: 23;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(12, 14, 18, 0.88);
+    border: 1px solid rgba(56, 217, 245, 0.28);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 24px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  body.ui-hidden .mini-transport.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .mini-transport-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #cfe8ef;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 4px;
+  }
+  .mini-transport .ar-quick-btn.icon { min-width: 36px; border-radius: 999px; }
+
+  /* Dedicated HV Lab Simple Controls Panel */
+  .hvlab-panel,
+  .ar-console-panel {
+    position: fixed;
+    top: 84px;
+    left: 24px;
+    width: 336px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 200px);
+    max-height: calc(100dvh - 200px);
+    z-index: 22;
+    display: none;
+    flex-direction: column;
+    border-radius: 14px;
+    background: rgba(12, 15, 20, 0.94);
+    border: 1px solid rgba(56, 217, 245, 0.26);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+    transition: opacity 0.28s ease, transform 0.28s ease;
+  }
+  .ar-console-panel {
+    left: auto;
+    right: 24px;
+    border-color: rgba(200, 154, 96, 0.42);
+  }
+  .hvlab-panel.open,
+  .ar-console-panel.open { display: flex; }
+  .hvlab-panel.minimized .cp-body,
+  .ar-console-panel.minimized .cp-body { display: none; }
+
+  /* Compact Dropdown Bar for Phones & Tablets */
+  .compact-bar {
+    display: none;
+    position: fixed;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: rgba(12, 14, 18, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .compact-bar::-webkit-scrollbar { display: none; }
+  .compact-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 7px 22px 7px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%239ba1ac' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E") no-repeat right 7px center;
+    color: #ece7df;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .compact-select option { background: #101318; color: #ece7df; }
+  .compact-btn {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ece7df;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .compact-btn.active {
+    color: #081216;
+    background: #38d9f5;
+    border-color: #38d9f5;
+  }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 10px;
@@ -1356,13 +1486,18 @@ function renderStudioHtml(studio, bundledJs) {
     }
   }
   @media (pointer: coarse) and (orientation: portrait) {
-    body.ui-hidden .ar-quick-vote {
+    body.ui-hidden .ar-quick-vote,
+    body.ui-hidden .mini-transport {
       bottom: calc(max(28px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
     }
   }
-  @media (max-width: 1020px) {
+  @media (max-width: 1024px) {
     .hint-chip { display: none; }
     .dock-label { display: none; }
+    body:has(.compact-bar) .dock-wrap,
+    body:has(.compact-bar) .char-dock { display: none !important; }
+    .compact-bar { display: flex; }
+    .ar-quick-vote { bottom: 68px; }
   }
   @media (max-width: 680px) {
     .hud-top { top: 12px; left: 12px; right: 12px; }
@@ -1373,32 +1508,36 @@ function renderStudioHtml(studio, bundledJs) {
     .char-dock { bottom: 58px; padding: 5px 8px; }
     /* Portrait phones: panels fit between the HUD and the bottom docks and never overlap */
     .console-panel,
-    .booth-panel {
+    .booth-panel,
+    .hvlab-panel,
+    .ar-console-panel {
       top: 60px;
       left: 8px;
       right: 8px;
       width: auto;
-      max-height: calc(100vh - 190px);
-      max-height: calc(100dvh - 190px);
+      max-height: calc(100vh - 132px);
+      max-height: calc(100dvh - 132px);
       -webkit-overflow-scrolling: touch;
     }
     .console-panel .cp-body,
-    .booth-panel .bp-body {
+    .booth-panel .bp-body,
+    .hvlab-panel .cp-body,
+    .ar-console-panel .cp-body {
       overscroll-behavior: contain;
       padding-bottom: 20px;
     }
     .cp-tabs { padding: 8px 10px 6px; gap: 4px; }
     .cp-tab { font-size: 9.5px; padding: 8px 2px; }
     .cp-head { padding-left: 10px; padding-right: 10px; }
-    /* When both panels are open, split the space; each scrolls internally */
+    /* When two panels are open, split the space; each scrolls internally */
     body:has(.console-panel.open):has(.booth-panel.open) .console-panel,
     body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
-      max-height: calc((100vh - 200px) / 2);
-      max-height: calc((100dvh - 200px) / 2);
+      max-height: calc((100vh - 144px) / 2);
+      max-height: calc((100dvh - 144px) / 2);
     }
     body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
-      top: calc(60px + (100vh - 200px) / 2 + 8px);
-      top: calc(60px + (100dvh - 200px) / 2 + 8px);
+      top: calc(60px + (100vh - 144px) / 2 + 8px);
+      top: calc(60px + (100dvh - 144px) / 2 + 8px);
     }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
@@ -1416,8 +1555,6 @@ function renderStudioHtml(studio, bundledJs) {
     .dock.open { display: flex; }
     .dock-group { flex-wrap: wrap; }
     .dock-sep { width: 100%; height: 1px; margin: 2px 0; }
-
-    /* Portrait phones: no horizontal scrolling. Everything wraps or scrolls vertically. */
     .dock {
       overflow-x: hidden;
       overflow-y: auto;
@@ -1427,35 +1564,15 @@ function renderStudioHtml(studio, bundledJs) {
       -webkit-overflow-scrolling: touch;
     }
     .dock .pill-btn { min-height: 36px; }
-    .char-dock {
-      left: 8px;
-      right: 8px;
-      bottom: 56px;
-      transform: none;
-      max-width: none;
-      overflow: visible;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      padding: 8px;
-    }
-    .char-dock .dock-label,
-    .char-dock .dock-sep { display: none; }
-    .char-dock .char-switcher { grid-column: 1 / span 2; justify-content: stretch; }
-    .char-dock .char-switcher .pill-btn { flex: 1; min-height: 34px; }
-    .char-dock .activate-btn { grid-column: 3 / span 2; min-height: 38px; }
-    .char-dock > .pill-btn { min-height: 34px; padding: 6px 2px; }
-    /* Studio Controls drawer takes the bottom sheet while open; character actions return when it closes */
-    body:has(.dock.open) .char-dock { display: none; }
     .ar-quick-vote,
-    body.ui-hidden .ar-quick-vote {
-      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
+    body.ui-hidden .ar-quick-vote,
+    body.ui-hidden .mini-transport {
+      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 124px);
       padding: 6px 8px;
       gap: 6px;
     }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
-    body:has(.dock.open) .ar-quick-vote { display: none; }
     .vjoy { left: 18px; bottom: 26px; width: 102px; height: 102px; }
     .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }
@@ -1612,9 +1729,35 @@ function renderStudioHtml(studio, bundledJs) {
     <button class="pill-btn" type="button" data-char="lounge">Lounge</button>
     <button class="pill-btn" type="button" data-char="perform">Perform</button>
     <button class="pill-btn" type="button" data-char="console">Console</button>
+    <button class="pill-btn" type="button" data-char="hvLab">HV Lab</button>
     <button id="btn-char-ar" class="pill-btn" type="button" data-char="ar" style="display:none;">AR</button>
     <div class="dock-sep"></div>
     <button id="btn-activate-console" class="activate-btn" type="button" title="Sit at console & activate music [E]">Activate Console</button>
+  </div>
+
+  <div id="compact-bar" class="compact-bar" aria-label="Compact Studio Controls">
+    <select id="compact-cam" class="compact-select" aria-label="Camera view">
+      ${studio.cams.map((c) => `<option value="${c.key}"${c.active ? ' selected' : ''}>Cam: ${c.label}</option>`).join('')}
+    </select>
+    <select id="compact-mood" class="compact-select" aria-label="Lighting mood">
+      ${studio.moods.map((m) => `<option value="${m.key}"${m.active ? ' selected' : ''}>${m.label}</option>`).join('')}
+    </select>
+    <select id="compact-pose" class="compact-select" aria-label="Avatar action">
+      <option value="walk" selected>Pose: Walk</option>
+      <option value="lounge">Pose: Lounge</option>
+      <option value="perform">Pose: Perform</option>
+      <option value="console">Pose: Console</option>
+      <option value="hvLab">Pose: HV Lab</option>
+      <option value="ar" id="compact-pose-ar" style="display:none;">Pose: A&amp;R</option>
+    </select>
+    <button id="compact-avatar" class="compact-btn" type="button" title="Switch Avatar">HV</button>
+    <button id="compact-console" class="compact-btn" type="button" title="Activate Console">Mix</button>
+    <select id="compact-fx" class="compact-select" aria-label="Scene options">
+      <option value="">FX ▾</option>
+      <option value="haze">Toggle Haze</option>
+      <option value="drift">Toggle Drift</option>
+      <option value="all">All Studios</option>
+    </select>
   </div>
 
   <div id="ar-quick-vote" class="ar-quick-vote" role="group" aria-label="A&amp;R quick curation">
@@ -1624,6 +1767,13 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
     <button id="btn-ar-quick-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
+  </div>
+
+  <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
+    <button id="btn-mini-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
+    <button id="btn-mini-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
+    <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
+    <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
   </div>
 
   <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">
@@ -1639,18 +1789,16 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
 
     <div class="cp-tabs">
-      <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">You-Mix Beats</button>
-      <button id="tab-catalog" class="cp-tab" type="button" data-source="catalog">HV Catalog</button>
+      <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">&#8734; Beats</button>
       <button id="tab-picks" class="cp-tab" type="button" data-source="picks">&#9733; Editor's Picks</button>
       <button id="tab-favorites" class="cp-tab" type="button" data-source="favorites">&#9733; Favorites (0)</button>
       <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
-      <button id="tab-ar" class="cp-tab" type="button" data-source="ar" title="A&amp;R room (passcode)">&#128274; AR</button>
     </div>
 
     <div class="cp-now">
       <div class="cp-np-top">
         <div class="cp-badges">
-          <span id="np-source" class="cp-badge">YOU-MIX BEATS</span>
+          <span id="np-source" class="cp-badge">&#8734; BEATS</span>
           <span id="np-bpm" class="cp-badge bpm">130 BPM</span>
         </div>
         <div id="np-bars" class="cp-bars">
@@ -1683,32 +1831,6 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
 
     <div class="cp-body">
-      <div id="panel-catalog" style="display:none;">
-        <input id="catalog-filter" class="cp-input" type="search" placeholder="Filter 45 HV catalog tracks..." style="margin-bottom:8px;" />
-        <div id="catalog-list" class="cp-list"></div>
-      </div>
-
-      <div id="panel-ar" style="display:none; flex-direction:column; gap:8px;">
-        <div class="cp-section-label">A&amp;R ROOM &middot; Curate the catalog</div>
-        <div class="ar-actions">
-          <button id="btn-ar-up" class="ar-thumb up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Editor's Pick</button>
-          <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
-        </div>
-        <div id="ar-stats" class="cp-row-meta"></div>
-        <div class="cp-section-label">Editor's Picks</div>
-        <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
-        <div class="cp-section-label">Global Sync (GitHub)</div>
-        <div class="ar-actions">
-          <input id="ar-sync-token" class="cp-input" type="password" autocomplete="off" placeholder="AR sync token" style="flex:1; min-width:0;" />
-          <button id="btn-ar-sync" class="cp-mini-btn" type="button">Sync now</button>
-        </div>
-        <div id="ar-sync-status" class="cp-row-meta"></div>
-        <div class="ar-actions">
-          <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
-          <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
-        </div>
-      </div>
-
       <div id="panel-youmix" style="display:flex; flex-direction:column; gap:10px;">
         <div>
           <div class="cp-section-label" style="margin-bottom:6px;">Instrumental Genre</div>
@@ -1732,10 +1854,10 @@ function renderStudioHtml(studio, bundledJs) {
 
         <div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <span class="cp-section-label">You-Mix Queue</span>
+            <span class="cp-section-label">&#8734; Queue</span>
             <div style="display:flex; align-items:center; gap:6px;">
               <span id="youmix-session-count" class="cp-row-meta">0 / 0</span>
-              <button id="btn-youmix-clear" class="cp-mini-btn off" type="button" title="Clear You-Mix queue" disabled>Clear Queue</button>
+              <button id="btn-youmix-clear" class="cp-mini-btn off" type="button" title="Clear queue" disabled>Clear Queue</button>
             </div>
           </div>
           <div id="youmix-history" class="cp-list" style="max-height:140px;"></div>
@@ -1745,18 +1867,6 @@ function renderStudioHtml(studio, bundledJs) {
       <div id="panel-picks" style="display:none; flex-direction:column; gap:8px;">
         <div class="cp-section-label">Editor's Picks &middot; hand-selected beats</div>
         <div id="picks-list" class="cp-list" style="max-height:300px;"></div>
-      </div>
-
-      <div id="panel-ar-lock" class="ar-lock" style="display:none;">
-        <div class="cp-section-label" style="text-align:center;">A&amp;R ROOM &middot; RESTRICTED</div>
-        <div id="ar-dots" class="ar-dots" aria-label="Passcode entry"></div>
-        <div id="ar-msg" class="ar-msg">Enter passcode</div>
-        <div id="ar-keypad" class="ar-keypad">
-          <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
-          <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
-          <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-          <button type="button" data-k="clr" class="alt">CLR</button><button type="button" data-k="0">0</button><button type="button" data-k="del" class="alt">&#9003;</button>
-        </div>
       </div>
 
       <div id="panel-favorites" style="display:none; flex-direction:column; gap:8px;">
@@ -1773,6 +1883,82 @@ function renderStudioHtml(studio, bundledJs) {
           <button id="btn-console-go-booth" class="cp-mini-btn" type="button" title="Go to Vocal Booth to record or tweak settings">Booth</button>
         </div>
         <div id="console-takes-list" class="cp-list" style="max-height:240px;"></div>
+      </div>
+    </div>
+  </aside>
+
+  <aside id="hvlab-panel" class="hvlab-panel" aria-label="HV Lab Track Player">
+    <div class="cp-head">
+      <div class="cp-title-wrap">
+        <span class="cp-led"></span>
+        <span class="cp-title">HV LAB · HV TRACKS</span>
+      </div>
+      <div class="cp-head-btns">
+        <button id="btn-hvlab-min" class="cp-mini-btn" type="button">Minimize</button>
+      </div>
+    </div>
+    <div class="cp-now">
+      <div class="cp-np-top">
+        <div class="cp-badges">
+          <span class="cp-badge">HV CATALOG</span>
+          <span id="hv-bpm" class="cp-badge bpm">92 BPM</span>
+        </div>
+      </div>
+      <div id="hv-title" class="cp-track-title">Select an HV Track</div>
+      <div id="hv-artist" class="cp-track-artist">Troy Hill · HV Lab</div>
+      <div class="cp-prog-row">
+        <div id="hv-progress-wrap" class="cp-prog-bar" title="Seek track">
+          <div id="hv-progress-fill" class="cp-prog-fill"></div>
+        </div>
+        <div id="hv-time" class="cp-time">0:00 / 0:00</div>
+      </div>
+      <div class="cp-transport">
+        <div class="cp-tbtns">
+          <button id="btn-hv-prev" class="cp-tbtn" type="button">Prev</button>
+          <button id="btn-hv-play" class="cp-tbtn play" type="button">Play</button>
+          <button id="btn-hv-next" class="cp-tbtn" type="button">Next</button>
+        </div>
+        <label class="cp-vol">
+          <span>Vol</span>
+          <input id="hv-vol-slider" type="range" min="0" max="100" value="78" />
+        </label>
+      </div>
+    </div>
+    <div class="cp-body">
+      <input id="catalog-filter" class="cp-input" type="search" placeholder="Filter 45 HV tracks..." style="margin-bottom:8px;" />
+      <div id="catalog-list" class="cp-list"></div>
+    </div>
+  </aside>
+
+  <aside id="ar-console-panel" class="ar-console-panel" aria-label="A&amp;R Room Curation Console">
+    <div class="cp-head">
+      <div class="cp-title-wrap">
+        <span class="cp-led" style="background:#c89a60; box-shadow:0 0 8px #c89a60;"></span>
+        <span class="cp-title">A&amp;R CONSOLE · CURATION</span>
+      </div>
+      <div class="cp-head-btns">
+        <button id="btn-ar-min" class="cp-mini-btn" type="button">Minimize</button>
+        <button id="btn-ar-lock" class="cp-mini-btn off" type="button">Lock AR</button>
+      </div>
+    </div>
+    <div class="cp-body" style="display:flex; flex-direction:column; gap:8px;">
+      <div class="cp-section-label">A&amp;R ROOM &middot; Curate &#8734; Beats</div>
+      <div id="ar-now-title" class="cp-track-title" style="font-size:13px;">Ready</div>
+      <div class="ar-actions">
+        <button id="btn-ar-up" class="ar-thumb up" type="button" title="Editor's Pick &mdash; keeps playing">&#128077; Editor's Pick</button>
+        <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
+      </div>
+      <div id="ar-stats" class="cp-row-meta"></div>
+      <div class="cp-section-label">Editor's Picks</div>
+      <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
+      <div class="cp-section-label">Global Sync (GitHub)</div>
+      <div class="ar-actions">
+        <input id="ar-sync-token" class="cp-input" type="password" autocomplete="off" placeholder="AR sync token" style="flex:1; min-width:0;" />
+        <button id="btn-ar-sync" class="cp-mini-btn" type="button">Sync now</button>
+      </div>
+      <div id="ar-sync-status" class="cp-row-meta"></div>
+      <div class="ar-actions">
+        <button id="btn-ar-export" class="cp-mini-btn" type="button">Copy curation JSON</button>
       </div>
     </div>
   </aside>

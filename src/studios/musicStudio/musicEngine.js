@@ -2069,7 +2069,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         !isBlocked(state.currentBeat.id) &&
         (picks.some((p) => p.id === state.currentBeat.id) || globalPicks.some((p) => p.id === state.currentBeat.id))
       ),
-      currentIsBlocked: Boolean(state.currentBeat && isBlocked(state.currentBeat.id)),
+      currentIsBlocked: Boolean(state.currentBeat && !state.isLoading && isBlocked(state.currentBeat.id)),
       hasSyncToken: Boolean(arSyncToken),
       syncStatus,
       syncMessage,

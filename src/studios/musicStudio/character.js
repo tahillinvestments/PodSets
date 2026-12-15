@@ -6,6 +6,7 @@ import {
   ANCHORS,
   APPROACH,
   isInsideBooth,
+  isInsideHvLab,
   isPointBlocked,
   clampAndSlidePosition,
   moveWithCollision,
@@ -2230,7 +2231,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   }
 
   function setMode(nextMode, { instant = false } = {}) {
-    if (!['walk', 'lounge', 'perform', 'console', 'ar'].includes(nextMode)) return;
+    if (!['walk', 'lounge', 'perform', 'console', 'ar', 'hvLab'].includes(nextMode)) return;
     const prevMode = charState.mode;
     charState.targetMode = nextMode;
 
@@ -2837,6 +2838,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     update,
     isNearBoothDoor,
     isInBooth,
+    isInHvLab: () => isInsideHvLab(root.position.x, root.position.z),
     getMode: () => charState.targetMode,
     getActivePose: () => charState.mode,
     isMoving: () => charState.isMoving,

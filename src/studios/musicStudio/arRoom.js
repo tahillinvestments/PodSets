@@ -355,14 +355,14 @@ export function createArRoom(textures) {
   speaker(9.8);
 
   // ---- Lounge corner: sofa, table, rug -----------------------------------------
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.0), fabricMat);
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.85), fabricMat);
   rug.rotation.x = -Math.PI / 2;
-  rug.position.set(7.9, 0.006, 3.1);
+  rug.position.set(7.9, 0.006, 3.22);
   group.add(rug);
-  add(new THREE.BoxGeometry(0.9, 0.42, 1.55), leatherMat, 6.5, 0.21, 3.45); // seat
-  add(new THREE.BoxGeometry(0.22, 0.6, 1.55), leatherMat, 6.15, 0.6, 3.45); // back
-  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 2.7); // arm
-  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 4.2); // arm
+  add(new THREE.BoxGeometry(0.9, 0.42, 1.45), leatherMat, 6.5, 0.21, 3.60); // seat
+  add(new THREE.BoxGeometry(0.22, 0.6, 1.45), leatherMat, 6.15, 0.6, 3.60); // back
+  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 2.95); // arm
+  add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 4.25); // arm
   add(new THREE.BoxGeometry(1.1, 0.05, 0.7), walnutMat, 8.2, 0.36, 3.2); // coffee table
   add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 7.7, 0.17, 3.2);
   add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 8.7, 0.17, 3.2);

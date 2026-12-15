@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AR_ROOM } from './studioNav.js';
+import { AR_ROOM, HV_LAB } from './studioNav.js';
 import { createMusicPlaqueTexture, createRecordingSignTexture } from './textures.js';
 
 /**
@@ -262,11 +262,18 @@ export function createMusicRoom(textures) {
     addRightWallPiece(AR_ROOM.doorZ0, AR_ROOM.doorZ1, AR_ROOM.doorH, H);
   }
 
-  // Back Lounge Wall (+Z = +4.1)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.22), concreteMat);
-  backWall.position.set(0, H / 2, D / 2 + 0.11);
-  backWall.receiveShadow = true;
-  group.add(backWall);
+  // Back Lounge Wall (+Z = +4.1), segmented around the HV Lab doorway
+  {
+    const addBackWallPiece = (x0, x1, y0, y1) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.22), concreteMat);
+      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, D / 2 + 0.11);
+      m.receiveShadow = true;
+      group.add(m);
+    };
+    addBackWallPiece(-W / 2 - 0.22, HV_LAB.doorX0, 0, H);
+    addBackWallPiece(HV_LAB.doorX1, W / 2 + 0.22, 0, H);
+    addBackWallPiece(HV_LAB.doorX0, HV_LAB.doorX1, HV_LAB.doorH, H);
+  }
 
   // Left Wall (-X = -5.8) with Large Crittall Industrial Window Opening (z = -2.2 to +3.1)
   const leftPillarFront = new THREE.Mesh(new THREE.BoxGeometry(0.26, H, 1.9), concreteMat);

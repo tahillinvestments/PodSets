@@ -2,7 +2,8 @@
 // Zero Three.js or DOM dependencies so Node tests can verify every route directly.
 
 // maxX extends east of the main room (wall at x = 5.8) to cover the A&R room (interior x 6.02..10.52).
-export const ROOM_BOUNDS = { minX: -5.32, maxX: 10.82, minZ: -3.65, maxZ: 3.65 };
+// maxZ extends south of the main room (wall at z = 4.1) to cover HV Lab (interior z 4.32..8.32).
+export const ROOM_BOUNDS = { minX: -5.32, maxX: 10.82, minZ: -3.65, maxZ: 8.32 };
 export const CHAR_RADIUS = 0.27;
 export const BOOTH_DOOR = { x: 2.40, z: 0.92 };
 
@@ -19,6 +20,19 @@ export const AR_ROOM = {
   doorH: 2.35,
 };
 
+// HV Lab geometry shared by nav + 3D scene (south of main room's back wall)
+export const HV_LAB = {
+  wallZ: 4.1,
+  wallT: 0.22,
+  minX: -2.2,
+  maxX: 2.2,
+  minZ: 4.32,
+  maxZ: 8.32,
+  doorX0: -0.85,
+  doorX1: 0.55,
+  doorH: 2.35,
+};
+
 export const ANCHORS = {
   spawn: { x: 0.15, z: -0.15, rotY: -0.35 },
   lounge: { x: -2.38, z: 2.66, rotY: Math.PI - 0.15 },
@@ -26,6 +40,7 @@ export const ANCHORS = {
   console: { x: -1.63, z: -0.98, rotY: Math.PI },
   ar: { x: 8.30, z: 0.96, rotY: Math.PI },
   arDoorOutside: { x: 4.85, z: 2.35, rotY: Math.PI / 2 },
+  hvLab: { x: -0.15, z: 5.65, rotY: 0 },
 };
 
 export const APPROACH = {
@@ -33,6 +48,7 @@ export const APPROACH = {
   ar: { x: 8.30, z: 1.78 },
   lounge: { x: -0.84, z: 2.22 },
   loungeLegroom: { x: -2.38, z: 2.18 },
+  hvLab: { x: -0.15, z: 5.20 },
 };
 
 export const AABB_COLLIDERS = [
@@ -51,15 +67,25 @@ export const AABB_COLLIDERS = [
   // A&R room shell: north wall, east wall, and the void north of it
   { id: 'arNorthWall', minX: 5.60, maxX: 12, minZ: -5, maxZ: AR_ROOM.minZ + 0.02 },
   { id: 'arEastWall', minX: AR_ROOM.maxX - 0.08, maxX: 12, minZ: -5, maxZ: 5 },
+  // Back wall (z = 4.1) segmented around HV Lab portal + exterior void bounds
+  { id: 'backWallW', minX: -6.0, maxX: HV_LAB.doorX0, minZ: 3.92, maxZ: 4.34 },
+  { id: 'backWallE', minX: HV_LAB.doorX1, maxX: 12.0, minZ: 3.92, maxZ: 4.34 },
+  { id: 'hvVoidW', minX: -6.0, maxX: HV_LAB.minX + 0.08, minZ: 3.92, maxZ: 9.0 },
+  { id: 'hvVoidE', minX: HV_LAB.maxX - 0.08, maxX: 12.0, minZ: 3.92, maxZ: 9.0 },
+  { id: 'hvSouthWall', minX: HV_LAB.minX - 0.2, maxX: HV_LAB.maxX + 0.2, minZ: HV_LAB.maxZ - 0.08, maxZ: 9.0 },
+  // HV Lab furniture
+  { id: 'hvDesk', minX: -1.12, maxX: 1.12, minZ: 6.88, maxZ: 7.82 },
+  { id: 'hvSpeakerL', minX: -1.75, maxX: -1.22, minZ: 7.12, maxZ: 7.72 },
+  { id: 'hvSpeakerR', minX: 1.22, maxX: 1.75, minZ: 7.12, maxZ: 7.72 },
 ];
 
 // Locked A&R door collider (removed while the door is open)
 const AR_DOOR_COLLIDER = { id: 'arDoor', minX: 5.60, maxX: 6.05, minZ: AR_ROOM.doorZ0, maxZ: AR_ROOM.doorZ1 };
 AABB_COLLIDERS.push(AR_DOOR_COLLIDER);
-// A&R furniture
+// A&R furniture (arSofa kept south of doorZ1 = 2.95 for smooth doorway exit)
 AABB_COLLIDERS.push(
   { id: 'arDesk', minX: 7.05, maxX: 9.55, minZ: -0.40, maxZ: 0.62 },
-  { id: 'arSofa', minX: 6.05, maxX: 6.95, minZ: 2.85, maxZ: 4.20 },
+  { id: 'arSofa', minX: 6.05, maxX: 6.95, minZ: 3.02, maxZ: 4.20 },
   { id: 'arTable', minX: 7.65, maxX: 8.75, minZ: 2.85, maxZ: 3.55 },
   { id: 'arSpeakerL', minX: 6.55, maxX: 7.05, minZ: -0.40, maxZ: 0.05 },
   { id: 'arSpeakerR', minX: 9.55, maxX: 10.05, minZ: -0.40, maxZ: 0.05 }
@@ -68,6 +94,7 @@ AABB_COLLIDERS.push(
 export const CIRCLE_COLLIDERS = [
   { id: 'producerChair', x: -1.63, z: -0.87, r: 0.36 },
   { id: 'arChair', x: 8.30, z: 1.06, r: 0.36 },
+  { id: 'hvChair', x: 0.0, z: 6.42, r: 0.36 },
   { id: 'accentChair', x: -0.22, z: 1.38, r: 0.50 },
   { id: 'arcLamp', x: -4.95, z: 3.42, r: 0.28 },
   { id: 'planter', x: 4.85, z: 3.35, r: 0.44 },
@@ -81,6 +108,10 @@ export const CIRCLE_COLLIDERS = [
 
 export function isInsideBooth(x, z) {
   return x > 1.70 && x < 5.68 && z < 0.88 && z > -3.95;
+}
+
+export function isInsideHvLab(x, z) {
+  return x > HV_LAB.minX && x < HV_LAB.maxX && z > HV_LAB.wallZ + 0.05 && z < HV_LAB.maxZ;
 }
 
 function clampVal(v, minV, maxV) {

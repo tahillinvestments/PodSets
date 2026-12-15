@@ -263,8 +263,11 @@
   body.ui-hidden .hud-top,
   body.ui-hidden .dock-wrap,
   body.ui-hidden .char-dock,
+  body.ui-hidden .compact-bar,
   body.ui-hidden .console-panel,
-  body.ui-hidden .booth-panel {
+  body.ui-hidden .booth-panel,
+  body.ui-hidden .hvlab-panel,
+  body.ui-hidden .ar-console-panel {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
@@ -869,8 +872,12 @@
   .ar-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 150px; background: rgba(0,0,0,.28); }
   .ar-modal-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 20px 14px; border-radius: 14px; background: rgba(13,16,20,.94); border: 1px solid rgba(200,154,96,.55); box-shadow: 0 16px 50px rgba(0,0,0,.6); }
   .ar-thumb { flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: #f3e4cf; }
-  .ar-thumb.up:hover, .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
-  .ar-thumb.down:hover, .ar-thumb.down.on { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  .ar-thumb.up.on { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+  .ar-thumb.down.on { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  @media (hover: hover) and (pointer: fine) {
+    .ar-thumb.up:hover { border-color: #4cd58a; background: rgba(76,213,138,.18); }
+    .ar-thumb.down:hover { border-color: #ef5944; background: rgba(239,89,68,.18); }
+  }
   .ar-thumb:disabled { opacity: .35; cursor: not-allowed; }
   .ar-quick-vote {
     position: fixed;
@@ -915,15 +922,137 @@
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   }
   .ar-quick-btn:active:not(:disabled) { transform: scale(0.96); }
-  .ar-quick-btn.up:hover:not(:disabled),
   .ar-quick-btn.up.on { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
-  .ar-quick-btn.down:hover:not(:disabled),
   .ar-quick-btn.down.on { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
-  .ar-quick-btn.next:hover:not(:disabled),
-  .ar-quick-btn.icon:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  @media (hover: hover) and (pointer: fine) {
+    .ar-quick-btn.up:hover:not(:disabled) { border-color: #4cd58a; background: rgba(76, 213, 138, 0.22); }
+    .ar-quick-btn.down:hover:not(:disabled) { border-color: #ef5944; background: rgba(239, 89, 68, 0.22); }
+    .ar-quick-btn.next:hover:not(:disabled),
+    .ar-quick-btn.icon:hover:not(:disabled) { border-color: #d4a36a; background: rgba(212, 163, 106, 0.18); }
+  }
   .ar-quick-btn.icon { min-width: 36px; padding: 6px 9px; font-size: 13px; line-height: 1; }
   .ar-quick-btn.icon.on { border-color: #d4a36a; background: rgba(212, 163, 106, 0.22); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Hidden-HUD Mini Transport for non-AR users */
+  .mini-transport {
+    position: fixed;
+    bottom: max(28px, env(safe-area-inset-bottom, 0px) + 18px);
+    left: 50%;
+    transform: translateX(-50%) translateY(12px);
+    z-index: 23;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(12, 14, 18, 0.88);
+    border: 1px solid rgba(56, 217, 245, 0.28);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 24px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  body.ui-hidden .mini-transport.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .mini-transport-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #cfe8ef;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 4px;
+  }
+  .mini-transport .ar-quick-btn.icon { min-width: 36px; border-radius: 999px; }
+
+  /* Dedicated HV Lab Simple Controls Panel */
+  .hvlab-panel,
+  .ar-console-panel {
+    position: fixed;
+    top: 84px;
+    left: 24px;
+    width: 336px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 200px);
+    max-height: calc(100dvh - 200px);
+    z-index: 22;
+    display: none;
+    flex-direction: column;
+    border-radius: 14px;
+    background: rgba(12, 15, 20, 0.94);
+    border: 1px solid rgba(56, 217, 245, 0.26);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+    transition: opacity 0.28s ease, transform 0.28s ease;
+  }
+  .ar-console-panel {
+    left: auto;
+    right: 24px;
+    border-color: rgba(200, 154, 96, 0.42);
+  }
+  .hvlab-panel.open,
+  .ar-console-panel.open { display: flex; }
+  .hvlab-panel.minimized .cp-body,
+  .ar-console-panel.minimized .cp-body { display: none; }
+
+  /* Compact Dropdown Bar for Phones & Tablets */
+  .compact-bar {
+    display: none;
+    position: fixed;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: rgba(12, 14, 18, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .compact-bar::-webkit-scrollbar { display: none; }
+  .compact-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 7px 22px 7px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%239ba1ac' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E") no-repeat right 7px center;
+    color: #ece7df;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .compact-select option { background: #101318; color: #ece7df; }
+  .compact-btn {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ece7df;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .compact-btn.active {
+    color: #081216;
+    background: #38d9f5;
+    border-color: #38d9f5;
+  }
   .cp-section-label {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 10px;
@@ -1265,13 +1394,18 @@
     }
   }
   @media (pointer: coarse) and (orientation: portrait) {
-    body.ui-hidden .ar-quick-vote {
+    body.ui-hidden .ar-quick-vote,
+    body.ui-hidden .mini-transport {
       bottom: calc(max(28px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
     }
   }
-  @media (max-width: 1020px) {
+  @media (max-width: 1024px) {
     .hint-chip { display: none; }
     .dock-label { display: none; }
+    body:has(.compact-bar) .dock-wrap,
+    body:has(.compact-bar) .char-dock { display: none !important; }
+    .compact-bar { display: flex; }
+    .ar-quick-vote { bottom: 68px; }
   }
   @media (max-width: 680px) {
     .hud-top { top: 12px; left: 12px; right: 12px; }
@@ -1282,32 +1416,36 @@
     .char-dock { bottom: 58px; padding: 5px 8px; }
     /* Portrait phones: panels fit between the HUD and the bottom docks and never overlap */
     .console-panel,
-    .booth-panel {
+    .booth-panel,
+    .hvlab-panel,
+    .ar-console-panel {
       top: 60px;
       left: 8px;
       right: 8px;
       width: auto;
-      max-height: calc(100vh - 190px);
-      max-height: calc(100dvh - 190px);
+      max-height: calc(100vh - 132px);
+      max-height: calc(100dvh - 132px);
       -webkit-overflow-scrolling: touch;
     }
     .console-panel .cp-body,
-    .booth-panel .bp-body {
+    .booth-panel .bp-body,
+    .hvlab-panel .cp-body,
+    .ar-console-panel .cp-body {
       overscroll-behavior: contain;
       padding-bottom: 20px;
     }
     .cp-tabs { padding: 8px 10px 6px; gap: 4px; }
     .cp-tab { font-size: 9.5px; padding: 8px 2px; }
     .cp-head { padding-left: 10px; padding-right: 10px; }
-    /* When both panels are open, split the space; each scrolls internally */
+    /* When two panels are open, split the space; each scrolls internally */
     body:has(.console-panel.open):has(.booth-panel.open) .console-panel,
     body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
-      max-height: calc((100vh - 200px) / 2);
-      max-height: calc((100dvh - 200px) / 2);
+      max-height: calc((100vh - 144px) / 2);
+      max-height: calc((100dvh - 144px) / 2);
     }
     body:has(.console-panel.open):has(.booth-panel.open) .booth-panel {
-      top: calc(60px + (100vh - 200px) / 2 + 8px);
-      top: calc(60px + (100dvh - 200px) / 2 + 8px);
+      top: calc(60px + (100vh - 144px) / 2 + 8px);
+      top: calc(60px + (100dvh - 144px) / 2 + 8px);
     }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
@@ -1325,8 +1463,6 @@
     .dock.open { display: flex; }
     .dock-group { flex-wrap: wrap; }
     .dock-sep { width: 100%; height: 1px; margin: 2px 0; }
-
-    /* Portrait phones: no horizontal scrolling. Everything wraps or scrolls vertically. */
     .dock {
       overflow-x: hidden;
       overflow-y: auto;
@@ -1336,35 +1472,15 @@
       -webkit-overflow-scrolling: touch;
     }
     .dock .pill-btn { min-height: 36px; }
-    .char-dock {
-      left: 8px;
-      right: 8px;
-      bottom: 56px;
-      transform: none;
-      max-width: none;
-      overflow: visible;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      padding: 8px;
-    }
-    .char-dock .dock-label,
-    .char-dock .dock-sep { display: none; }
-    .char-dock .char-switcher { grid-column: 1 / span 2; justify-content: stretch; }
-    .char-dock .char-switcher .pill-btn { flex: 1; min-height: 34px; }
-    .char-dock .activate-btn { grid-column: 3 / span 2; min-height: 38px; }
-    .char-dock > .pill-btn { min-height: 34px; padding: 6px 2px; }
-    /* Studio Controls drawer takes the bottom sheet while open; character actions return when it closes */
-    body:has(.dock.open) .char-dock { display: none; }
     .ar-quick-vote,
-    body.ui-hidden .ar-quick-vote {
-      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
+    body.ui-hidden .ar-quick-vote,
+    body.ui-hidden .mini-transport {
+      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 124px);
       padding: 6px 8px;
       gap: 6px;
     }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
-    body:has(.dock.open) .ar-quick-vote { display: none; }
     .vjoy { left: 18px; bottom: 26px; width: 102px; height: 102px; }
     .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }

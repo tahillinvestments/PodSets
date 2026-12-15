@@ -274,7 +274,7 @@ export function createMusicStudioScreens() {
     dawCtx.fillRect(0, 35, w, 1);
 
     if (activated) {
-      const srcTag = telemetry.source === 'youmix' ? 'YOU-MIX BEATS' : 'HV CATALOG';
+      const srcTag = telemetry.source === 'youmix' ? '∞ BEATS' : 'HV CATALOG';
       dawCtx.fillStyle = playing ? '#38d9f5' : '#f5a642';
       dawCtx.font = '700 12px monospace';
       dawCtx.fillText(playing ? `▶ ${srcTag}` : `❚❚ ${srcTag}`, 16, 23);
