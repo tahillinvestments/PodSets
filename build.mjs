@@ -1924,7 +1924,7 @@ function renderStudioHtml(studio, bundledJs) {
         <label class="av-label" for="avatar-name-input">Avatar Tag</label>
         <input id="avatar-name-input" class="cp-input" type="text" maxlength="12" placeholder="ME" style="width:140px;" />
       </div>
-      <button id="btn-avatar-create" class="activate-btn" type="button" disabled style="width:100%; padding:9px 14px;">Create &amp; Enter Studio</button>
+      <button id="btn-avatar-create" class="activate-btn" type="button" style="width:100%; padding:9px 14px;">Create &amp; Enter Studio</button>
     </div>
   </div>
   ` : ''}

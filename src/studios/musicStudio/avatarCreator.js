@@ -361,11 +361,11 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     if (guideEl) guideEl.style.display = 'block';
     if (btnCapture) btnCapture.style.display = '';
     if (btnRetake) btnRetake.style.display = 'none';
-    if (btnCreate) btnCreate.disabled = true;
+    if (btnCreate) btnCreate.disabled = false;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       if (camStatusEl) {
-        camStatusEl.textContent = 'Camera unavailable in this browser. Use Upload Photo below.';
+        camStatusEl.textContent = 'Camera unavailable. Use Upload Photo or click Create & Enter Studio for a default studio portrait.';
         camStatusEl.style.display = 'flex';
       }
       if (btnCapture) btnCapture.disabled = true;
@@ -389,11 +389,71 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       if (btnCapture) btnCapture.disabled = false;
     } catch (err) {
       if (camStatusEl) {
-        camStatusEl.textContent = 'Camera permission denied or no webcam found. Use Upload Photo.';
+        camStatusEl.textContent = 'Camera unavailable. Use Upload Photo or click Create & Enter Studio for a default studio portrait.';
         camStatusEl.style.display = 'flex';
       }
       if (btnCapture) btnCapture.disabled = true;
     }
+  }
+
+  function createFallbackPortraitCanvas(gender) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const isF = gender === 'female';
+
+    ctx.fillStyle = isF ? '#c68a63' : '#b27750';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle studio lighting gradient
+    const g = ctx.createRadialGradient(128, 112, 20, 128, 128, 140);
+    g.addColorStop(0, 'rgba(255,235,215,0.22)');
+    g.addColorStop(1, 'rgba(20,12,8,0.28)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Brows
+    ctx.strokeStyle = '#241812';
+    ctx.lineWidth = isF ? 5 : 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(76, 94);
+    ctx.quadraticCurveTo(92, 86, 108, 94);
+    ctx.moveTo(148, 94);
+    ctx.quadraticCurveTo(164, 86, 180, 94);
+    ctx.stroke();
+
+    // Eyes
+    for (const ex of [92, 164]) {
+      ctx.fillStyle = '#f5f2ed';
+      ctx.beginPath();
+      ctx.ellipse(ex, 112, 13, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2d1a10';
+      ctx.beginPath();
+      ctx.arc(ex, 112, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex + 2, 110, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Nose & lips
+    ctx.strokeStyle = 'rgba(70,38,22,0.38)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(128, 108);
+    ctx.lineTo(124, 142);
+    ctx.lineTo(133, 144);
+    ctx.stroke();
+
+    ctx.fillStyle = isF ? '#9e474b' : '#854c40';
+    ctx.beginPath();
+    ctx.ellipse(128, 174, 22, isF ? 8 : 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return c;
   }
 
   function showCapturedPreview(analysis) {
@@ -480,7 +540,13 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   });
 
   btnCreate?.addEventListener('click', () => {
-    if (!capturedFace) return;
+    if (!capturedFace) {
+      if (videoEl && videoEl.videoWidth > 0) {
+        capturedFace = analyzeFaceFromSource(videoEl, { mirror: true });
+      } else {
+        capturedFace = analyzeFaceFromSource(createFallbackPortraitCanvas(selectedGender), { mirror: false });
+      }
+    }
     const rawName = (nameInput?.value || 'ME').trim().slice(0, 12) || 'ME';
     const shortLabel = rawName.slice(0, 4).toUpperCase();
     const config = {

@@ -1370,7 +1370,14 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   let prefetching = false;
   async function loadRandomYouMixBeat(autoplay = true, { replaceCurrent = false } = {}) {
-    if (!replaceCurrent) state.queueContext = 'youmix';
+    if (!replaceCurrent) {
+      state.queueContext = 'youmix';
+      if (autoplay) {
+        state.source = 'youmix';
+        state.activated = true;
+        resumeAudioGraph();
+      }
+    }
     const reqGenre = state.genre;
     const reqBpm = state.targetBpm;
     const reqSeq = ++beatLoadSeq;
@@ -1445,9 +1452,6 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (replaceCurrent && state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length) {
       state.sessionHistory[state.historyIndex] = entry;
     } else {
-      if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
-        state.sessionHistory = state.sessionHistory.slice(0, state.historyIndex + 1);
-      }
       state.sessionHistory.push(entry);
       state.historyIndex = state.sessionHistory.length - 1;
     }
