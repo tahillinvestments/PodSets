@@ -68,7 +68,7 @@ export function loadCustomAvatars() {
     const raw = localStorage.getItem(CUSTOM_AVATARS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((a) => a && a.id && a.faceDataUrl) : [];
+    return Array.isArray(parsed) ? parsed.filter((a) => a && a.id && (a.skinHex || a.faceDataUrl)) : [];
   } catch (_) {
     return [];
   }
@@ -123,11 +123,147 @@ function rgbToHex(r, g, b) {
 }
 
 /**
- * Crops a centered square face region from a video/image/canvas,
- * samples natural skin & hair tones, and feathers the face oval
- * seamlessly into the sampled skin tone for 3D head projection.
+ * Renders a clean stylized 2D avatar portrait preview from extracted facial features.
  */
-export function analyzeFaceFromSource(source, { mirror = false } = {}) {
+export function renderStylizedPortraitPreview({
+  skinHex = '#b27750',
+  lipHex = '#854c40',
+  hairHex = '#231b16',
+  eyeHex = '#3b2214',
+  browHex = '#231b16',
+  browThickness = 'medium',
+  facialHair = 'none',
+  gender = 'male',
+} = {}) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const isF = gender === 'female';
+
+  // Studio backdrop
+  const bg = ctx.createRadialGradient(128, 118, 24, 128, 128, 148);
+  bg.addColorStop(0, '#1a2333');
+  bg.addColorStop(1, '#0b0e15');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Back hair for female
+  if (isF) {
+    ctx.fillStyle = hairHex;
+    ctx.beginPath();
+    ctx.ellipse(128, 148, 76, 86, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Neck
+  ctx.fillStyle = skinHex;
+  ctx.fillRect(108, 184, 40, 56);
+
+  // Head oval
+  ctx.fillStyle = skinHex;
+  ctx.beginPath();
+  ctx.ellipse(128, 130, isF ? 54 : 58, isF ? 70 : 72, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle studio lighting on face
+  const faceGlow = ctx.createRadialGradient(128, 114, 14, 128, 130, 82);
+  faceGlow.addColorStop(0, 'rgba(255,240,225,0.16)');
+  faceGlow.addColorStop(1, 'rgba(15,10,8,0.22)');
+  ctx.fillStyle = faceGlow;
+  ctx.beginPath();
+  ctx.ellipse(128, 130, isF ? 54 : 58, isF ? 70 : 72, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Top hair crown
+  ctx.fillStyle = hairHex;
+  ctx.beginPath();
+  ctx.ellipse(128, 76, isF ? 57 : 59, isF ? 34 : 30, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Brows
+  const browW = browThickness === 'thick' ? 7 : browThickness === 'thin' ? 3.5 : 5;
+  ctx.strokeStyle = browHex;
+  ctx.lineWidth = browW;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(86, 108);
+  ctx.quadraticCurveTo(100, isF ? 100 : 103, 114, 108);
+  ctx.moveTo(142, 108);
+  ctx.quadraticCurveTo(156, isF ? 100 : 103, 170, 108);
+  ctx.stroke();
+
+  // Eyes
+  for (const ex of [100, 156]) {
+    ctx.fillStyle = '#f5f2ed';
+    ctx.beginPath();
+    ctx.ellipse(ex, 122, 11, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = eyeHex;
+    ctx.beginPath();
+    ctx.arc(ex, 122, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0b0a0a';
+    ctx.beginPath();
+    ctx.arc(ex, 122, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex + 2, 120, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Nose
+  ctx.strokeStyle = 'rgba(45,25,15,0.34)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(128, 120);
+  ctx.lineTo(125, 145);
+  ctx.lineTo(132, 147);
+  ctx.stroke();
+
+  // Facial hair
+  if (facialHair === 'beard') {
+    ctx.fillStyle = browHex;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.ellipse(128, 172, 48, 30, 0, 0.15, Math.PI - 0.15);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (facialHair === 'goatee') {
+    ctx.fillStyle = browHex;
+    ctx.globalAlpha = 0.78;
+    ctx.beginPath();
+    ctx.ellipse(128, 184, 18, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Lips
+  ctx.fillStyle = lipHex;
+  ctx.beginPath();
+  ctx.ellipse(128, 168, 16, isF ? 6.5 : 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (facialHair === 'mustache' || facialHair === 'goatee' || facialHair === 'beard') {
+    ctx.strokeStyle = browHex;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(110, 161);
+    ctx.quadraticCurveTo(128, 155, 146, 161);
+    ctx.stroke();
+  }
+
+  return c.toDataURL('image/png');
+}
+
+/**
+ * Crops a centered square face region from a video/image/canvas,
+ * samples natural skin, hair, eye, lip, brow, and facial hair features
+ * to drive a stylized 3D studio avatar (without pasting the raw photo).
+ */
+export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' } = {}) {
   const size = 256;
   const rawCanvas = document.createElement('canvas');
   rawCanvas.width = size;
@@ -151,13 +287,12 @@ export function analyzeFaceFromSource(source, { mirror = false } = {}) {
   const imgData = rawCtx.getImageData(0, 0, size, size);
   const px = imgData.data;
 
-  // Sample skin tone from cheek & forehead zones (avoiding eyes/mouth/background)
-  let skinR = 0;
-  let skinG = 0;
-  let skinB = 0;
-  let skinCount = 0;
-
-  const sampleBox = (x0, y0, x1, y1) => {
+  const sampleStats = (x0, y0, x1, y1, filterFn = null) => {
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let lumSum = 0;
+    let count = 0;
     for (let y = y0; y < y1; y += 2) {
       for (let x = x0; x < x1; x += 2) {
         const i = (y * size + x) * 4;
@@ -165,106 +300,146 @@ export function analyzeFaceFromSource(source, { mirror = false } = {}) {
         const g = px[i + 1];
         const b = px[i + 2];
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (lum > 35 && lum < 240) {
-          skinR += r;
-          skinG += g;
-          skinB += b;
-          skinCount++;
+        if (!filterFn || filterFn(r, g, b, lum)) {
+          rSum += r;
+          gSum += g;
+          bSum += b;
+          lumSum += lum;
+          count++;
         }
       }
     }
+    return {
+      count,
+      r: count ? rSum / count : 0,
+      g: count ? gSum / count : 0,
+      b: count ? bSum / count : 0,
+      lum: count ? lumSum / count : 0,
+    };
   };
 
-  // Forehead, left cheek, right cheek
-  sampleBox(96, 60, 160, 88);
-  sampleBox(68, 128, 98, 162);
-  sampleBox(158, 128, 188, 162);
+  // Sample skin tone from forehead & cheek zones (avoiding eyes/mouth/background)
+  const skinFilter = (_r, _g, _b, lum) => lum > 35 && lum < 240;
+  const forehead = sampleStats(96, 60, 160, 88, skinFilter);
+  const leftCheek = sampleStats(68, 128, 98, 162, skinFilter);
+  const rightCheek = sampleStats(158, 128, 188, 162, skinFilter);
 
+  const skinCount = forehead.count + leftCheek.count + rightCheek.count;
   let avgR = 178;
   let avgG = 128;
   let avgB = 96;
   if (skinCount > 12) {
-    avgR = skinR / skinCount;
-    avgG = skinG / skinCount;
-    avgB = skinB / skinCount;
+    avgR = (forehead.r * forehead.count + leftCheek.r * leftCheek.count + rightCheek.r * rightCheek.count) / skinCount;
+    avgG = (forehead.g * forehead.count + leftCheek.g * leftCheek.count + rightCheek.g * rightCheek.count) / skinCount;
+    avgB = (forehead.b * forehead.count + leftCheek.b * leftCheek.count + rightCheek.b * rightCheek.count) / skinCount;
   }
 
   // Clamp skin luminance to a natural studio range
-  const lum = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
-  if (lum < 58 && lum > 1) {
-    const k = 58 / lum;
+  const rawSkinLum = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
+  if (rawSkinLum < 58 && rawSkinLum > 1) {
+    const k = 58 / rawSkinLum;
     avgR *= k;
     avgG *= k;
     avgB *= k;
-  } else if (lum > 220) {
-    const k = 220 / lum;
+  } else if (rawSkinLum > 220) {
+    const k = 220 / rawSkinLum;
     avgR *= k;
     avgG *= k;
     avgB *= k;
   }
 
   const skinHex = rgbToHex(avgR, avgG, avgB);
-  const lipHex = rgbToHex(avgR * 0.82, avgG * 0.62, avgB * 0.60);
+  const cheekLum =
+    leftCheek.count + rightCheek.count > 8
+      ? (leftCheek.lum * leftCheek.count + rightCheek.lum * rightCheek.count) / (leftCheek.count + rightCheek.count)
+      : rawSkinLum;
+
+  // Sample lip tone (blend sampled mouth zone with natural skin-derived lip tone)
+  const lipSample = sampleStats(108, 168, 148, 188, (_r, _g, _b, lum) => lum > 25 && lum < rawSkinLum * 0.96);
+  const baseLipR = avgR * 0.80;
+  const baseLipG = avgG * 0.56;
+  const baseLipB = avgB * 0.54;
+  const lipHex =
+    lipSample.count > 8
+      ? rgbToHex(
+          baseLipR * 0.55 + lipSample.r * 0.45,
+          baseLipG * 0.55 + lipSample.g * 0.45,
+          baseLipB * 0.55 + lipSample.b * 0.45
+        )
+      : rgbToHex(baseLipR, baseLipG, baseLipB);
 
   // Sample top-of-head hair region
-  let hairR = 0;
-  let hairG = 0;
-  let hairB = 0;
-  let hairCount = 0;
-  for (let y = 14; y < 44; y += 2) {
-    for (let x = 86; x < 170; x += 2) {
-      const i = (y * size + x) * 4;
-      hairR += px[i];
-      hairG += px[i + 1];
-      hairB += px[i + 2];
-      hairCount++;
-    }
-  }
+  const hairSample = sampleStats(86, 14, 170, 44);
   const hairHex =
-    hairCount > 0
-      ? rgbToHex((hairR / hairCount) * 0.78, (hairG / hairCount) * 0.78, (hairB / hairCount) * 0.78)
+    hairSample.count > 0
+      ? rgbToHex(hairSample.r * 0.78, hairSample.g * 0.78, hairSample.b * 0.78)
       : '#231b16';
 
-  // Composite feathered face texture onto sampled skin base so 3D head has zero seam
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = size;
-  outCanvas.height = size;
-  const outCtx = outCanvas.getContext('2d');
+  // Sample eye iris tone from left & right eye boxes
+  const irisFilter = (_r, _g, _b, lum) => lum > 18 && lum < cheekLum * 0.62;
+  const eyeL = sampleStats(78, 102, 106, 122, irisFilter);
+  const eyeR = sampleStats(150, 102, 178, 122, irisFilter);
+  const eyeCount = eyeL.count + eyeR.count;
+  let eyeHex = '#3b2214';
+  if (eyeCount > 6) {
+    const er = (eyeL.r * eyeL.count + eyeR.r * eyeR.count) / eyeCount;
+    const eg = (eyeL.g * eyeL.count + eyeR.g * eyeR.count) / eyeCount;
+    const eb = (eyeL.b * eyeL.count + eyeR.b * eyeR.count) / eyeCount;
+    eyeHex = rgbToHex(er, eg, eb);
+  }
 
-  outCtx.fillStyle = skinHex;
-  outCtx.fillRect(0, 0, size, size);
+  // Sample eyebrow density & tone
+  const fhLum = forehead.count > 6 ? forehead.lum : cheekLum;
+  const browFilter = (_r, _g, _b, lum) => lum < fhLum * 0.74;
+  const browL = sampleStats(76, 82, 110, 96, browFilter);
+  const browR = sampleStats(146, 82, 180, 96, browFilter);
+  const browTotalSampled = 17 * 7 * 2; // step=2 over 34x14 * 2 boxes
+  const browDensity = (browL.count + browR.count) / browTotalSampled;
+  const browThickness = browDensity > 0.42 ? 'thick' : browDensity > 0.20 ? 'medium' : 'thin';
+  const browCount = browL.count + browR.count;
+  const browHex =
+    browCount > 6
+      ? rgbToHex(
+          ((browL.r * browL.count + browR.r * browR.count) / browCount) * 0.75,
+          ((browL.g * browL.count + browR.g * browR.count) / browCount) * 0.75,
+          ((browL.b * browL.count + browR.b * browR.count) / browCount) * 0.75
+        )
+      : hairHex;
 
-  // Create feathered oval mask on temporary canvas
-  const faceLayer = document.createElement('canvas');
-  faceLayer.width = size;
-  faceLayer.height = size;
-  const fCtx = faceLayer.getContext('2d');
-  fCtx.drawImage(rawCanvas, 0, 0);
+  // Detect facial hair (mustache / goatee / beard) by comparing lower-face luminance to cheeks
+  const stacheZone = sampleStats(106, 150, 150, 164);
+  const chinZone = sampleStats(102, 196, 154, 226);
+  const jawLZone = sampleStats(68, 170, 92, 206);
+  const jawRZone = sampleStats(164, 170, 188, 206);
+  const jawLum =
+    jawLZone.count + jawRZone.count > 0
+      ? (jawLZone.lum * jawLZone.count + jawRZone.lum * jawRZone.count) / (jawLZone.count + jawRZone.count)
+      : cheekLum;
+  const stacheDrop = cheekLum - stacheZone.lum;
+  const chinDrop = cheekLum - chinZone.lum;
+  const jawDrop = cheekLum - jawLum;
 
-  fCtx.globalCompositeOperation = 'destination-in';
-  const cx = size * 0.5;
-  const cy = size * 0.51;
-  fCtx.save();
-  fCtx.translate(cx, cy);
-  fCtx.scale(0.84, 1.04);
-  const grad = fCtx.createRadialGradient(0, 0, size * 0.24, 0, 0, size * 0.44);
-  grad.addColorStop(0, 'rgba(0,0,0,1)');
-  grad.addColorStop(0.68, 'rgba(0,0,0,0.96)');
-  grad.addColorStop(0.88, 'rgba(0,0,0,0.45)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  fCtx.fillStyle = grad;
-  fCtx.beginPath();
-  fCtx.arc(0, 0, size * 0.46, 0, Math.PI * 2);
-  fCtx.fill();
-  fCtx.restore();
+  let facialHair = 'none';
+  if (stacheDrop > 24 && chinDrop > 24) {
+    facialHair = jawDrop > 22 ? 'beard' : 'goatee';
+  } else if (stacheDrop > 28) {
+    facialHair = 'mustache';
+  }
 
-  outCtx.drawImage(faceLayer, 0, 0);
-
-  return {
-    faceDataUrl: outCanvas.toDataURL('image/jpeg', 0.86),
+  const features = {
     skinHex,
     lipHex,
     hairHex,
+    eyeHex,
+    browHex,
+    browThickness,
+    facialHair,
+    gender,
+  };
+
+  return {
+    ...features,
+    previewDataUrl: renderStylizedPortraitPreview(features),
   };
 }
 
@@ -396,70 +571,28 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     }
   }
 
-  function createFallbackPortraitCanvas(gender) {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const ctx = c.getContext('2d');
+  function createFallbackFeatures(gender) {
     const isF = gender === 'female';
-
-    ctx.fillStyle = isF ? '#c68a63' : '#b27750';
-    ctx.fillRect(0, 0, 256, 256);
-
-    // Subtle studio lighting gradient
-    const g = ctx.createRadialGradient(128, 112, 20, 128, 128, 140);
-    g.addColorStop(0, 'rgba(255,235,215,0.22)');
-    g.addColorStop(1, 'rgba(20,12,8,0.28)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
-
-    // Brows
-    ctx.strokeStyle = '#241812';
-    ctx.lineWidth = isF ? 5 : 7;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(76, 94);
-    ctx.quadraticCurveTo(92, 86, 108, 94);
-    ctx.moveTo(148, 94);
-    ctx.quadraticCurveTo(164, 86, 180, 94);
-    ctx.stroke();
-
-    // Eyes
-    for (const ex of [92, 164]) {
-      ctx.fillStyle = '#f5f2ed';
-      ctx.beginPath();
-      ctx.ellipse(ex, 112, 13, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#2d1a10';
-      ctx.beginPath();
-      ctx.arc(ex, 112, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ex + 2, 110, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Nose & lips
-    ctx.strokeStyle = 'rgba(70,38,22,0.38)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(128, 108);
-    ctx.lineTo(124, 142);
-    ctx.lineTo(133, 144);
-    ctx.stroke();
-
-    ctx.fillStyle = isF ? '#9e474b' : '#854c40';
-    ctx.beginPath();
-    ctx.ellipse(128, 174, 22, isF ? 8 : 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    return c;
+    const features = {
+      skinHex: isF ? '#c68a63' : '#b27750',
+      lipHex: isF ? '#9e474b' : '#854c40',
+      hairHex: '#231b16',
+      eyeHex: '#3b2214',
+      browHex: '#231b16',
+      browThickness: isF ? 'thin' : 'medium',
+      facialHair: 'none',
+      gender,
+    };
+    return {
+      ...features,
+      previewDataUrl: renderStylizedPortraitPreview(features),
+    };
   }
 
   function showCapturedPreview(analysis) {
     capturedFace = analysis;
     if (previewImg) {
-      previewImg.src = analysis.faceDataUrl;
+      previewImg.src = analysis.previewDataUrl;
       previewImg.style.display = 'block';
     }
     if (videoEl) videoEl.style.display = 'none';
@@ -497,7 +630,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
 
   btnCapture?.addEventListener('click', () => {
     if (!videoEl || !videoEl.videoWidth) return;
-    const analysis = analyzeFaceFromSource(videoEl, { mirror: true });
+    const analysis = analyzeFaceFromSource(videoEl, { mirror: true, gender: selectedGender });
     showCapturedPreview(analysis);
   });
 
@@ -516,7 +649,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const analysis = analyzeFaceFromSource(img, { mirror: false });
+        const analysis = analyzeFaceFromSource(img, { mirror: false, gender: selectedGender });
         showCapturedPreview(analysis);
       };
       img.src = reader.result;
@@ -529,6 +662,14 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     b.addEventListener('click', () => {
       selectedGender = b.dataset.avGender === 'female' ? 'female' : 'male';
       updateGenderUI();
+      if (capturedFace && previewImg) {
+        capturedFace = {
+          ...capturedFace,
+          gender: selectedGender,
+          previewDataUrl: renderStylizedPortraitPreview({ ...capturedFace, gender: selectedGender }),
+        };
+        previewImg.src = capturedFace.previewDataUrl;
+      }
     });
   });
 
@@ -542,9 +683,9 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   btnCreate?.addEventListener('click', () => {
     if (!capturedFace) {
       if (videoEl && videoEl.videoWidth > 0) {
-        capturedFace = analyzeFaceFromSource(videoEl, { mirror: true });
+        capturedFace = analyzeFaceFromSource(videoEl, { mirror: true, gender: selectedGender });
       } else {
-        capturedFace = analyzeFaceFromSource(createFallbackPortraitCanvas(selectedGender), { mirror: false });
+        capturedFace = createFallbackFeatures(selectedGender);
       }
     }
     const rawName = (nameInput?.value || 'ME').trim().slice(0, 12) || 'ME';
@@ -559,7 +700,10 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       skinHex: capturedFace.skinHex,
       lipHex: capturedFace.lipHex,
       hairHex: capturedFace.hairHex,
-      faceDataUrl: capturedFace.faceDataUrl,
+      eyeHex: capturedFace.eyeHex,
+      browHex: capturedFace.browHex,
+      browThickness: capturedFace.browThickness,
+      facialHair: capturedFace.facialHair,
       createdAt: Date.now(),
     };
     saveCustomAvatar(config);

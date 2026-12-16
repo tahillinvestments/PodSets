@@ -1880,7 +1880,7 @@ function renderStudioHtml(studio, bundledJs) {
   <div id="avatar-modal" class="avatar-modal" aria-hidden="true" role="dialog" aria-label="Create Local Studio Avatar">
     <div class="avatar-card">
       <div class="av-head">
-        <span class="av-title">Create Local Avatar &middot; Camera Face Mimic</span>
+        <span class="av-title">Create Local Avatar &middot; Feature Match</span>
         <button id="btn-avatar-close" class="cp-mini-btn" type="button">Close</button>
       </div>
       <div class="av-cam-wrap">

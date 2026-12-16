@@ -2395,55 +2395,155 @@ function buildCustomRig(config, sharedMats) {
   jawGroup.add(jawMesh);
   head.add(jawGroup);
 
-  // Camera-captured Face-Mimic Projection Shell on +Z front of head
-  const faceImg = new Image();
-  const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = 256;
-  faceCanvas.height = 256;
-  const faceCtx = faceCanvas.getContext('2d');
-  faceCtx.fillStyle = config.skinHex || '#b67b50';
-  faceCtx.fillRect(0, 0, 256, 256);
-  const faceTex = new THREE.CanvasTexture(faceCanvas);
-  faceTex.colorSpace = THREE.SRGBColorSpace;
-  faceTex.anisotropy = 8;
-  faceImg.onload = () => {
-    faceCtx.drawImage(faceImg, 0, 0, 256, 256);
-    faceTex.needsUpdate = true;
-  };
-  if (config.faceDataUrl) {
-    faceImg.src = config.faceDataUrl;
-  }
-
-  const faceCapGeo = new THREE.SphereGeometry(
-    0.1076,
-    32,
-    24,
-    Math.PI * 0.17,
-    Math.PI * 0.66,
-    Math.PI * 0.18,
-    Math.PI * 0.64
-  );
-  const faceCapMat = new THREE.MeshStandardMaterial({
-    map: faceTex,
-    roughness: 0.52,
+  // 3D Sculpted Facial Features (matching sampled skin, eye, lip, brow, and facial hair traits)
+  const zOff = isFemale ? -0.004 : 0.0;
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(config.lipHex || (isFemale ? '#9e474b' : '#854c40')),
+    roughness: 0.44,
     metalness: 0.02,
   });
-  const faceCap = new THREE.Mesh(faceCapGeo, faceCapMat);
-  faceCap.scale.set(headScaleX, headScaleY, headScaleZ);
-  head.add(faceCap);
+  const browMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(config.browHex || config.hairHex || '#221a15'),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
 
-  // Subtle blinking upper eyelids aligned with face projection
+  // Sculpted Nose
+  const noseBridge = new THREE.Mesh(
+    new THREE.BoxGeometry(isFemale ? 0.017 : 0.021, 0.042, 0.024),
+    skinMat
+  );
+  noseBridge.position.set(0, -0.004, 0.100 + zOff);
+  noseBridge.rotation.x = -0.14;
+  head.add(noseBridge);
+
+  const noseTip = new THREE.Mesh(
+    new THREE.SphereGeometry(isFemale ? 0.0155 : 0.0185, 14, 12),
+    skinMat
+  );
+  noseTip.scale.set(isFemale ? 1.10 : 1.20, 0.86, 1.0);
+  noseTip.position.set(0, -0.022, 0.110 + zOff);
+  head.add(noseTip);
+
+  // Eyes (sclera, sampled iris, pupil, catchlight, blinking upper eyelids) & Brows
+  const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 0.22 });
+  const irisMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(config.eyeHex || '#3b2214'),
+    roughness: 0.15,
+  });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.1 });
+  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const eyelids = [];
+  const browH =
+    config.browThickness === 'thick'
+      ? 0.0092
+      : config.browThickness === 'thin'
+        ? 0.0056
+        : isFemale
+          ? 0.0064
+          : 0.0078;
+
   for (const side of [-1, 1]) {
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(side * (isFemale ? 0.033 : 0.035), 0.022, 0.087 + zOff);
+
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 14, 12), scleraMat);
+    sclera.scale.set(1.06, 0.90, 0.72);
+    eyeGroup.add(sclera);
+
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0104, 12, 10), irisMat);
+    iris.scale.set(1, 1, 0.55);
+    iris.position.set(0, 0, 0.0086);
+    eyeGroup.add(iris);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0054, 10, 8), pupilMat);
+    pupil.scale.set(1, 1, 0.5);
+    pupil.position.set(0, 0, 0.0115);
+    eyeGroup.add(pupil);
+
+    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0023, 8, 6), eyeHighlightMat);
+    catchlight.position.set(0.0034, 0.0034, 0.0132);
+    eyeGroup.add(catchlight);
+
     const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.014, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      new THREE.SphereGeometry(0.0173, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
       skinMat
     );
-    lid.scale.set(1.1, 0.65, 0.55);
-    lid.position.set(side * 0.032, 0.018, 0.098);
+    lid.scale.set(1.08, 0.94, 0.78);
     lid.rotation.x = -0.75;
-    head.add(lid);
+    eyeGroup.add(lid);
     eyelids.push(lid);
+
+    head.add(eyeGroup);
+
+    const brow = new THREE.Mesh(
+      new THREE.BoxGeometry(isFemale ? 0.030 : 0.032, browH, 0.011),
+      browMat
+    );
+    brow.position.set(side * (isFemale ? 0.034 : 0.036), isFemale ? 0.046 : 0.047, 0.094 + zOff);
+    brow.rotation.z = -side * (isFemale ? 0.11 : 0.07);
+    head.add(brow);
+  }
+
+  // Mouth, Teeth & Lips
+  const teethMat = new THREE.MeshStandardMaterial({ color: 0xf4f1eb, roughness: 0.24 });
+  const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.009, 0.011), teethMat);
+  upperTeeth.position.set(0, -0.046, 0.090 + zOff);
+  head.add(upperTeeth);
+
+  const upperLip = new THREE.Mesh(
+    new THREE.TorusGeometry(isFemale ? 0.019 : 0.020, isFemale ? 0.0052 : 0.0046, 8, 16, Math.PI),
+    lipMat
+  );
+  upperLip.rotation.x = -0.25;
+  upperLip.position.set(0, -0.044, 0.090 + zOff);
+  head.add(upperLip);
+
+  const lowerLip = new THREE.Mesh(
+    new THREE.TorusGeometry(isFemale ? 0.019 : 0.020, isFemale ? 0.0058 : 0.0054, 8, 16, Math.PI),
+    lipMat
+  );
+  lowerLip.rotation.z = Math.PI;
+  lowerLip.rotation.x = 0.24;
+  lowerLip.position.set(0, -0.026, 0.078 + zOff);
+  jawGroup.add(lowerLip);
+
+  // Optional Facial Hair (driven by sampled capture features)
+  const fhType = config.facialHair || 'none';
+  if (fhType === 'mustache' || fhType === 'goatee' || fhType === 'beard') {
+    const stacheCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.034, -0.044, 0.088 + zOff),
+      new THREE.Vector3(-0.018, -0.035, 0.099 + zOff),
+      new THREE.Vector3(0.0, -0.034, 0.102 + zOff),
+      new THREE.Vector3(0.018, -0.035, 0.099 + zOff),
+      new THREE.Vector3(0.034, -0.044, 0.088 + zOff),
+    ]);
+    head.add(new THREE.Mesh(new THREE.TubeGeometry(stacheCurve, 18, 0.0048, 8, false), browMat));
+  }
+  if (fhType === 'goatee' || fhType === 'beard') {
+    const soulPatch = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 8), browMat);
+    soulPatch.scale.set(1.15, 0.85, 0.55);
+    soulPatch.position.set(0, -0.036, 0.086 + zOff);
+    jawGroup.add(soulPatch);
+
+    const chinBeard = new THREE.Mesh(
+      new THREE.SphereGeometry(0.038, 14, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.55),
+      browMat
+    );
+    chinBeard.scale.set(1.05, 0.72, 0.86);
+    chinBeard.position.set(0, -0.048, 0.062 + zOff);
+    jawGroup.add(chinBeard);
+  }
+  if (fhType === 'beard') {
+    for (const side of [-1, 1]) {
+      const jawCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.084, -0.006, 0.024 + zOff),
+        new THREE.Vector3(side * 0.078, -0.048, 0.046 + zOff),
+        new THREE.Vector3(side * 0.052, -0.084, 0.066 + zOff),
+        new THREE.Vector3(side * 0.022, -0.100, 0.076 + zOff),
+      ]);
+      head.add(new THREE.Mesh(new THREE.TubeGeometry(jawCurve, 14, 0.010, 8, false), browMat));
+    }
   }
 
   // Ears (+ optional hoop earrings for female gear)
