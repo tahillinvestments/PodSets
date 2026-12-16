@@ -2196,6 +2196,8 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       perform: 0,
       console: 0,
       ar: 0,
+      hvDesk: 0,
+      hvCouch: 0,
     },
   };
 
@@ -2231,7 +2233,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   }
 
   function setMode(nextMode, { instant = false } = {}) {
-    if (!['walk', 'lounge', 'perform', 'console', 'ar', 'hvLab'].includes(nextMode)) return;
+    if (!['walk', 'lounge', 'perform', 'console', 'ar', 'hvLab', 'hvDesk', 'hvCouch'].includes(nextMode)) return;
     const prevMode = charState.mode;
     charState.targetMode = nextMode;
 
@@ -2240,6 +2242,8 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       const inLoungeNow = prevMode === 'lounge' || charState.poseBlend.lounge > 0.35;
       const inConsoleNow = prevMode === 'console' || charState.poseBlend.console > 0.35;
       const inArNow = prevMode === 'ar' || charState.poseBlend.ar > 0.35;
+      const inHvDeskNow = prevMode === 'hvDesk' || charState.poseBlend.hvDesk > 0.35;
+      const inHvCouchNow = prevMode === 'hvCouch' || charState.poseBlend.hvCouch > 0.35;
       const inBoothNow =
         prevMode === 'perform' ||
         charState.poseBlend.perform > 0.35 ||
@@ -2275,6 +2279,26 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         );
         charState.finalRotY = 0;
         charState.isMoving = charState.waypoints.length > 0;
+      } else if (inHvDeskNow) {
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          APPROACH.hvDesk.x,
+          APPROACH.hvDesk.z,
+          { targetMode: 'walk', currentMode: 'hvDesk' }
+        );
+        charState.finalRotY = Math.PI;
+        charState.isMoving = charState.waypoints.length > 0;
+      } else if (inHvCouchNow) {
+        charState.waypoints = computeNavPath(
+          root.position.x,
+          root.position.z,
+          APPROACH.hvCouch.x,
+          APPROACH.hvCouch.z,
+          { targetMode: 'walk', currentMode: 'hvCouch' }
+        );
+        charState.finalRotY = Math.PI / 2;
+        charState.isMoving = charState.waypoints.length > 0;
       } else if (inBoothNow) {
         charState.waypoints = computeNavPath(
           root.position.x,
@@ -2303,6 +2327,14 @@ export function createStudioCharacter({ initialCharacter } = {}) {
           root.position.set(APPROACH.ar.x, getFloorY(APPROACH.ar.x, APPROACH.ar.z), APPROACH.ar.z);
           root.rotation.y = 0;
           charState.finalRotY = 0;
+        } else if (inHvDeskNow) {
+          root.position.set(APPROACH.hvDesk.x, getFloorY(APPROACH.hvDesk.x, APPROACH.hvDesk.z), APPROACH.hvDesk.z);
+          root.rotation.y = Math.PI;
+          charState.finalRotY = Math.PI;
+        } else if (inHvCouchNow) {
+          root.position.set(APPROACH.hvCouch.x, getFloorY(APPROACH.hvCouch.x, APPROACH.hvCouch.z), APPROACH.hvCouch.z);
+          root.rotation.y = Math.PI / 2;
+          charState.finalRotY = Math.PI / 2;
         } else if (inBoothNow) {
           root.position.set(2.40, getFloorY(2.40, 1.48), 1.48);
           root.rotation.y = 0;
@@ -2312,6 +2344,8 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         charState.poseBlend.perform = 0;
         charState.poseBlend.console = 0;
         charState.poseBlend.ar = 0;
+        charState.poseBlend.hvDesk = 0;
+        charState.poseBlend.hvCouch = 0;
         charState.waypoints = [];
         charState.isMoving = false;
         updateHeadphonesVisibility();
@@ -2322,7 +2356,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
     const anchor = ANCHORS[nextMode];
     if (
-      (nextMode === 'console' || nextMode === 'ar') &&
+      (nextMode === 'console' || nextMode === 'ar' || nextMode === 'hvDesk' || nextMode === 'hvCouch') &&
       !instant &&
       (prevMode === nextMode || charState.poseBlend[nextMode] > 0.65)
     ) {
@@ -2335,7 +2369,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       return;
     }
     if (
-      (nextMode === 'console' || nextMode === 'ar') &&
+      (nextMode === 'console' || nextMode === 'ar' || nextMode === 'hvDesk' || nextMode === 'hvCouch') &&
       !instant &&
       charState.isMoving &&
       charState.waypoints.length > 0 &&
@@ -2361,6 +2395,8 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       charState.poseBlend.perform = nextMode === 'perform' ? 1 : 0;
       charState.poseBlend.console = nextMode === 'console' ? 1 : 0;
       charState.poseBlend.ar = nextMode === 'ar' ? 1 : 0;
+      charState.poseBlend.hvDesk = nextMode === 'hvDesk' ? 1 : 0;
+      charState.poseBlend.hvCouch = nextMode === 'hvCouch' ? 1 : 0;
       updateHeadphonesVisibility();
       applyPoses(0, null);
       return;
@@ -2417,12 +2453,12 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     const startZ = root.position.z;
     const startedInBooth = isInsideBooth(startX, startZ);
 
-    // If starting manual walk while seated inside sofa/console, step smoothly out along undock corridor first
+    // If starting manual walk while seated inside sofa/console/HV Lab, step smoothly out along undock corridor first
     if (isPointBlocked(startX, startZ, CHAR_RADIUS)) {
       const nearLoungeSeat =
         prevMode === 'lounge' ||
         charState.poseBlend.lounge > 0.35 ||
-        (startX < -1.15 && startZ > 2.20);
+        (startX < -1.15 && startZ > 2.20 && startZ < 3.60);
       const nearConsoleSeat =
         prevMode === 'console' ||
         charState.poseBlend.console > 0.35 ||
@@ -2431,14 +2467,26 @@ export function createStudioCharacter({ initialCharacter } = {}) {
         prevMode === 'ar' ||
         charState.poseBlend.ar > 0.35 ||
         Math.hypot(startX - ANCHORS.ar.x, startZ - ANCHORS.ar.z) < 0.55;
+      const nearHvDeskSeat =
+        prevMode === 'hvDesk' ||
+        charState.poseBlend.hvDesk > 0.35 ||
+        Math.hypot(startX - ANCHORS.hvDesk.x, startZ - ANCHORS.hvDesk.z) < 0.55;
+      const nearHvCouchSeat =
+        prevMode === 'hvCouch' ||
+        charState.poseBlend.hvCouch > 0.35 ||
+        Math.hypot(startX - ANCHORS.hvCouch.x, startZ - ANCHORS.hvCouch.z) < 0.65;
 
-      if (nearLoungeSeat || nearConsoleSeat || nearArSeat) {
+      if (nearLoungeSeat || nearConsoleSeat || nearArSeat || nearHvDeskSeat || nearHvCouchSeat) {
         const exitTarget = nearLoungeSeat
           ? startZ > 2.28 && startX < -1.25
             ? APPROACH.loungeLegroom
             : APPROACH.lounge
           : nearArSeat
           ? APPROACH.ar
+          : nearHvDeskSeat
+          ? APPROACH.hvDesk
+          : nearHvCouchSeat
+          ? APPROACH.hvCouch
           : APPROACH.console;
         const ex = exitTarget.x - startX;
         const ez = exitTarget.z - startZ;
@@ -2532,9 +2580,9 @@ export function createStudioCharacter({ initialCharacter } = {}) {
       dreadBack,
     } = activeRig;
 
-    const wLounge = charState.poseBlend.lounge;
+    const wLounge = charState.poseBlend.lounge + charState.poseBlend.hvCouch;
     const wPerform = charState.poseBlend.perform;
-    const wConsole = charState.poseBlend.console + charState.poseBlend.ar;
+    const wConsole = charState.poseBlend.console + charState.poseBlend.ar + charState.poseBlend.hvDesk;
     const wWalk = Math.max(0, 1 - (wLounge + wPerform + wConsole));
 
     const m = charState.musicBlend;
@@ -2802,7 +2850,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     }
 
     const blendRate = Math.min(1, dt * 6.5);
-    for (const m of ['lounge', 'perform', 'console', 'ar']) {
+    for (const m of ['lounge', 'perform', 'console', 'ar', 'hvDesk', 'hvCouch']) {
       const target = charState.mode === m ? 1 : 0;
       charState.poseBlend[m] += (target - charState.poseBlend[m]) * blendRate;
     }
@@ -2844,6 +2892,8 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     isMoving: () => charState.isMoving,
     isSeatedAtConsole: () => charState.mode === 'console' || charState.poseBlend.console > 0.65,
     isSeatedAtAr: () => charState.mode === 'ar' || charState.poseBlend.ar > 0.65,
+    isSeatedAtHvDesk: () => charState.mode === 'hvDesk' || charState.poseBlend.hvDesk > 0.65,
+    isSeatedAtHvCouch: () => charState.mode === 'hvCouch' || charState.poseBlend.hvCouch > 0.65,
     getPosition: () => root.position,
     getRotationY: () => root.rotation.y,
     getHeadWorldPosition: (out = new THREE.Vector3()) => activeRig.head.getWorldPosition(out),

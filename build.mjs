@@ -1736,6 +1736,8 @@ function renderStudioHtml(studio, bundledJs) {
     <button class="pill-btn" type="button" data-char="perform">Perform</button>
     <button class="pill-btn" type="button" data-char="console">Console</button>
     <button class="pill-btn" type="button" data-char="hvLab">HV Lab</button>
+    <button class="pill-btn" type="button" data-char="hvDesk">HV Desk</button>
+    <button class="pill-btn" type="button" data-char="hvCouch">HV Couch</button>
     <button id="btn-char-ar" class="pill-btn" type="button" data-char="ar" style="display:none;">AR</button>
     <div class="dock-sep"></div>
     <button id="btn-activate-console" class="activate-btn" type="button" title="Sit at console & activate music [E]">Activate Console</button>
@@ -1754,6 +1756,8 @@ function renderStudioHtml(studio, bundledJs) {
       <option value="perform">Vibe: Perform</option>
       <option value="console">Vibe: Console</option>
       <option value="hvLab">Vibe: HV Lab</option>
+      <option value="hvDesk">Vibe: HV Desk</option>
+      <option value="hvCouch">Vibe: HV Couch</option>
       <option value="ar" id="compact-pose-ar" style="display:none;">Vibe: A&amp;R</option>
     </select>
     <button id="compact-avatar" class="compact-btn" type="button" title="Switch Avatar">HV</button>

@@ -85,9 +85,9 @@ const CAMERA_PRESETS = {
   },
   hvlab: {
     label: 'HV Lab',
-    pos: [-0.15, 1.72, 4.75],
-    target: [-0.15, 1.08, 7.15],
-    fov: 54,
+    pos: [-0.15, 2.02, 4.95],
+    target: [0.0, 1.72, 9.80],
+    fov: 60,
   },
   door: {
     label: 'A&R Door',
@@ -400,6 +400,7 @@ function init() {
       dt,
       telemetry,
       characterInHvLab: inHvLabNow,
+      characterSeatedAtHvDesk: character.isSeatedAtHvDesk(),
     });
     consoleAndGear.update(dt, now, telemetry, {
       characterSeatedAtConsole: character.isSeatedAtConsole(),
@@ -745,7 +746,7 @@ function init() {
       if (mode === 'lounge') setCamera('lounge');
       else if (mode === 'perform') setCamera('booth');
       else if (mode === 'console') setCamera('console');
-      else if (mode === 'hvLab') setCamera('hvlab');
+      else if (mode === 'hvLab' || mode === 'hvDesk' || mode === 'hvCouch') setCamera('hvlab');
       else if (mode === 'ar') setCamera('ar');
     }
     if (!slowMode) {
@@ -2720,6 +2721,28 @@ function init() {
       isLocked: () => false,
       onClick: () => setCharacterMode('hvLab', { moveCamera: true }),
     },
+    {
+      id: 'hv-desk',
+      pos: new THREE.Vector3(ANCHORS.hvDesk.x, 1.46, 9.20),
+      charPos: new THREE.Vector2(ANCHORS.hvDesk.x, ANCHORS.hvDesk.z),
+      maxDist: 12.0,
+      isVisible: () => character.isInHvLab() && !(character.isSeatedAtHvDesk() || character.getMode() === 'hvDesk'),
+      getLabel: () => 'Sit at Desk',
+      isActive: () => false,
+      isLocked: () => false,
+      onClick: () => setCharacterMode('hvDesk', { moveCamera: true }),
+    },
+    {
+      id: 'hv-couch',
+      pos: new THREE.Vector3(-2.65, 1.25, 6.90),
+      charPos: new THREE.Vector2(ANCHORS.hvCouch.x, ANCHORS.hvCouch.z),
+      maxDist: 12.0,
+      isVisible: () => character.isInHvLab() && !(character.isSeatedAtHvCouch() || character.getMode() === 'hvCouch'),
+      getLabel: () => 'Sit on Couch',
+      isActive: () => false,
+      isLocked: () => false,
+      onClick: () => setCharacterMode('hvCouch', { moveCamera: true }),
+    },
   ];
 
   const worldTagNodes = new Map();
@@ -2879,12 +2902,18 @@ function init() {
         curMode === 'console' ||
         curMode === 'ar' ||
         curMode === 'perform' ||
+        curMode === 'hvDesk' ||
+        curMode === 'hvCouch' ||
         curPose === 'lounge' ||
         curPose === 'console' ||
         curPose === 'ar' ||
         curPose === 'perform' ||
+        curPose === 'hvDesk' ||
+        curPose === 'hvCouch' ||
         character.isSeatedAtConsole() ||
-        character.isSeatedAtAr();
+        character.isSeatedAtAr() ||
+        character.isSeatedAtHvDesk() ||
+        character.isSeatedAtHvCouch();
 
       wasKeyWalking = true;
       character.moveByDirection(mx, mz, dt);

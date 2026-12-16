@@ -2,8 +2,8 @@
 // Zero Three.js or DOM dependencies so Node tests can verify every route directly.
 
 // maxX extends east of the main room (wall at x = 5.8) to cover the A&R room (interior x 6.02..10.52).
-// maxZ extends south of the main room (wall at z = 4.1) to cover HV Lab (interior z 4.32..8.32).
-export const ROOM_BOUNDS = { minX: -5.32, maxX: 10.82, minZ: -3.65, maxZ: 8.32 };
+// maxZ extends south of the main room (wall at z = 4.1) to cover HV Lab (interior z 4.32..10.62).
+export const ROOM_BOUNDS = { minX: -5.32, maxX: 10.82, minZ: -3.65, maxZ: 10.62 };
 export const CHAR_RADIUS = 0.27;
 export const BOOTH_DOOR = { x: 2.40, z: 0.92 };
 
@@ -24,10 +24,10 @@ export const AR_ROOM = {
 export const HV_LAB = {
   wallZ: 4.1,
   wallT: 0.22,
-  minX: -2.2,
-  maxX: 2.2,
+  minX: -3.5,
+  maxX: 3.5,
   minZ: 4.32,
-  maxZ: 8.32,
+  maxZ: 10.62,
   doorX0: -0.85,
   doorX1: 0.55,
   doorH: 2.35,
@@ -40,7 +40,9 @@ export const ANCHORS = {
   console: { x: -1.63, z: -0.98, rotY: Math.PI },
   ar: { x: 8.30, z: 0.96, rotY: Math.PI },
   arDoorOutside: { x: 4.85, z: 2.35, rotY: Math.PI / 2 },
-  hvLab: { x: -0.15, z: 5.65, rotY: 0 },
+  hvLab: { x: -0.15, z: 6.10, rotY: 0 },
+  hvDesk: { x: 0.0, z: 8.48, rotY: 0 },
+  hvCouch: { x: -2.58, z: 6.90, rotY: Math.PI / 2 },
 };
 
 export const APPROACH = {
@@ -48,7 +50,9 @@ export const APPROACH = {
   ar: { x: 8.30, z: 1.78 },
   lounge: { x: -0.84, z: 2.22 },
   loungeLegroom: { x: -2.38, z: 2.18 },
-  hvLab: { x: -0.15, z: 5.20 },
+  hvLab: { x: -0.15, z: 5.40 },
+  hvDesk: { x: 0.0, z: 7.72 },
+  hvCouch: { x: -1.90, z: 6.90 },
 };
 
 export const AABB_COLLIDERS = [
@@ -70,13 +74,15 @@ export const AABB_COLLIDERS = [
   // Back wall (z = 4.1) segmented around HV Lab portal + exterior void bounds
   { id: 'backWallW', minX: -6.0, maxX: HV_LAB.doorX0, minZ: 3.92, maxZ: 4.34 },
   { id: 'backWallE', minX: HV_LAB.doorX1, maxX: 12.0, minZ: 3.92, maxZ: 4.34 },
-  { id: 'hvVoidW', minX: -6.0, maxX: HV_LAB.minX + 0.08, minZ: 3.92, maxZ: 9.0 },
-  { id: 'hvVoidE', minX: HV_LAB.maxX - 0.08, maxX: 12.0, minZ: 3.92, maxZ: 9.0 },
-  { id: 'hvSouthWall', minX: HV_LAB.minX - 0.2, maxX: HV_LAB.maxX + 0.2, minZ: HV_LAB.maxZ - 0.08, maxZ: 9.0 },
-  // HV Lab furniture
-  { id: 'hvDesk', minX: -1.12, maxX: 1.12, minZ: 6.88, maxZ: 7.82 },
-  { id: 'hvSpeakerL', minX: -1.75, maxX: -1.22, minZ: 7.12, maxZ: 7.72 },
-  { id: 'hvSpeakerR', minX: 1.22, maxX: 1.75, minZ: 7.12, maxZ: 7.72 },
+  { id: 'hvVoidW', minX: -6.0, maxX: HV_LAB.minX + 0.08, minZ: 3.92, maxZ: 11.4 },
+  { id: 'hvVoidE', minX: HV_LAB.maxX - 0.08, maxX: 12.0, minZ: 3.92, maxZ: 11.4 },
+  { id: 'hvSouthWall', minX: HV_LAB.minX - 0.2, maxX: HV_LAB.maxX + 0.2, minZ: HV_LAB.maxZ - 0.08, maxZ: 11.4 },
+  // HV Lab furniture (desk at south end, couch + coffee table along west side)
+  { id: 'hvDesk', minX: -1.30, maxX: 1.30, minZ: 8.90, maxZ: 9.90 },
+  { id: 'hvSpeakerL', minX: -2.02, maxX: -1.42, minZ: 9.24, maxZ: 9.84 },
+  { id: 'hvSpeakerR', minX: 1.42, maxX: 2.02, minZ: 9.24, maxZ: 9.84 },
+  { id: 'hvCouch', minX: -3.25, maxX: -2.25, minZ: 5.70, maxZ: 8.10 },
+  { id: 'hvCoffeeTable', minX: -1.55, maxX: -0.95, minZ: 6.15, maxZ: 7.65 },
 ];
 
 // Locked A&R door collider (removed while the door is open)
@@ -94,7 +100,7 @@ AABB_COLLIDERS.push(
 export const CIRCLE_COLLIDERS = [
   { id: 'producerChair', x: -1.63, z: -0.87, r: 0.36 },
   { id: 'arChair', x: 8.30, z: 1.06, r: 0.36 },
-  { id: 'hvChair', x: 0.0, z: 6.42, r: 0.36 },
+  { id: 'hvChair', x: 0.0, z: 8.40, r: 0.36 },
   { id: 'accentChair', x: -0.22, z: 1.38, r: 0.50 },
   { id: 'arcLamp', x: -4.95, z: 3.42, r: 0.28 },
   { id: 'planter', x: 4.85, z: 3.35, r: 0.44 },
@@ -546,10 +552,10 @@ export function computeNavPath(
   let navStartX = startX;
   let navStartZ = startZ;
 
-  // Undock smoothly from seated lounge sofa or producer chair before running A*
+  // Undock smoothly from seated lounge sofa, producer chair, HV desk, or HV couch before running A*
   const nearLoungeSeat =
     currentMode === 'lounge' ||
-    (startX < -1.15 && startZ > 2.20 && isPointBlocked(startX, startZ, CHAR_RADIUS));
+    (startX < -1.15 && startZ > 2.20 && startZ < 3.60 && isPointBlocked(startX, startZ, CHAR_RADIUS));
   const nearConsoleSeat =
     currentMode === 'console' ||
     (Math.hypot(startX - ANCHORS.console.x, startZ - ANCHORS.console.z) < 0.48 &&
@@ -557,6 +563,14 @@ export function computeNavPath(
   const nearArSeat =
     currentMode === 'ar' ||
     (Math.hypot(startX - ANCHORS.ar.x, startZ - ANCHORS.ar.z) < 0.48 &&
+      isPointBlocked(startX, startZ, CHAR_RADIUS));
+  const nearHvDeskSeat =
+    currentMode === 'hvDesk' ||
+    (Math.hypot(startX - ANCHORS.hvDesk.x, startZ - ANCHORS.hvDesk.z) < 0.52 &&
+      isPointBlocked(startX, startZ, CHAR_RADIUS));
+  const nearHvCouchSeat =
+    currentMode === 'hvCouch' ||
+    (Math.hypot(startX - ANCHORS.hvCouch.x, startZ - ANCHORS.hvCouch.z) < 0.65 &&
       isPointBlocked(startX, startZ, CHAR_RADIUS));
 
   if (nearLoungeSeat) {
@@ -572,6 +586,14 @@ export function computeNavPath(
     waypoints.push({ x: APPROACH.ar.x, z: APPROACH.ar.z, dock: true });
     navStartX = APPROACH.ar.x;
     navStartZ = APPROACH.ar.z;
+  } else if (nearHvDeskSeat) {
+    waypoints.push({ x: APPROACH.hvDesk.x, z: APPROACH.hvDesk.z, dock: true });
+    navStartX = APPROACH.hvDesk.x;
+    navStartZ = APPROACH.hvDesk.z;
+  } else if (nearHvCouchSeat) {
+    waypoints.push({ x: APPROACH.hvCouch.x, z: APPROACH.hvCouch.z, dock: true });
+    navStartX = APPROACH.hvCouch.x;
+    navStartZ = APPROACH.hvCouch.z;
   } else if (isPointBlocked(navStartX, navStartZ, CHAR_RADIUS)) {
     const safeStart = findNearestWalkable(navStartX, navStartZ, CHAR_RADIUS);
     navStartX = safeStart.x;
@@ -603,6 +625,24 @@ export function computeNavPath(
       waypoints.push(...pts);
     }
     waypoints.push({ x: ANCHORS.ar.x, z: ANCHORS.ar.z, dock: true });
+    return waypoints;
+  }
+
+  if (targetMode === 'hvDesk') {
+    if (Math.hypot(navStartX - APPROACH.hvDesk.x, navStartZ - APPROACH.hvDesk.z) > 0.08) {
+      const pts = runGridAStar(navStartX, navStartZ, APPROACH.hvDesk.x, APPROACH.hvDesk.z);
+      waypoints.push(...pts);
+    }
+    waypoints.push({ x: ANCHORS.hvDesk.x, z: ANCHORS.hvDesk.z, dock: true });
+    return waypoints;
+  }
+
+  if (targetMode === 'hvCouch') {
+    if (Math.hypot(navStartX - APPROACH.hvCouch.x, navStartZ - APPROACH.hvCouch.z) > 0.08) {
+      const pts = runGridAStar(navStartX, navStartZ, APPROACH.hvCouch.x, APPROACH.hvCouch.z);
+      waypoints.push(...pts);
+    }
+    waypoints.push({ x: ANCHORS.hvCouch.x, z: ANCHORS.hvCouch.z, dock: true });
     return waypoints;
   }
 
