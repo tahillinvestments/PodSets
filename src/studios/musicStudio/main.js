@@ -1160,8 +1160,10 @@ function init() {
   const compactPose = document.getElementById('compact-pose');
   const compactPoseAr = document.getElementById('compact-pose-ar');
   const compactAvatar = document.getElementById('compact-avatar');
+  const compactDelAvatar = document.getElementById('compact-del-avatar');
   const compactConsole = document.getElementById('compact-console');
   const compactFx = document.getElementById('compact-fx');
+  const compactFxDelAvatar = document.getElementById('compact-fx-del-avatar');
   let renderedPicksSig = '';
   function renderEditorPicks(ms) {
     const list = ms.editorPicks || [];
@@ -1548,6 +1550,9 @@ function init() {
       const curProf = profiles.find((p) => p.id === activeChar);
       compactAvatar.textContent = curProf ? curProf.shortLabel : (activeChar === 'ac' ? 'AC' : 'HV');
       compactAvatar.classList.toggle('active', activeChar !== 'troy');
+      const isCustomActive = Boolean(curProf?.isCustom);
+      if (compactDelAvatar) compactDelAvatar.style.display = isCustomActive ? '' : 'none';
+      if (compactFxDelAvatar) compactFxDelAvatar.style.display = isCustomActive ? '' : 'none';
     }
     const ms = musicEngine.getState();
     btnActivateConsole.classList.toggle('active', ms.activated);
@@ -2582,6 +2587,17 @@ function init() {
       setActiveCharacter(next);
     });
   }
+  function deleteActiveCustomAvatar() {
+    const activeId = character.getCharacterId();
+    const curProf = character.getAvatarProfiles().find((p) => p.id === activeId);
+    if (!curProf?.isCustom) return;
+    deleteCustomAvatar(activeId);
+    character.removeCustomAvatar(activeId);
+    setActiveCharacter(character.getCharacterId());
+  }
+  if (compactDelAvatar) {
+    compactDelAvatar.addEventListener('click', deleteActiveCustomAvatar);
+  }
   if (compactConsole) {
     compactConsole.addEventListener('click', () => btnActivateConsole.click());
   }
@@ -2590,6 +2606,7 @@ function init() {
       const v = compactFx.value;
       compactFx.value = '';
       if (v === 'new-avatar' && avatarModal) avatarModal.open();
+      else if (v === 'delete-avatar') deleteActiveCustomAvatar();
       else if (v === 'haze') setHaze(!state.haze);
       else if (v === 'drift') setDrift(!state.drift);
     });

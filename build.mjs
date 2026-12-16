@@ -2045,10 +2045,12 @@ function renderStudioHtml(studio, bundledJs) {
       <option value="ar" id="compact-pose-ar" style="display:none;">Vibe: A&amp;R</option>
     </select>
     <button id="compact-avatar" class="compact-btn" type="button" title="Switch Avatar">HV</button>
+    <button id="compact-del-avatar" class="compact-btn" type="button" title="Delete Custom Avatar" style="display:none; color:#f49b8f; border-color:rgba(239,89,68,0.45); background:rgba(239,89,68,0.14);">Del</button>
     <button id="compact-console" class="compact-btn" type="button" title="Activate Console">Mix</button>
     <select id="compact-fx" class="compact-select" aria-label="Scene options">
       <option value="">FX ▾</option>
       <option value="new-avatar">+ New Avatar</option>
+      <option value="delete-avatar" id="compact-fx-del-avatar" style="display:none;">Delete Current Avatar</option>
       <option value="haze">Toggle Haze</option>
       <option value="drift">Toggle Drift</option>
     </select>
