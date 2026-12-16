@@ -265,6 +265,7 @@ function init() {
     lastUserAction: -10,
     shadowRefreshUntil: 0,
     panelMinimized: false,
+    hvLabMinimized: false,
     arConsoleOpen: false,
     arMinimized: false,
     boothMinimized: false,
@@ -1509,7 +1510,10 @@ function init() {
     hvLabPanel.classList.toggle('open', inLab);
     hvLabPanel.classList.toggle('minimized', state.hvLabMinimized);
     if (btnHvLabMin) btnHvLabMin.textContent = state.hvLabMinimized ? 'Expand' : 'Minimize';
-    if (!inLab) return;
+    if (!inLab) {
+      syncMinimizedConsoles();
+      return;
+    }
 
     const isCat = ms.source === 'catalog';
     const tr = ms.catalogTrack || HV_CATALOG[0];
@@ -1536,7 +1540,7 @@ function init() {
         minimized: Boolean(state.panelMinimized),
         restore: () => {
           state.panelMinimized = false;
-          syncConsoleUI();
+          syncConsolePanel();
         },
       },
       {
@@ -1558,7 +1562,7 @@ function init() {
         minimized: Boolean(state.arMinimized),
         restore: () => {
           state.arMinimized = false;
-          syncConsoleUI();
+          syncConsolePanel();
         },
       },
       {

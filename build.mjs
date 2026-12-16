@@ -1317,6 +1317,8 @@ function renderStudioHtml(studio, bundledJs) {
     letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
     transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
   }
@@ -1772,6 +1774,7 @@ function renderStudioHtml(studio, bundledJs) {
       left: 8px;
       right: 8px;
       width: auto;
+      max-width: none;
       max-height: calc(100vh - 132px);
       max-height: calc(100dvh - 132px);
       -webkit-overflow-scrolling: touch;
@@ -1787,7 +1790,7 @@ function renderStudioHtml(studio, bundledJs) {
     .cp-tab { font-size: 9.5px; padding: 8px 2px; }
     .cp-head { padding-left: 10px; padding-right: 10px; }
     .minimized-consoles-bar {
-      top: 58px;
+      top: 60px;
       left: 8px;
       right: 8px;
       max-width: none;
@@ -1799,11 +1802,11 @@ function renderStudioHtml(studio, bundledJs) {
     }
     .minimized-consoles-bar::-webkit-scrollbar { display: none; }
     .min-console-pill {
-      padding: 5px 9px;
+      padding: 6px 10px;
       font-size: 9.5px;
       letter-spacing: 0.05em;
       gap: 5px;
-      min-height: 30px;
+      min-height: 32px;
       white-space: nowrap;
       flex-shrink: 0;
     }
