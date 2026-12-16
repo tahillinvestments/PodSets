@@ -58,6 +58,7 @@ const STUDIOS = [
       { key: 'gear', label: 'Rack & Gear' },
       { key: 'overview', label: 'Overview' },
       { key: 'follow', label: 'Follow' },
+      { key: 'cinematic', label: 'Cinematic' },
       { key: 'ar', label: 'A&R Room' },
       { key: 'hvlab', label: 'HV Lab' },
     ],
@@ -662,18 +663,37 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 1px;
   }
   .custom-avatar-del {
-    padding: 3px 5px;
+    padding: 3px 6px;
     border: none;
     background: transparent;
-    color: rgba(235, 229, 220, 0.45);
-    font-size: 11px;
+    color: rgba(235, 229, 220, 0.72);
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1;
     cursor: pointer;
     border-radius: 4px;
   }
   .custom-avatar-del:hover {
     color: #ef5944;
-    background: rgba(239, 89, 68, 0.14);
+    background: rgba(239, 89, 68, 0.16);
+  }
+  .custom-avatar-remove-btn {
+    margin-left: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 89, 68, 0.38);
+    background: rgba(239, 89, 68, 0.12);
+    color: #f49b8f;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .custom-avatar-remove-btn:hover {
+    color: #ffffff;
+    background: rgba(239, 89, 68, 0.35);
+    border-color: rgba(239, 89, 68, 0.75);
   }
   .custom-color-bar {
     display: none;
@@ -1937,6 +1957,18 @@ function renderStudioHtml(studio, bundledJs) {
           <button class="pill-btn" type="button" data-av-facialhair="stubble" aria-pressed="false">Stubble</button>
           <button class="pill-btn" type="button" data-av-facialhair="goatee" aria-pressed="false">Goatee</button>
           <button class="pill-btn" type="button" data-av-facialhair="beard" aria-pressed="false">Beard</button>
+        </div>
+      </div>
+      <div class="av-row">
+        <span class="av-label">Headwear</span>
+        <div class="char-switcher" role="group" aria-label="Choose headwear style" style="flex-wrap:wrap;">
+          <button class="pill-btn active" type="button" data-av-hat="none" aria-pressed="true">None</button>
+          <button class="pill-btn" type="button" data-av-hat="cap" aria-pressed="false">Cap</button>
+          <button class="pill-btn" type="button" data-av-hat="backwards" aria-pressed="false">Backwards</button>
+          <button class="pill-btn" type="button" data-av-hat="beanie" aria-pressed="false">Beanie</button>
+          <button class="pill-btn" type="button" data-av-hat="bucket" aria-pressed="false">Bucket</button>
+          <button class="pill-btn" type="button" data-av-hat="fedora" aria-pressed="false">Fedora</button>
+          <button class="pill-btn" type="button" data-av-hat="bandana" aria-pressed="false">Bandana</button>
         </div>
       </div>
       <div class="av-row">

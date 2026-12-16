@@ -134,6 +134,9 @@ export function renderStylizedPortraitPreview({
   browThickness = 'medium',
   hairStyle = 'fade',
   facialHair = 'none',
+  hat = 'none',
+  hatColor = '#1b1f29',
+  hatAccent = '#dce3ee',
   gender = 'male',
 } = {}) {
   const c = document.createElement('canvas');
@@ -285,6 +288,84 @@ export function renderStylizedPortraitPreview({
     ctx.beginPath();
     ctx.moveTo(110, 161);
     ctx.quadraticCurveTo(128, 155, 146, 161);
+    ctx.stroke();
+  }
+
+  // Hat overlay
+  if (hat === 'cap') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 74, 59, 34, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = hatAccent;
+    ctx.fillRect(118, 56, 20, 12);
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 80, 66, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (hat === 'backwards') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 76, 59, 34, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skinHex;
+    ctx.beginPath();
+    ctx.arc(128, 78, 16, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = hatAccent;
+    ctx.fillRect(108, 71, 40, 6);
+  } else if (hat === 'beanie') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 74, 60, 42, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.roundRect(68, 66, 120, 22, 10);
+    ctx.fill();
+    ctx.strokeStyle = hatAccent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(72, 68, 112, 18);
+  } else if (hat === 'bucket') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.moveTo(84, 42);
+    ctx.lineTo(172, 42);
+    ctx.lineTo(182, 74);
+    ctx.lineTo(74, 74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hatAccent;
+    ctx.fillRect(75, 66, 106, 6);
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 78, 78, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (hat === 'fedora') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.moveTo(88, 38);
+    ctx.lineTo(168, 38);
+    ctx.lineTo(176, 72);
+    ctx.lineTo(80, 72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hatAccent;
+    ctx.fillRect(80, 64, 96, 7);
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 74, 86, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (hat === 'bandana') {
+    ctx.fillStyle = hatColor;
+    ctx.beginPath();
+    ctx.ellipse(128, 84, 59, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hatAccent;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(74, 84);
+    ctx.quadraticCurveTo(128, 76, 182, 84);
     ctx.stroke();
   }
 
@@ -545,6 +626,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   const eyewearBtns = modal.querySelectorAll('[data-av-eyewear]');
   const hairBtns = modal.querySelectorAll('[data-av-hair]');
   const facialHairBtns = modal.querySelectorAll('[data-av-facialhair]');
+  const hatBtns = modal.querySelectorAll('[data-av-hat]');
   const swatchesEl = document.getElementById('avatar-color-swatches');
   const colorNameEl = document.getElementById('avatar-color-name');
   const nameInput = document.getElementById('avatar-name-input');
@@ -557,6 +639,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   let selectedEyewear = 'none';
   let selectedHairStyle = 'fade';
   let selectedFacialHair = 'none';
+  let selectedHat = 'none';
   let capturedFace = null;
 
   const GEAR_HINTS = {
@@ -578,6 +661,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       btn.addEventListener('click', () => {
         selectedColor = preset.id;
         renderSwatches();
+        refreshCapturedPreview();
       });
       swatchesEl.appendChild(btn);
     }
@@ -772,18 +856,33 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     fileInput.value = '';
   });
 
+  function updateHatUI() {
+    hatBtns.forEach((b) => {
+      const active = b.dataset.avHat === selectedHat;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
   function refreshCapturedPreview() {
     if (!capturedFace || !previewImg) return;
+    const preset = getOutfitColorPreset(selectedColor);
     capturedFace = {
       ...capturedFace,
       gender: selectedGender,
       hairStyle: selectedHairStyle,
       facialHair: selectedFacialHair,
+      hat: selectedHat,
+      hatColor: preset.primary,
+      hatAccent: preset.accent,
       previewDataUrl: renderStylizedPortraitPreview({
         ...capturedFace,
         gender: selectedGender,
         hairStyle: selectedHairStyle,
         facialHair: selectedFacialHair,
+        hat: selectedHat,
+        hatColor: preset.primary,
+        hatAccent: preset.accent,
       }),
     };
     previewImg.src = capturedFace.previewDataUrl;
@@ -824,6 +923,14 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     });
   });
 
+  hatBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      selectedHat = b.dataset.avHat || 'none';
+      updateHatUI();
+      refreshCapturedPreview();
+    });
+  });
+
   btnCreate?.addEventListener('click', () => {
     if (!capturedFace) {
       if (videoEl && videoEl.videoWidth > 0) {
@@ -849,6 +956,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       browThickness: capturedFace.browThickness,
       hairStyle: selectedHairStyle,
       facialHair: selectedFacialHair,
+      hat: selectedHat,
       createdAt: Date.now(),
     };
     saveCustomAvatar(config);
@@ -861,6 +969,7 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   updateEyewearUI();
   updateHairUI();
   updateFacialHairUI();
+  updateHatUI();
 
   return { open, close };
 }

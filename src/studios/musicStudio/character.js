@@ -2663,6 +2663,167 @@ function buildCustomRig(config, sharedMats) {
   }
   head.add(hairGroup);
 
+  // Optional Headwear (cap, backwards, beanie, bucket, fedora, bandana)
+  const hatType = config.hat || 'none';
+  if (hatType !== 'none') {
+    const hatGroup = new THREE.Group();
+    hatGroup.name = `CustomHeadwear_${hatType}`;
+
+    if (hatType === 'cap' || hatType === 'backwards') {
+      const isBack = hatType === 'backwards';
+      hatGroup.position.set(0, 0.048, isBack ? -0.008 : 0.004);
+      hatGroup.rotation.x = isBack ? -0.10 : 0.08;
+
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.112, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        primaryMat
+      );
+      crown.scale.set(headScaleX + 0.06, 0.90, 1.07);
+      crown.castShadow = true;
+      hatGroup.add(crown);
+
+      const squatchee = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), accentMat);
+      squatchee.scale.set(1, 0.55, 1);
+      squatchee.position.set(0, 0.102, 0);
+      hatGroup.add(squatchee);
+
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.110, 0.0075, 8, 28),
+        secondaryMat
+      );
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(headScaleX + 0.05, 1.07, 1);
+      band.position.y = -0.002;
+      hatGroup.add(band);
+
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.116, 0.124, 0.008, 24, 1, false, isBack ? Math.PI * 0.68 : -Math.PI * 0.32, Math.PI * 0.64),
+        primaryMat
+      );
+      brim.position.set(0, 0.004, isBack ? -0.042 : 0.042);
+      brim.rotation.x = isBack ? 0.10 : -0.08;
+      brim.castShadow = true;
+      hatGroup.add(brim);
+
+      const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.020, 0.006), accentMat);
+      emblem.position.set(0, 0.046, isBack ? -0.116 : 0.116);
+      hatGroup.add(emblem);
+    } else if (hatType === 'beanie') {
+      hatGroup.position.set(0, 0.044, -0.004);
+      hatGroup.rotation.x = -0.12;
+
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.114, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        primaryMat
+      );
+      dome.scale.set(headScaleX + 0.07, 1.12, 1.04);
+      dome.castShadow = true;
+      hatGroup.add(dome);
+
+      const cuff = new THREE.Mesh(
+        new THREE.TorusGeometry(0.112, 0.018, 10, 28),
+        secondaryMat
+      );
+      cuff.rotation.x = Math.PI / 2;
+      cuff.scale.set(headScaleX + 0.07, 1.04, 1.15);
+      cuff.position.y = 0.002;
+      hatGroup.add(cuff);
+
+      const tag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.016, 0.006), accentMat);
+      tag.position.set(0.042, 0.002, 0.118);
+      tag.rotation.y = 0.32;
+      hatGroup.add(tag);
+    } else if (hatType === 'bucket') {
+      hatGroup.position.set(0, 0.064, -0.002);
+      hatGroup.rotation.x = -0.06;
+
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.096, 0.114, 0.082, 24),
+        primaryMat
+      );
+      crown.scale.set(headScaleX + 0.05, 1, 1.04);
+      crown.position.y = 0.034;
+      crown.castShadow = true;
+      hatGroup.add(crown);
+
+      const ribbon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.114, 0.115, 0.014, 24),
+        accentMat
+      );
+      ribbon.scale.set(headScaleX + 0.05, 1, 1.04);
+      ribbon.position.y = 0.002;
+      hatGroup.add(ribbon);
+
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.114, 0.168, 0.028, 28, 1, true),
+        primaryMat
+      );
+      brim.scale.set(headScaleX + 0.05, 1, 1.06);
+      brim.position.y = -0.018;
+      brim.castShadow = true;
+      hatGroup.add(brim);
+    } else if (hatType === 'fedora') {
+      hatGroup.position.set(0, 0.068, -0.002);
+      hatGroup.rotation.x = -0.05;
+
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.088, 0.108, 0.092, 24),
+        primaryMat
+      );
+      crown.scale.set(headScaleX + 0.04, 1, 1.08);
+      crown.position.y = 0.040;
+      crown.castShadow = true;
+      hatGroup.add(crown);
+
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.108, 0.109, 0.018, 24),
+        accentMat
+      );
+      band.scale.set(headScaleX + 0.04, 1, 1.08);
+      band.position.y = 0.004;
+      hatGroup.add(band);
+
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.172, 0.174, 0.008, 30),
+        primaryMat
+      );
+      brim.scale.set(headScaleX + 0.06, 1, 1.12);
+      brim.position.y = -0.006;
+      brim.castShadow = true;
+      hatGroup.add(brim);
+    } else if (hatType === 'bandana') {
+      hatGroup.position.set(0, 0.036, 0.002);
+      hatGroup.rotation.x = -0.14;
+
+      const wrap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.109, 0.015, 10, 28),
+        primaryMat
+      );
+      wrap.rotation.x = Math.PI / 2;
+      wrap.scale.set(headScaleX + 0.04, 1.04, 1.15);
+      hatGroup.add(wrap);
+
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(0.112, 0.004, 8, 28),
+        accentMat
+      );
+      stripe.rotation.x = Math.PI / 2;
+      stripe.scale.set(headScaleX + 0.04, 1.04, 1);
+      hatGroup.add(stripe);
+
+      // Rear knot tails
+      for (const side of [-1, 1]) {
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.056, 0.006), primaryMat);
+        tail.position.set(side * 0.016, -0.024, -0.112);
+        tail.rotation.z = side * 0.24;
+        tail.rotation.x = 0.22;
+        hatGroup.add(tail);
+      }
+    }
+
+    head.add(hatGroup);
+  }
+
   // Optional Eyewear (Aviators or Wayfarers)
   if (config.eyewear === 'aviator' || config.eyewear === 'wayfarer') {
     const glassesGroup = new THREE.Group();

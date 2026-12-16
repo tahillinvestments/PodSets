@@ -83,6 +83,12 @@ const CAMERA_PRESETS = {
     target: [0.15, 0.95, -0.15],
     fov: 54,
   },
+  cinematic: {
+    label: 'Cinematic',
+    pos: [1.85, 1.48, 2.35],
+    target: [0.0, 1.15, -0.25],
+    fov: 42,
+  },
   ar: {
     label: 'A&R Room',
     pos: [6.3, 1.85, 3.9],
@@ -603,6 +609,212 @@ function init() {
     return { pos, target };
   }
 
+  // ── Cinematic Director (Effortless movie-like camera + mood shifts) ───────
+  const CINEMATIC_MOODS = ['midnight', 'amberAnalog', 'cyberNoir', 'goldenDusk'];
+  const cinematic = {
+    shotIndex: 0,
+    shotElapsed: 0,
+    shotDuration: 7.5,
+    moodElapsed: 0,
+    moodInterval: 15.0,
+    sign: 1,
+  };
+
+  function clampCinematicPos(pos, charPos) {
+    if (charPos.x > 5.65) {
+      return new THREE.Vector3(
+        THREE.MathUtils.clamp(pos.x, AR_ROOM.minX + 0.35, AR_ROOM.maxX - 0.35),
+        THREE.MathUtils.clamp(pos.y, 0.55, 2.85),
+        THREE.MathUtils.clamp(pos.z, AR_ROOM.minZ + 0.35, AR_ROOM.maxZ - 0.35)
+      );
+    }
+    if (charPos.z > HV_LAB.wallZ) {
+      return new THREE.Vector3(
+        THREE.MathUtils.clamp(pos.x, HV_LAB.minX + 0.35, HV_LAB.maxX - 0.35),
+        THREE.MathUtils.clamp(pos.y, 0.55, 2.85),
+        THREE.MathUtils.clamp(pos.z, HV_LAB.minZ + 0.35, HV_LAB.maxZ - 0.35)
+      );
+    }
+    if (charPos.x > 2.05 && charPos.z < -0.15) {
+      return new THREE.Vector3(
+        THREE.MathUtils.clamp(pos.x, 2.45, 4.92),
+        THREE.MathUtils.clamp(pos.y, 0.72, 2.42),
+        THREE.MathUtils.clamp(pos.z, -2.98, -0.25)
+      );
+    }
+    return new THREE.Vector3(
+      THREE.MathUtils.clamp(pos.x, -5.12, 5.12),
+      THREE.MathUtils.clamp(pos.y, 0.52, 3.12),
+      THREE.MathUtils.clamp(pos.z, -3.45, 3.55)
+    );
+  }
+
+  const CINEMATIC_SHOTS = [
+    // 0: Hero Low-Angle Dolly Push-In
+    {
+      duration: 7.5,
+      fov: 40,
+      compute: (t, p, rot, sign) => {
+        const yaw = rot + sign * THREE.MathUtils.lerp(0.62, 0.28, t);
+        const dist = THREE.MathUtils.lerp(2.45, 1.68, t);
+        const h = THREE.MathUtils.lerp(0.68, 1.02, t);
+        const pos = clampCinematicPos(
+          new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + h, p.z + Math.cos(yaw) * dist),
+          p
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.18, p.z);
+        return { pos, target };
+      },
+    },
+    // 1: Intimate Close-Up Portrait Arc
+    {
+      duration: 6.5,
+      fov: 35,
+      compute: (t, p, rot, sign) => {
+        const yaw = rot + sign * THREE.MathUtils.lerp(-0.48, 0.42, t);
+        const dist = THREE.MathUtils.lerp(1.42, 1.24, t);
+        const pos = clampCinematicPos(
+          new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + 1.38, p.z + Math.cos(yaw) * dist),
+          p
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.36, p.z);
+        return { pos, target };
+      },
+    },
+    // 2: Over-the-Shoulder Studio Pan
+    {
+      duration: 7.5,
+      fov: 45,
+      compute: (t, p, rot, sign) => {
+        const yaw = rot + Math.PI + sign * THREE.MathUtils.lerp(0.42, 0.88, t);
+        const dist = THREE.MathUtils.lerp(1.85, 1.62, t);
+        const pos = clampCinematicPos(
+          new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + 1.48, p.z + Math.cos(yaw) * dist),
+          p
+        );
+        const lookAhead = 1.25;
+        const target = new THREE.Vector3(
+          p.x + Math.sin(rot) * lookAhead,
+          p.y + 1.12,
+          p.z + Math.cos(rot) * lookAhead
+        );
+        return { pos, target };
+      },
+    },
+    // 3: Dramatic Side-Profile Tracking Glide
+    {
+      duration: 6.8,
+      fov: 38,
+      compute: (t, p, rot, sign) => {
+        const yaw = rot + sign * THREE.MathUtils.lerp(1.38, 1.72, t);
+        const dist = THREE.MathUtils.lerp(1.78, 1.50, t);
+        const pos = clampCinematicPos(
+          new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + 1.26, p.z + Math.cos(yaw) * dist),
+          p
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.22, p.z);
+        return { pos, target };
+      },
+    },
+    // 4: Elevated Crane Sweep
+    {
+      duration: 8.0,
+      fov: 46,
+      compute: (t, p, rot, sign) => {
+        const yaw = rot + sign * THREE.MathUtils.lerp(-1.05, -0.32, t);
+        const dist = THREE.MathUtils.lerp(3.25, 2.55, t);
+        const h = THREE.MathUtils.lerp(2.48, 1.98, t);
+        const pos = clampCinematicPos(
+          new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + h, p.z + Math.cos(yaw) * dist),
+          p
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.05, p.z);
+        return { pos, target };
+      },
+    },
+    // 5: Studio Atmosphere Wide Sweep (Cinematic Liberty)
+    {
+      duration: 8.5,
+      fov: 50,
+      mainRoomOnly: true,
+      compute: (t, p, _rot, sign) => {
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(sign * -2.8, sign * -1.1, t),
+          THREE.MathUtils.lerp(1.55, 1.30, t),
+          THREE.MathUtils.lerp(2.35, 2.75, t)
+        );
+        const target = new THREE.Vector3(
+          THREE.MathUtils.lerp(p.x, 0.0, 0.28),
+          THREE.MathUtils.lerp(p.y + 1.12, 1.05, 0.28),
+          THREE.MathUtils.lerp(p.z, -0.55, 0.28)
+        );
+        return { pos, target };
+      },
+    },
+    // 6: Console & Reactive Meters Glide (Cinematic Liberty)
+    {
+      duration: 7.5,
+      fov: 44,
+      mainRoomOnly: true,
+      compute: (t, p, _rot, sign) => {
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(sign * -2.15, sign * 0.45, t),
+          THREE.MathUtils.lerp(1.26, 1.46, t),
+          THREE.MathUtils.lerp(-0.15, 0.55, t)
+        );
+        const target = new THREE.Vector3(
+          THREE.MathUtils.lerp(p.x, -1.25, 0.35),
+          THREE.MathUtils.lerp(p.y + 1.15, 1.02, 0.35),
+          THREE.MathUtils.lerp(p.z, -1.65, 0.35)
+        );
+        return { pos, target };
+      },
+    },
+  ];
+
+  function getCinematicPose(tNorm) {
+    const shot = CINEMATIC_SHOTS[cinematic.shotIndex % CINEMATIC_SHOTS.length];
+    const p = character.getPosition();
+    const rot = character.getRotationY();
+    const res = shot.compute(tNorm, p, rot, cinematic.sign);
+    return { pos: res.pos, target: res.target, fov: shot.fov };
+  }
+
+  function advanceCinematicShot({ immediate = false } = {}) {
+    const p = character.getPosition();
+    const inMainRoom = p.x <= 5.65 && p.z <= HV_LAB.wallZ && !(p.x > 2.05 && p.z < -0.15);
+    const candidates = [];
+    for (let i = 0; i < CINEMATIC_SHOTS.length; i++) {
+      if (i === cinematic.shotIndex && CINEMATIC_SHOTS.length > 1) continue;
+      if (CINEMATIC_SHOTS[i].mainRoomOnly && !inMainRoom) continue;
+      candidates.push(i);
+    }
+    const nextIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+    cinematic.shotIndex = nextIdx;
+    cinematic.shotElapsed = 0;
+    cinematic.shotDuration = CINEMATIC_SHOTS[nextIdx].duration;
+    cinematic.sign = Math.random() < 0.5 ? 1 : -1;
+
+    const pose = getCinematicPose(0);
+    if (immediate || slowMode) {
+      transition.active = false;
+      camera.position.copy(pose.pos);
+      controls.target.copy(pose.target);
+      camera.fov = pose.fov;
+      camera.updateProjectionMatrix();
+      controls.update();
+    } else {
+      transition.active = true;
+      transition.progress = 0;
+      transition.fromPos.copy(camera.position);
+      transition.toPos.copy(pose.pos);
+      transition.fromTarget.copy(controls.target);
+      transition.toTarget.copy(pose.target);
+      transition.fromFov = camera.fov;
+      transition.toFov = pose.fov;
+    }
+  }
+
   function setCamera(key) {
     const preset = CAMERA_PRESETS[key];
     if (!preset) return;
@@ -611,6 +823,12 @@ function init() {
     let destPos = new THREE.Vector3(...preset.pos);
     let destTarget = new THREE.Vector3(...preset.target);
     let destFov = preset.fov;
+    if (key === 'cinematic') {
+      cinematic.moodElapsed = 0;
+      advanceCinematicShot({ immediate: false });
+      syncHUD();
+      return;
+    }
     if (key === 'follow') {
       followOrbitFree = false;
       const cp = character.getPosition();
@@ -1295,6 +1513,18 @@ function init() {
           });
           customColorBarEl.appendChild(sw);
         }
+        const delActive = document.createElement('button');
+        delActive.type = 'button';
+        delActive.className = 'custom-avatar-remove-btn';
+        delActive.textContent = 'Delete';
+        delActive.title = `Delete ${cfg.label}`;
+        delActive.setAttribute('aria-label', `Delete ${cfg.label}`);
+        delActive.addEventListener('click', () => {
+          deleteCustomAvatar(activeChar);
+          character.removeCustomAvatar(activeChar);
+          setActiveCharacter(character.getCharacterId());
+        });
+        customColorBarEl.appendChild(delActive);
       }
     }
   }
@@ -2624,6 +2854,8 @@ function init() {
 
     if (e.key >= '1' && e.key <= String(keys.length)) {
       setCamera(keys[Number(e.key) - 1]);
+    } else if (lower === 'c') {
+      setCamera('cinematic');
     } else if (lower === 'h') {
       toggleUI();
     } else if (lower === 'e') {
@@ -3205,6 +3437,33 @@ function init() {
         const f = getFollowTargetAndPos();
         camera.position.lerp(f.pos, Math.min(1, dt * 3.8));
         controls.target.lerp(f.target, Math.min(1, dt * 5.2));
+      }
+    } else if (state.cameraKey === 'cinematic' && !state.userInteracting) {
+      cinematic.shotElapsed += dt;
+      cinematic.moodElapsed += dt;
+
+      if (cinematic.moodElapsed >= cinematic.moodInterval) {
+        cinematic.moodElapsed = 0;
+        const curIdx = CINEMATIC_MOODS.indexOf(state.moodKey);
+        const nextMood = CINEMATIC_MOODS[(curIdx + 1) % CINEMATIC_MOODS.length];
+        setMood(nextMood);
+      }
+
+      if (cinematic.shotElapsed >= cinematic.shotDuration) {
+        advanceCinematicShot({ immediate: false });
+      } else {
+        const tNorm = Math.min(1, cinematic.shotElapsed / Math.max(0.1, cinematic.shotDuration));
+        const pose = getCinematicPose(tNorm);
+        const breathX = Math.cos(now * 0.65) * 0.015;
+        const breathY = Math.sin(now * 0.85) * 0.010;
+        pose.pos.x += breathX;
+        pose.pos.y += breathY;
+        camera.position.lerp(pose.pos, Math.min(1, dt * 2.8));
+        controls.target.lerp(pose.target, Math.min(1, dt * 3.4));
+        if (Math.abs(camera.fov - pose.fov) > 0.05) {
+          camera.fov = THREE.MathUtils.lerp(camera.fov, pose.fov, Math.min(1, dt * 2.2));
+          camera.updateProjectionMatrix();
+        }
       }
     } else if (state.drift && !state.userInteracting && now - state.lastUserAction > 4.0) {
       camera.position.x += Math.cos(now * 0.34) * 0.00045;
