@@ -1541,7 +1541,7 @@ function init() {
       },
       {
         key: 'booth',
-        label: 'Vocal Booth',
+        label: 'Booth',
         el: boothPanel,
         open: boothPanel?.classList.contains('open'),
         minimized: Boolean(state.boothMinimized),
@@ -1552,7 +1552,7 @@ function init() {
       },
       {
         key: 'ar',
-        label: 'A&R Room',
+        label: 'A&R',
         el: arConsolePanel,
         open: arConsolePanel?.classList.contains('open'),
         minimized: Boolean(state.arMinimized),
@@ -2099,8 +2099,7 @@ function init() {
     renderEditorPicks(ms);
     syncArQuickVote(ms);
     syncHvLabPanel(ms);
-    const inHvLab = character.isInHvLab();
-    consolePanel.classList.toggle('open', ms.activated && !inHvLab);
+    consolePanel.classList.toggle('open', ms.activated);
     consolePanel.classList.toggle('minimized', state.panelMinimized);
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
 
@@ -2283,7 +2282,7 @@ function init() {
     if (!boothPanel) return;
     const bs = vocalBooth.getState();
     const activeRec = bs.isRecording || bs.isCountingIn;
-    const inOtherRoom = state.arConsoleOpen || character.isSeatedAtAr() || character.isInHvLab();
+    const inOtherRoom = character.isSeatedAtAr() || character.isInHvLab();
     const inBooth = (character.isInBooth() && !inOtherRoom) || activeRec;
 
     boothPanel.classList.toggle('open', inBooth);

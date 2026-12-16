@@ -1698,12 +1698,21 @@
       left: 8px;
       right: 8px;
       max-width: none;
-      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      gap: 5px;
     }
+    .minimized-consoles-bar::-webkit-scrollbar { display: none; }
     .min-console-pill {
-      padding: 6px 10px;
-      font-size: 10px;
-      min-height: 32px;
+      padding: 5px 9px;
+      font-size: 9.5px;
+      letter-spacing: 0.05em;
+      gap: 5px;
+      min-height: 30px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
