@@ -2644,22 +2644,74 @@ function buildCustomRig(config, sharedMats) {
       hairGroup.add(puff);
     }
   } else if (hairStyle !== 'bald') {
-    // 'fade' (clean tapered crop with zero Z-fighting)
-    const hairTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.111, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.48),
-      hairMat
-    );
-    hairTop.scale.set(headScaleX + 0.02, headScaleY * 0.99, headScaleZ + 0.02);
-    hairTop.position.set(0, 0.015, -0.006);
-    hairTop.rotation.x = -0.22;
-    hairGroup.add(hairTop);
+    // 'fade' (proper barbershop shape-up hairline + smooth side/back skin fade)
+    const [fc, fctx] = makeCanvas(512, 256);
+    const baseCol = new THREE.Color(config.hairHex || '#221a15');
+    const br = Math.round(baseCol.r * 255);
+    const bg = Math.round(baseCol.g * 255);
+    const bb = Math.round(baseCol.b * 255);
 
-    const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1092, 22, 16, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.22, Math.PI * 0.34),
-      hairMat
+    const img = fctx.createImageData(512, 256);
+    const data = img.data;
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 512; x++) {
+        const idx = (y * 512 + x) * 4;
+        // Front face is centered at u=0.25 (x=128); temple corners at x=78..178
+        const dxFront = Math.abs(x - 128);
+        let alpha = 1.0;
+
+        if (dxFront < 50) {
+          // Crisp horizontal forehead shape-up hairline
+          if (y > 108) alpha = 0;
+          else if (y > 104) alpha = (108 - y) / 4;
+        } else {
+          // Sides & back: smooth vertical fade from solid crown into skin
+          const backBoost = Math.max(0, Math.cos(((x - 384) / 128) * Math.PI * 0.5)) * 18;
+          const fadeStart = 128 + backBoost * 0.4;
+          const fadeEnd = 208 + backBoost;
+          if (y >= fadeEnd) {
+            alpha = 0;
+          } else if (y > fadeStart) {
+            const t = (y - fadeStart) / (fadeEnd - fadeStart);
+            alpha = Math.pow(1 - t, 1.35);
+          }
+          // Crisp 90-degree temple corner transition
+          if (dxFront < 54 && y > 108) {
+            alpha *= (dxFront - 50) / 4;
+          }
+        }
+
+        // Subtle fine hair texture grain
+        const grain = (((x * 73 + y * 139) % 17) - 8) * 1.6;
+        const clamp255 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+        data[idx] = clamp255(br + grain);
+        data[idx + 1] = clamp255(bg + grain);
+        data[idx + 2] = clamp255(bb + grain);
+        data[idx + 3] = clamp255(alpha * 255);
+      }
+    }
+    fctx.putImageData(img, 0, 0);
+
+    const fadeTex = new THREE.CanvasTexture(fc);
+    fadeTex.colorSpace = THREE.SRGBColorSpace;
+    fadeTex.wrapS = THREE.RepeatWrapping;
+    fadeTex.anisotropy = 8;
+
+    const fadeMat = new THREE.MeshStandardMaterial({
+      map: fadeTex,
+      transparent: true,
+      alphaTest: 0.02,
+      roughness: 0.86,
+      metalness: 0.04,
+      depthWrite: false,
+    });
+    const fadeMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1095, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.72),
+      fadeMat
     );
-    hairBack.scale.set(headScaleX + 0.012, headScaleY * 0.98, headScaleZ + 0.012);
-    hairGroup.add(hairBack);
+    fadeMesh.scale.set(headScaleX + 0.014, headScaleY + 0.008, headScaleZ + 0.014);
+    fadeMesh.position.set(0, 0.002, -0.002);
+    hairGroup.add(fadeMesh);
   }
   head.add(hairGroup);
 

@@ -360,7 +360,8 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden .console-panel,
   body.ui-hidden .booth-panel,
   body.ui-hidden .hvlab-panel,
-  body.ui-hidden .ar-console-panel {
+  body.ui-hidden .ar-console-panel,
+  body.ui-hidden .minimized-consoles-bar {
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px);
@@ -1282,8 +1283,70 @@ function renderStudioHtml(studio, bundledJs) {
   .hvlab-panel.open,
   .ar-console-panel.open { display: flex; }
   .ar-console-panel .cp-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
-  .hvlab-panel.minimized .cp-body,
-  .ar-console-panel.minimized .cp-body { display: none !important; }
+  .console-panel.minimized,
+  .booth-panel.minimized,
+  .hvlab-panel.minimized,
+  .ar-console-panel.minimized { display: none !important; }
+
+  /* Minimized Console Pill Tray (shared desktop & mobile, zero overlap) */
+  .minimized-consoles-bar {
+    position: fixed;
+    top: 74px;
+    left: 24px;
+    z-index: 24;
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100vw - 48px);
+    pointer-events: auto;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .minimized-consoles-bar.has-items { display: flex; }
+  .min-console-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(12, 15, 22, 0.94);
+    border: 1px solid rgba(56, 217, 245, 0.36);
+    color: #eef3fa;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+    transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .min-console-pill:hover {
+    transform: translateY(-1px);
+    border-color: rgba(56, 217, 245, 0.72);
+    background: rgba(18, 24, 34, 0.98);
+  }
+  .min-console-pill[data-panel="booth"] { border-color: rgba(239, 89, 68, 0.45); }
+  .min-console-pill[data-panel="ar"] { border-color: rgba(200, 154, 96, 0.48); }
+  .min-console-pill .mcp-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #38d9f5;
+    box-shadow: 0 0 8px rgba(56, 217, 245, 0.8);
+    flex-shrink: 0;
+  }
+  .min-console-pill[data-panel="booth"] .mcp-dot {
+    background: #ef5944;
+    box-shadow: 0 0 8px rgba(239, 89, 68, 0.8);
+  }
+  .min-console-pill[data-panel="ar"] .mcp-dot {
+    background: #d4a36a;
+    box-shadow: 0 0 8px rgba(212, 163, 106, 0.8);
+  }
+  .min-console-pill .mcp-caret {
+    font-size: 10px;
+    opacity: 0.72;
+  }
 
   /* Compact Dropdown Bar for Phones & Tablets */
   .compact-bar {
@@ -1723,29 +1786,17 @@ function renderStudioHtml(studio, bundledJs) {
     .cp-tabs { padding: 8px 10px 6px; gap: 4px; }
     .cp-tab { font-size: 9.5px; padding: 8px 2px; }
     .cp-head { padding-left: 10px; padding-right: 10px; }
-    /* When two non-minimized panels are open, split the space; each scrolls internally */
-    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .console-panel,
-    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .booth-panel,
-    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .console-panel,
-    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
-      max-height: calc((100vh - 144px) / 2);
-      max-height: calc((100dvh - 144px) / 2);
+    .minimized-consoles-bar {
+      top: 58px;
+      left: 8px;
+      right: 8px;
+      max-width: none;
+      gap: 6px;
     }
-    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .booth-panel,
-    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
-      top: calc(60px + (100vh - 144px) / 2 + 8px);
-      top: calc(60px + (100dvh - 144px) / 2 + 8px);
-    }
-    body:has(.console-panel.open.minimized):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel,
-    body:has(.console-panel.open.minimized):has(.ar-console-panel.open.minimized) .ar-console-panel {
-      top: 112px;
-      max-height: calc(100vh - 184px);
-      max-height: calc(100dvh - 184px);
-    }
-    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open.minimized) .console-panel {
-      top: 112px;
-      max-height: calc(100vh - 184px);
-      max-height: calc(100dvh - 184px);
+    .min-console-pill {
+      padding: 6px 10px;
+      font-size: 10px;
+      min-height: 32px;
     }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
@@ -2077,6 +2128,8 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
     <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
   </div>
+
+  <div id="minimized-consoles-bar" class="minimized-consoles-bar" aria-label="Minimized consoles"></div>
 
   <aside id="console-panel" class="console-panel" aria-label="Studio 05 Console Music Engine">
     <div class="cp-head">

@@ -1520,7 +1520,138 @@ function init() {
     if (btnHvPrev) btnHvPrev.disabled = isCat ? !ms.canGoPrev : false;
     if (hvVolSlider) hvVolSlider.value = String(Math.round(ms.volume * 100));
     renderCatalogList(ms);
+    syncMinimizedConsoles();
   }
+
+  const minimizedConsolesBar = document.getElementById('minimized-consoles-bar');
+  let lastMinTraySig = '';
+  function syncMinimizedConsoles() {
+    if (!minimizedConsolesBar) return;
+    const defs = [
+      {
+        key: 'console',
+        label: 'Console',
+        el: consolePanel,
+        open: consolePanel?.classList.contains('open'),
+        minimized: Boolean(state.panelMinimized),
+        restore: () => {
+          state.panelMinimized = false;
+          syncConsoleUI();
+        },
+      },
+      {
+        key: 'booth',
+        label: 'Vocal Booth',
+        el: boothPanel,
+        open: boothPanel?.classList.contains('open'),
+        minimized: Boolean(state.boothMinimized),
+        restore: () => {
+          state.boothMinimized = false;
+          syncBoothPanel();
+        },
+      },
+      {
+        key: 'ar',
+        label: 'A&R Room',
+        el: arConsolePanel,
+        open: arConsolePanel?.classList.contains('open'),
+        minimized: Boolean(state.arMinimized),
+        restore: () => {
+          state.arMinimized = false;
+          syncConsoleUI();
+        },
+      },
+      {
+        key: 'hvlab',
+        label: 'HV Lab',
+        el: hvLabPanel,
+        open: hvLabPanel?.classList.contains('open'),
+        minimized: Boolean(state.hvLabMinimized),
+        restore: () => {
+          state.hvLabMinimized = false;
+          syncHvLabPanel();
+        },
+      },
+    ];
+
+    const minItems = defs.filter((d) => d.open && d.minimized);
+    const sig = minItems.map((d) => d.key).join(',');
+    if (sig !== lastMinTraySig) {
+      lastMinTraySig = sig;
+      minimizedConsolesBar.innerHTML = '';
+      for (const item of minItems) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'min-console-pill';
+        pill.dataset.panel = item.key;
+        pill.title = `Restore ${item.label}`;
+        pill.setAttribute('aria-label', `Restore ${item.label}`);
+
+        const dot = document.createElement('span');
+        dot.className = 'mcp-dot';
+        const txt = document.createElement('span');
+        txt.textContent = item.label;
+        const caret = document.createElement('span');
+        caret.className = 'mcp-caret';
+        caret.textContent = '▾';
+
+        pill.append(dot, txt, caret);
+        pill.addEventListener('click', item.restore);
+        minimizedConsolesBar.appendChild(pill);
+      }
+      minimizedConsolesBar.classList.toggle('has-items', minItems.length > 0);
+    }
+
+    const trayH = minItems.length > 0 ? minimizedConsolesBar.offsetHeight || 36 : 0;
+    const isMobile = window.innerWidth <= 680;
+    const expanded = defs.filter((d) => d.el && d.open && !d.minimized);
+
+    // Clear inline layout overrides on closed/minimized panels
+    for (const d of defs) {
+      if (d.el && (!d.open || d.minimized)) {
+        d.el.style.top = '';
+        d.el.style.maxHeight = '';
+      }
+    }
+
+    if (isMobile) {
+      const startTop = 60 + (trayH > 0 ? trayH + 6 : 0);
+      const availH = Math.max(160, window.innerHeight - startTop - 72);
+      const n = expanded.length;
+      if (n === 1) {
+        expanded[0].el.style.top = `${startTop}px`;
+        expanded[0].el.style.maxHeight = `${availH}px`;
+      } else if (n > 1) {
+        const gap = 8;
+        const eachH = Math.max(120, Math.floor((availH - gap * (n - 1)) / n));
+        expanded.forEach((d, idx) => {
+          d.el.style.top = `${startTop + idx * (eachH + gap)}px`;
+          d.el.style.maxHeight = `${eachH}px`;
+        });
+      }
+    } else {
+      // Desktop: consolePanel is on the right; left-side panels shift cleanly below pill tray if needed
+      if (consolePanel) {
+        consolePanel.style.top = '';
+        consolePanel.style.maxHeight = '';
+      }
+      const leftExpanded = expanded.filter((d) => d.key !== 'console');
+      const leftTop = trayH > 0 ? 74 + trayH + 8 : 74;
+      const leftAvail = Math.max(200, window.innerHeight - leftTop - 134);
+      leftExpanded.forEach((d, idx) => {
+        if (leftExpanded.length === 1) {
+          d.el.style.top = trayH > 0 ? `${leftTop}px` : '';
+          d.el.style.maxHeight = trayH > 0 ? `${leftAvail}px` : '';
+        } else {
+          const gap = 8;
+          const eachH = Math.max(160, Math.floor((leftAvail - gap * (leftExpanded.length - 1)) / leftExpanded.length));
+          d.el.style.top = `${leftTop + idx * (eachH + gap)}px`;
+          d.el.style.maxHeight = `${eachH}px`;
+        }
+      });
+    }
+  }
+  window.addEventListener('resize', syncMinimizedConsoles);
 
   function syncArQuickVote(ms = musicEngine.getState()) {
     const unlocked = isArUnlocked();
@@ -1983,6 +2114,7 @@ function init() {
       if (btnArMin) btnArMin.textContent = state.arMinimized ? 'Expand' : 'Minimize';
       if (arUnlocked && state.arConsoleOpen) renderAr(ms);
     }
+    syncMinimizedConsoles();
 
     if (tabTakes) {
       tabTakes.textContent = `My Takes (${bs.takes.length})`;
@@ -2157,6 +2289,7 @@ function init() {
     boothPanel.classList.toggle('open', inBooth);
     boothPanel.classList.toggle('minimized', state.boothMinimized);
     btnBoothMin.textContent = state.boothMinimized ? 'Expand' : 'Minimize';
+    syncMinimizedConsoles();
     if (btnBoothSettings) {
       btnBoothSettings.classList.toggle('active', state.boothSettingsOpen);
     }
