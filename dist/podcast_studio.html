@@ -1643,7 +1643,13 @@
       top: calc(60px + (100vh - 144px) / 2 + 8px);
       top: calc(60px + (100dvh - 144px) / 2 + 8px);
     }
-    body:has(.console-panel.open.minimized):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
+    body:has(.console-panel.open.minimized):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel,
+    body:has(.console-panel.open.minimized):has(.ar-console-panel.open.minimized) .ar-console-panel {
+      top: 112px;
+      max-height: calc(100vh - 184px);
+      max-height: calc(100dvh - 184px);
+    }
+    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open.minimized) .console-panel {
       top: 112px;
       max-height: calc(100vh - 184px);
       max-height: calc(100dvh - 184px);

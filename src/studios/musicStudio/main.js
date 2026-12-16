@@ -652,8 +652,9 @@ function init() {
   const CINEMATIC_SHOTS = [
     // 0: Hero Low-Angle Dolly Push-In
     {
-      duration: 7.5,
+      duration: 7.0,
       fov: 40,
+      cut: false,
       compute: (t, p, rot, sign) => {
         const yaw = rot + sign * THREE.MathUtils.lerp(0.62, 0.28, t);
         const dist = THREE.MathUtils.lerp(2.45, 1.68, t);
@@ -668,11 +669,12 @@ function init() {
     },
     // 1: Intimate Close-Up Portrait Arc
     {
-      duration: 6.5,
+      duration: 6.0,
       fov: 35,
+      cut: true,
       compute: (t, p, rot, sign) => {
         const yaw = rot + sign * THREE.MathUtils.lerp(-0.48, 0.42, t);
-        const dist = THREE.MathUtils.lerp(1.42, 1.24, t);
+        const dist = THREE.MathUtils.lerp(1.42, 1.22, t);
         const pos = clampCinematicPos(
           new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + 1.38, p.z + Math.cos(yaw) * dist),
           p
@@ -683,8 +685,9 @@ function init() {
     },
     // 2: Over-the-Shoulder Studio Pan
     {
-      duration: 7.5,
+      duration: 7.0,
       fov: 45,
+      cut: false,
       compute: (t, p, rot, sign) => {
         const yaw = rot + Math.PI + sign * THREE.MathUtils.lerp(0.42, 0.88, t);
         const dist = THREE.MathUtils.lerp(1.85, 1.62, t);
@@ -703,8 +706,9 @@ function init() {
     },
     // 3: Dramatic Side-Profile Tracking Glide
     {
-      duration: 6.8,
+      duration: 6.5,
       fov: 38,
+      cut: true,
       compute: (t, p, rot, sign) => {
         const yaw = rot + sign * THREE.MathUtils.lerp(1.38, 1.72, t);
         const dist = THREE.MathUtils.lerp(1.78, 1.50, t);
@@ -716,46 +720,69 @@ function init() {
         return { pos, target };
       },
     },
-    // 4: Elevated Crane Sweep
+    // 4: Ultra-Low Floor Hero Shot
     {
-      duration: 8.0,
-      fov: 46,
+      duration: 6.5,
+      fov: 38,
+      cut: true,
       compute: (t, p, rot, sign) => {
-        const yaw = rot + sign * THREE.MathUtils.lerp(-1.05, -0.32, t);
-        const dist = THREE.MathUtils.lerp(3.25, 2.55, t);
-        const h = THREE.MathUtils.lerp(2.48, 1.98, t);
+        const yaw = rot + sign * THREE.MathUtils.lerp(-0.55, 0.25, t);
+        const dist = THREE.MathUtils.lerp(2.55, 1.95, t);
+        const h = THREE.MathUtils.lerp(0.44, 0.62, t);
         const pos = clampCinematicPos(
           new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + h, p.z + Math.cos(yaw) * dist),
           p
         );
-        const target = new THREE.Vector3(p.x, p.y + 1.05, p.z);
+        const target = new THREE.Vector3(p.x, p.y + 1.26, p.z);
         return { pos, target };
       },
     },
-    // 5: Studio Atmosphere Wide Sweep (Cinematic Liberty)
+    // 5: Far-Out Lounge Corner Establishing Wide
     {
-      duration: 8.5,
-      fov: 50,
-      mainRoomOnly: true,
-      compute: (t, p, _rot, sign) => {
+      duration: 8.0,
+      fov: 52,
+      cut: true,
+      eligible: (ctx) => ctx.inMainRoom,
+      compute: (t, p, _rot, _sign) => {
         const pos = new THREE.Vector3(
-          THREE.MathUtils.lerp(sign * -2.8, sign * -1.1, t),
-          THREE.MathUtils.lerp(1.55, 1.30, t),
-          THREE.MathUtils.lerp(2.35, 2.75, t)
+          THREE.MathUtils.lerp(-4.75, -4.05, t),
+          THREE.MathUtils.lerp(1.66, 1.46, t),
+          THREE.MathUtils.lerp(3.25, 2.75, t)
         );
         const target = new THREE.Vector3(
-          THREE.MathUtils.lerp(p.x, 0.0, 0.28),
-          THREE.MathUtils.lerp(p.y + 1.12, 1.05, 0.28),
-          THREE.MathUtils.lerp(p.z, -0.55, 0.28)
+          THREE.MathUtils.lerp(p.x, 0.1, 0.22),
+          THREE.MathUtils.lerp(p.y + 1.12, 1.05, 0.22),
+          THREE.MathUtils.lerp(p.z, -0.6, 0.22)
         );
         return { pos, target };
       },
     },
-    // 6: Console & Reactive Meters Glide (Cinematic Liberty)
+    // 6: High Corner Music-Video Wide Sweep
     {
       duration: 7.5,
+      fov: 54,
+      cut: true,
+      eligible: (ctx) => ctx.inMainRoom,
+      compute: (t, p, _rot, _sign) => {
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(4.70, 4.05, t),
+          THREE.MathUtils.lerp(2.78, 2.42, t),
+          THREE.MathUtils.lerp(3.25, 2.70, t)
+        );
+        const target = new THREE.Vector3(
+          THREE.MathUtils.lerp(p.x, -0.25, 0.25),
+          THREE.MathUtils.lerp(p.y + 1.08, 1.0, 0.25),
+          THREE.MathUtils.lerp(p.z, -0.5, 0.25)
+        );
+        return { pos, target };
+      },
+    },
+    // 7: Console & Reactive Meters Glide
+    {
+      duration: 7.0,
       fov: 44,
-      mainRoomOnly: true,
+      cut: false,
+      eligible: (ctx) => ctx.inMainRoom,
       compute: (t, p, _rot, sign) => {
         const pos = new THREE.Vector3(
           THREE.MathUtils.lerp(sign * -2.15, sign * 0.45, t),
@@ -767,6 +794,68 @@ function init() {
           THREE.MathUtils.lerp(p.y + 1.15, 1.02, 0.35),
           THREE.MathUtils.lerp(p.z, -1.65, 0.35)
         );
+        return { pos, target };
+      },
+    },
+    // 8: Through-the-Booth-Glass Wide (Main Room -> Booth)
+    {
+      duration: 8.0,
+      fov: 44,
+      cut: true,
+      eligible: (ctx) => ctx.inBooth,
+      compute: (t, p, _rot, _sign) => {
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(0.25, -0.65, t),
+          THREE.MathUtils.lerp(1.52, 1.38, t),
+          THREE.MathUtils.lerp(0.75, 1.35, t)
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.24, p.z);
+        return { pos, target };
+      },
+    },
+    // 9: Booth-to-Main-Room Glass Voyeur (Booth -> Main Room)
+    {
+      duration: 7.5,
+      fov: 42,
+      cut: true,
+      eligible: (ctx) => ctx.inMainRoom && ctx.p.x < 1.6 && ctx.p.z > -2.5,
+      compute: (t, p, _rot, _sign) => {
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(3.15, 3.65, t),
+          THREE.MathUtils.lerp(1.48, 1.42, t),
+          THREE.MathUtils.lerp(-1.45, -0.85, t)
+        );
+        const target = new THREE.Vector3(p.x, p.y + 1.18, p.z);
+        return { pos, target };
+      },
+    },
+    // 10: Through-the-HV-Lab-Glass Framing (Cross-Room)
+    {
+      duration: 7.5,
+      fov: 44,
+      cut: true,
+      eligible: (ctx) => (ctx.inHvLab || (ctx.inMainRoom && Math.abs(ctx.p.x) < 2.2)),
+      compute: (t, p, _rot, _sign) => {
+        const inLab = p.z > HV_LAB.wallZ;
+        const pos = inLab
+          ? new THREE.Vector3(THREE.MathUtils.lerp(0.25, -0.35, t), 1.58, THREE.MathUtils.lerp(2.75, 3.30, t))
+          : new THREE.Vector3(THREE.MathUtils.lerp(-0.25, 0.35, t), 1.62, THREE.MathUtils.lerp(4.75, 4.30, t));
+        const target = new THREE.Vector3(p.x, p.y + 1.20, p.z);
+        return { pos, target };
+      },
+    },
+    // 11: Through-the-A&R-Doorway Framing (Cross-Room)
+    {
+      duration: 7.5,
+      fov: 44,
+      cut: true,
+      eligible: (ctx) => arRoom.isOpen() && (ctx.inArRoom || (ctx.inMainRoom && ctx.p.x > 1.2)),
+      compute: (t, p, _rot, _sign) => {
+        const inAr = p.x > 5.65;
+        const pos = inAr
+          ? new THREE.Vector3(THREE.MathUtils.lerp(3.85, 4.55, t), 1.56, THREE.MathUtils.lerp(2.25, 1.85, t))
+          : new THREE.Vector3(THREE.MathUtils.lerp(6.45, 5.95, t), 1.60, THREE.MathUtils.lerp(2.15, 1.65, t));
+        const target = new THREE.Vector3(p.x, p.y + 1.20, p.z);
         return { pos, target };
       },
     },
@@ -782,21 +871,28 @@ function init() {
 
   function advanceCinematicShot({ immediate = false } = {}) {
     const p = character.getPosition();
-    const inMainRoom = p.x <= 5.65 && p.z <= HV_LAB.wallZ && !(p.x > 2.05 && p.z < -0.15);
+    const inArRoom = p.x > 5.65;
+    const inHvLab = p.z > HV_LAB.wallZ;
+    const inBooth = p.x > 2.05 && p.z < -0.15;
+    const inMainRoom = !inArRoom && !inHvLab && !inBooth;
+    const ctx = { p, inMainRoom, inBooth, inHvLab, inArRoom };
+
     const candidates = [];
     for (let i = 0; i < CINEMATIC_SHOTS.length; i++) {
       if (i === cinematic.shotIndex && CINEMATIC_SHOTS.length > 1) continue;
-      if (CINEMATIC_SHOTS[i].mainRoomOnly && !inMainRoom) continue;
+      const sh = CINEMATIC_SHOTS[i];
+      if (sh.eligible && !sh.eligible(ctx)) continue;
       candidates.push(i);
     }
     const nextIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+    const nextShot = CINEMATIC_SHOTS[nextIdx];
     cinematic.shotIndex = nextIdx;
     cinematic.shotElapsed = 0;
-    cinematic.shotDuration = CINEMATIC_SHOTS[nextIdx].duration;
+    cinematic.shotDuration = nextShot.duration;
     cinematic.sign = Math.random() < 0.5 ? 1 : -1;
 
     const pose = getCinematicPose(0);
-    if (immediate || slowMode) {
+    if (immediate || slowMode || nextShot.cut) {
       transition.active = false;
       camera.position.copy(pose.pos);
       controls.target.copy(pose.target);
