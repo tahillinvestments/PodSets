@@ -1921,6 +1921,25 @@ function renderStudioHtml(studio, bundledJs) {
         </div>
       </div>
       <div class="av-row">
+        <span class="av-label">Hair</span>
+        <div class="char-switcher" role="group" aria-label="Choose hair style">
+          <button class="pill-btn" type="button" data-av-hair="bald" aria-pressed="false">Bald</button>
+          <button class="pill-btn" type="button" data-av-hair="buzz" aria-pressed="false">Buzz</button>
+          <button class="pill-btn active" type="button" data-av-hair="fade" aria-pressed="true">Fade</button>
+          <button class="pill-btn" type="button" data-av-hair="curly" aria-pressed="false">Curly</button>
+          <button class="pill-btn" type="button" data-av-hair="long" aria-pressed="false">Long</button>
+        </div>
+      </div>
+      <div class="av-row">
+        <span class="av-label">Facial Hair</span>
+        <div class="char-switcher" role="group" aria-label="Choose facial hair">
+          <button class="pill-btn active" type="button" data-av-facialhair="none" aria-pressed="true">None</button>
+          <button class="pill-btn" type="button" data-av-facialhair="stubble" aria-pressed="false">Stubble</button>
+          <button class="pill-btn" type="button" data-av-facialhair="goatee" aria-pressed="false">Goatee</button>
+          <button class="pill-btn" type="button" data-av-facialhair="beard" aria-pressed="false">Beard</button>
+        </div>
+      </div>
+      <div class="av-row">
         <label class="av-label" for="avatar-name-input">Avatar Tag</label>
         <input id="avatar-name-input" class="cp-input" type="text" maxlength="12" placeholder="ME" style="width:140px;" />
       </div>

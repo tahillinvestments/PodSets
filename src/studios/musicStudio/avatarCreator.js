@@ -132,6 +132,7 @@ export function renderStylizedPortraitPreview({
   eyeHex = '#3b2214',
   browHex = '#231b16',
   browThickness = 'medium',
+  hairStyle = 'fade',
   facialHair = 'none',
   gender = 'male',
 } = {}) {
@@ -140,6 +141,7 @@ export function renderStylizedPortraitPreview({
   c.height = 256;
   const ctx = c.getContext('2d');
   const isF = gender === 'female';
+  const resolvedHair = hairStyle || (isF ? 'long' : 'fade');
 
   // Studio backdrop
   const bg = ctx.createRadialGradient(128, 118, 24, 128, 128, 148);
@@ -148,12 +150,19 @@ export function renderStylizedPortraitPreview({
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Back hair for female
-  if (isF) {
+  // Back hair for long or curly
+  if (resolvedHair === 'long') {
     ctx.fillStyle = hairHex;
     ctx.beginPath();
-    ctx.ellipse(128, 148, 76, 86, 0, 0, Math.PI * 2);
+    ctx.ellipse(128, 148, 76, 88, 0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (resolvedHair === 'curly') {
+    ctx.fillStyle = hairHex;
+    for (let a = -Math.PI * 0.92; a <= -Math.PI * 0.08; a += 0.34) {
+      ctx.beginPath();
+      ctx.arc(128 + Math.cos(a) * 58, 118 + Math.sin(a) * 66, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Neck
@@ -176,10 +185,27 @@ export function renderStylizedPortraitPreview({
   ctx.fill();
 
   // Top hair crown
-  ctx.fillStyle = hairHex;
-  ctx.beginPath();
-  ctx.ellipse(128, 76, isF ? 57 : 59, isF ? 34 : 30, 0, Math.PI, Math.PI * 2);
-  ctx.fill();
+  if (resolvedHair === 'buzz') {
+    ctx.fillStyle = hairHex;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.ellipse(128, 82, isF ? 53 : 57, 24, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (resolvedHair !== 'bald') {
+    ctx.fillStyle = hairHex;
+    ctx.beginPath();
+    ctx.ellipse(
+      128,
+      76,
+      isF ? 57 : 59,
+      resolvedHair === 'curly' ? 38 : isF ? 34 : 30,
+      0,
+      Math.PI,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
 
   // Brows
   const browW = browThickness === 'thick' ? 7 : browThickness === 'thin' ? 3.5 : 5;
@@ -223,16 +249,23 @@ export function renderStylizedPortraitPreview({
   ctx.stroke();
 
   // Facial hair
-  if (facialHair === 'beard') {
+  if (facialHair === 'stubble') {
     ctx.fillStyle = browHex;
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    ctx.ellipse(128, 172, 46, 28, 0, 0.15, Math.PI - 0.15);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else if (facialHair === 'beard') {
+    ctx.fillStyle = browHex;
+    ctx.globalAlpha = 0.78;
     ctx.beginPath();
     ctx.ellipse(128, 172, 48, 30, 0, 0.15, Math.PI - 0.15);
     ctx.fill();
     ctx.globalAlpha = 1;
   } else if (facialHair === 'goatee') {
     ctx.fillStyle = browHex;
-    ctx.globalAlpha = 0.78;
+    ctx.globalAlpha = 0.80;
     ctx.beginPath();
     ctx.ellipse(128, 184, 18, 14, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -406,7 +439,56 @@ export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' 
         )
       : hairHex;
 
-  // Detect facial hair (mustache / goatee / beard) by comparing lower-face luminance to cheeks
+  // Detect hair style (bald / buzz / fade / curly / long)
+  let hairStyle = gender === 'female' ? 'long' : 'fade';
+  if (hairSample.count > 0 && forehead.count > 0) {
+    const skinDist = Math.hypot(
+      hairSample.r - forehead.r,
+      hairSample.g - forehead.g,
+      hairSample.b - forehead.b
+    );
+    if (skinDist < 26) {
+      hairStyle = fhLum - hairSample.lum > 8 ? 'buzz' : 'bald';
+    } else {
+      // Check lower-side regions for long hair matching hair tone
+      const hR = hairSample.r * 0.78;
+      const hG = hairSample.g * 0.78;
+      const hB = hairSample.b * 0.78;
+      const isHairLike = (r, g, b) => Math.hypot(r * 0.78 - hR, g * 0.78 - hG, b * 0.78 - hB) < 55;
+      const sideLAll = sampleStats(22, 148, 56, 212);
+      const sideLHair = sampleStats(22, 148, 56, 212, isHairLike);
+      const sideRAll = sampleStats(200, 148, 234, 212);
+      const sideRHair = sampleStats(200, 148, 234, 212, isHairLike);
+      const sideRatio =
+        (sideLHair.count + sideRHair.count) / Math.max(1, sideLAll.count + sideRAll.count);
+
+      if (sideRatio > 0.34) {
+        hairStyle = 'long';
+      } else {
+        // Measure crown texture variance to distinguish curly/textured hair from smooth fade
+        let texDiff = 0;
+        let texSamples = 0;
+        for (let y = 18; y < 48; y += 2) {
+          for (let x = 82; x < 172; x += 2) {
+            const i1 = (y * size + x) * 4;
+            const i2 = (y * size + (x + 2)) * 4;
+            const l1 = 0.299 * px[i1] + 0.587 * px[i1 + 1] + 0.114 * px[i1 + 2];
+            const l2 = 0.299 * px[i2] + 0.587 * px[i2 + 1] + 0.114 * px[i2 + 2];
+            texDiff += Math.abs(l1 - l2);
+            texSamples++;
+          }
+        }
+        const avgTex = texSamples > 0 ? texDiff / texSamples : 0;
+        if (avgTex > 16) {
+          hairStyle = 'curly';
+        } else {
+          hairStyle = gender === 'female' ? 'long' : 'fade';
+        }
+      }
+    }
+  }
+
+  // Detect facial hair (none / stubble / mustache / goatee / beard)
   const stacheZone = sampleStats(106, 150, 150, 164);
   const chinZone = sampleStats(102, 196, 154, 226);
   const jawLZone = sampleStats(68, 170, 92, 206);
@@ -421,9 +503,11 @@ export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' 
 
   let facialHair = 'none';
   if (stacheDrop > 24 && chinDrop > 24) {
-    facialHair = jawDrop > 22 ? 'beard' : 'goatee';
+    facialHair = jawDrop > 20 ? 'beard' : 'goatee';
   } else if (stacheDrop > 28) {
     facialHair = 'mustache';
+  } else if (stacheDrop > 13 && chinDrop > 13) {
+    facialHair = 'stubble';
   }
 
   const features = {
@@ -433,6 +517,7 @@ export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' 
     eyeHex,
     browHex,
     browThickness,
+    hairStyle,
     facialHair,
     gender,
   };
@@ -458,6 +543,8 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   const btnUpload = document.getElementById('btn-avatar-upload');
   const genderBtns = modal.querySelectorAll('[data-av-gender]');
   const eyewearBtns = modal.querySelectorAll('[data-av-eyewear]');
+  const hairBtns = modal.querySelectorAll('[data-av-hair]');
+  const facialHairBtns = modal.querySelectorAll('[data-av-facialhair]');
   const swatchesEl = document.getElementById('avatar-color-swatches');
   const colorNameEl = document.getElementById('avatar-color-name');
   const nameInput = document.getElementById('avatar-name-input');
@@ -468,6 +555,8 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   let selectedGender = 'male';
   let selectedColor = OUTFIT_COLOR_PRESETS[0].id;
   let selectedEyewear = 'none';
+  let selectedHairStyle = 'fade';
+  let selectedFacialHair = 'none';
   let capturedFace = null;
 
   const GEAR_HINTS = {
@@ -509,6 +598,22 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   function updateEyewearUI() {
     eyewearBtns.forEach((b) => {
       const active = b.dataset.avEyewear === selectedEyewear;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function updateHairUI() {
+    hairBtns.forEach((b) => {
+      const active = b.dataset.avHair === selectedHairStyle;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function updateFacialHairUI() {
+    facialHairBtns.forEach((b) => {
+      const active = b.dataset.avFacialhair === selectedFacialHair;
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -580,7 +685,8 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       eyeHex: '#3b2214',
       browHex: '#231b16',
       browThickness: isF ? 'thin' : 'medium',
-      facialHair: 'none',
+      hairStyle: selectedHairStyle || (isF ? 'long' : 'fade'),
+      facialHair: selectedFacialHair || 'none',
       gender,
     };
     return {
@@ -591,6 +697,14 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
 
   function showCapturedPreview(analysis) {
     capturedFace = analysis;
+    if (analysis.hairStyle) {
+      selectedHairStyle = analysis.hairStyle;
+      updateHairUI();
+    }
+    if (analysis.facialHair) {
+      selectedFacialHair = analysis.facialHair;
+      updateFacialHairUI();
+    }
     if (previewImg) {
       previewImg.src = analysis.previewDataUrl;
       previewImg.style.display = 'block';
@@ -658,18 +772,32 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     fileInput.value = '';
   });
 
+  function refreshCapturedPreview() {
+    if (!capturedFace || !previewImg) return;
+    capturedFace = {
+      ...capturedFace,
+      gender: selectedGender,
+      hairStyle: selectedHairStyle,
+      facialHair: selectedFacialHair,
+      previewDataUrl: renderStylizedPortraitPreview({
+        ...capturedFace,
+        gender: selectedGender,
+        hairStyle: selectedHairStyle,
+        facialHair: selectedFacialHair,
+      }),
+    };
+    previewImg.src = capturedFace.previewDataUrl;
+  }
+
   genderBtns.forEach((b) => {
     b.addEventListener('click', () => {
       selectedGender = b.dataset.avGender === 'female' ? 'female' : 'male';
-      updateGenderUI();
-      if (capturedFace && previewImg) {
-        capturedFace = {
-          ...capturedFace,
-          gender: selectedGender,
-          previewDataUrl: renderStylizedPortraitPreview({ ...capturedFace, gender: selectedGender }),
-        };
-        previewImg.src = capturedFace.previewDataUrl;
+      if (!capturedFace) {
+        selectedHairStyle = selectedGender === 'female' ? 'long' : 'fade';
+        updateHairUI();
       }
+      updateGenderUI();
+      refreshCapturedPreview();
     });
   });
 
@@ -677,6 +805,22 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
     b.addEventListener('click', () => {
       selectedEyewear = b.dataset.avEyewear || 'none';
       updateEyewearUI();
+    });
+  });
+
+  hairBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      selectedHairStyle = b.dataset.avHair || 'fade';
+      updateHairUI();
+      refreshCapturedPreview();
+    });
+  });
+
+  facialHairBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      selectedFacialHair = b.dataset.avFacialhair || 'none';
+      updateFacialHairUI();
+      refreshCapturedPreview();
     });
   });
 
@@ -703,7 +847,8 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
       eyeHex: capturedFace.eyeHex,
       browHex: capturedFace.browHex,
       browThickness: capturedFace.browThickness,
-      facialHair: capturedFace.facialHair,
+      hairStyle: selectedHairStyle,
+      facialHair: selectedFacialHair,
       createdAt: Date.now(),
     };
     saveCustomAvatar(config);
@@ -714,6 +859,8 @@ export function initAvatarCreatorModal({ onAvatarCreated }) {
   renderSwatches();
   updateGenderUI();
   updateEyewearUI();
+  updateHairUI();
+  updateFacialHairUI();
 
   return { open, close };
 }

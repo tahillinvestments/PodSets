@@ -2508,8 +2508,23 @@ function buildCustomRig(config, sharedMats) {
   lowerLip.position.set(0, -0.026, 0.078 + zOff);
   jawGroup.add(lowerLip);
 
-  // Optional Facial Hair (driven by sampled capture features)
+  // Optional Facial Hair (driven by sampled or selected facialHair)
   const fhType = config.facialHair || 'none';
+  if (fhType === 'stubble') {
+    const stubbleMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(config.browHex || config.hairHex || '#221a15'),
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.92,
+    });
+    const stubbleCap = new THREE.Mesh(
+      new THREE.SphereGeometry(isFemale ? 0.0735 : 0.0795, 18, 14, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.60),
+      stubbleMat
+    );
+    stubbleCap.scale.set(isFemale ? 0.89 : 0.97, 0.89, 0.95);
+    stubbleCap.position.set(0, -0.034, 0.010);
+    jawGroup.add(stubbleCap);
+  }
   if (fhType === 'mustache' || fhType === 'goatee' || fhType === 'beard') {
     const stacheCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.034, -0.044, 0.088 + zOff),
@@ -2561,19 +2576,31 @@ function buildCustomRig(config, sharedMats) {
     }
   }
 
-  // Hair (Male clean fade/crop vs Female styled shoulder-length hair)
+  // Hair (bald, buzz, fade, curly, long)
+  const hairStyle = config.hairStyle || (isFemale ? 'long' : 'fade');
   const hairGroup = new THREE.Group();
-  if (isFemale) {
+  if (hairStyle === 'buzz') {
+    const buzzMat = hairMat.clone();
+    buzzMat.transparent = true;
+    buzzMat.opacity = 0.78;
+    const buzzCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1072, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50),
+      buzzMat
+    );
+    buzzCap.scale.set(headScaleX, headScaleY, headScaleZ);
+    buzzCap.position.set(0, 0.004, -0.003);
+    buzzCap.rotation.x = -0.20;
+    hairGroup.add(buzzCap);
+  } else if (hairStyle === 'long') {
     const hairCrown = new THREE.Mesh(
       new THREE.SphereGeometry(0.112, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
       hairMat
     );
-    hairCrown.scale.set(0.95, 1.15, 1.02);
+    hairCrown.scale.set(headScaleX + 0.04, 1.15, 1.02);
     hairCrown.position.set(0, 0.014, -0.012);
     hairCrown.rotation.x = -0.22;
     hairGroup.add(hairCrown);
 
-    // Back drape
     const hairBack = new THREE.Mesh(
       new THREE.CylinderGeometry(0.102, 0.122, 0.24, 18, 1, false, Math.PI * 0.58, Math.PI * 0.84),
       hairMat
@@ -2581,7 +2608,6 @@ function buildCustomRig(config, sharedMats) {
     hairBack.position.set(0, -0.065, -0.022);
     hairGroup.add(hairBack);
 
-    // Framing side locks
     for (const side of [-1, 1]) {
       const sideLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.17, 6, 10), hairMat);
       sideLock.position.set(side * 0.088, -0.032, 0.016);
@@ -2589,12 +2615,41 @@ function buildCustomRig(config, sharedMats) {
       sideLock.rotation.x = 0.08;
       hairGroup.add(sideLock);
     }
-  } else {
+  } else if (hairStyle === 'curly') {
+    const curlyMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(config.hairHex || '#221a15'),
+      bumpMap: createDreadBumpTexture(),
+      bumpScale: 0.012,
+      roughness: 0.90,
+      metalness: 0.03,
+    });
+    const curlyCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.118, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      curlyMat
+    );
+    curlyCrown.scale.set(headScaleX + 0.08, 1.18, 1.05);
+    curlyCrown.position.set(0, 0.020, -0.010);
+    curlyCrown.rotation.x = -0.22;
+    hairGroup.add(curlyCrown);
+
+    const curlOffsets = [
+      [0, 0.126, 0.01], [-0.048, 0.116, 0.02], [0.048, 0.116, 0.02],
+      [-0.082, 0.086, -0.01], [0.082, 0.086, -0.01],
+      [-0.066, 0.095, -0.06], [0.066, 0.095, -0.06], [0, 0.110, -0.07],
+    ];
+    for (const [cx, cy, cz] of curlOffsets) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), curlyMat);
+      puff.position.set(cx, cy, cz);
+      puff.castShadow = true;
+      hairGroup.add(puff);
+    }
+  } else if (hairStyle !== 'bald') {
+    // 'fade' (default short tapered crop)
     const hairTop = new THREE.Mesh(
       new THREE.SphereGeometry(0.109, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
       hairMat
     );
-    hairTop.scale.set(0.96, 1.12, 0.99);
+    hairTop.scale.set(headScaleX + 0.01, 1.12, 0.99);
     hairTop.position.set(0, 0.016, -0.006);
     hairTop.rotation.x = -0.24;
     hairGroup.add(hairTop);
@@ -2603,7 +2658,7 @@ function buildCustomRig(config, sharedMats) {
       new THREE.SphereGeometry(0.106, 18, 14, Math.PI * 0.55, Math.PI * 0.90, Math.PI * 0.25, Math.PI * 0.45),
       hairMat
     );
-    hairBack.scale.set(0.95, 1.10, 0.98);
+    hairBack.scale.set(headScaleX, 1.10, 0.98);
     hairGroup.add(hairBack);
   }
   head.add(hairGroup);
