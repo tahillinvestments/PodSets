@@ -222,6 +222,45 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     arSyncToken = localStorage.getItem(AR_SYNC_TOKEN_KEY) || '';
   } catch (_) {}
   const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // Shuffle Editor's Picks once on load; newly added picks in AR mode stay unshuffled at the top.
+  const picksShuffleRank = new Map();
+  let arNewPickIds = [];
+  let nextShuffleRank = 0;
+
+  function assignShuffledRanks(items) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const unranked = [];
+    const seen = new Set();
+    for (const p of items) {
+      if (!p || !p.id || seen.has(p.id) || picksShuffleRank.has(p.id) || arNewPickIds.includes(p.id)) continue;
+      seen.add(p.id);
+      unranked.push(p.id);
+    }
+    if (unranked.length === 0) return;
+    for (let i = unranked.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = unranked[i];
+      unranked[i] = unranked[j];
+      unranked[j] = tmp;
+    }
+    // Re-shuffle all already-ranked load-time picks together on initial load so global + local mix cleanly
+    const existingRanked = [...picksShuffleRank.keys()].filter((id) => !arNewPickIds.includes(id));
+    const combined = [...existingRanked, ...unranked];
+    for (let i = combined.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = combined[i];
+      combined[i] = combined[j];
+      combined[j] = tmp;
+    }
+    picksShuffleRank.clear();
+    nextShuffleRank = 0;
+    for (const id of combined) {
+      picksShuffleRank.set(id, nextShuffleRank++);
+    }
+  }
+
+  assignShuffledRanks(picks);
+
   // Remove duplicate picks (same video id, or same normalized title); first (newest) wins.
   function dedupePicks() {
     const ids = new Set();
@@ -239,7 +278,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // Fold favorites into Editor's Picks (skips blocked tracks and duplicates).
   function syncFavoritesToPicks() {
     for (const f of favorites) {
-      if (f && f.id && !isBlocked(f.id)) picks.push({ ...f, pickedAt: f.favoritedAt || Date.now() });
+      if (f && f.id && !isBlocked(f.id)) {
+        const alreadyInPicks = picks.some((p) => p.id === f.id) || globalPicks.some((p) => p.id === f.id);
+        picks.push({ ...f, pickedAt: f.favoritedAt || Date.now() });
+        if (state.arMode && !alreadyInPicks && !arNewPickIds.includes(f.id)) {
+          arNewPickIds.push(f.id);
+        }
+      }
     }
     // existing picks first so original entries win over re-added favorites
     dedupePicks();
@@ -266,7 +311,10 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         if (id) globalBlocked.set(id, title);
       });
     }
-    if (Array.isArray(j.picks)) globalPicks = j.picks.filter((b) => b && b.id);
+    if (Array.isArray(j.picks)) {
+      globalPicks = j.picks.filter((b) => b && b.id);
+      assignShuffledRanks(globalPicks);
+    }
     emitChange();
     return true;
   }
@@ -288,6 +336,21 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       );
   } catch (_) {}
 
+  // Canonical non-shuffled list used for GitHub sync so curation.json stays stable.
+  function getCanonicalEditorPicks() {
+    const ids = new Set();
+    const titles = new Set();
+    const out = [];
+    for (const p of [...globalPicks, ...picks]) {
+      const t = normTitle(p.title);
+      if (!p || !p.id || isBlocked(p.id) || ids.has(p.id) || (t && titles.has(t))) continue;
+      ids.add(p.id);
+      if (t) titles.add(t);
+      out.push(p);
+    }
+    return out;
+  }
+
   function buildGlobalCurationPayload() {
     const cleanPick = ({ id, title, author, bpm, genre, durationSeconds }) => ({
       id,
@@ -301,7 +364,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     for (const [id, title] of globalBlocked) mergedBlocked.set(id, title || '');
     for (const [id, title] of blocked) mergedBlocked.set(id, title || mergedBlocked.get(id) || '');
     return {
-      picks: getEditorPicks().map(cleanPick),
+      picks: getCanonicalEditorPicks().map(cleanPick),
       blocked: [...mergedBlocked].map(([id, title]) => ({ id, title })),
     };
   }
@@ -378,19 +441,35 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }, 800);
   }
 
-  // Catalog-wide Editor's Picks: shipped list first, then local AR picks; deduped, never blocked.
+  // Catalog-wide Editor's Picks: shuffled on load; newly added picks in AR mode stay unshuffled at the top.
   function getEditorPicks() {
     const ids = new Set();
     const titles = new Set();
-    const out = [];
-    for (const p of [...globalPicks, ...picks]) {
+    const all = [];
+    for (const p of [...picks, ...globalPicks]) {
       const t = normTitle(p.title);
       if (!p || !p.id || isBlocked(p.id) || ids.has(p.id) || (t && titles.has(t))) continue;
       ids.add(p.id);
       if (t) titles.add(t);
-      out.push(p);
+      all.push(p);
     }
-    return out;
+    const arOrder = new Map();
+    arNewPickIds.forEach((id, idx) => arOrder.set(id, idx));
+    const arAdded = [];
+    const shuffled = [];
+    for (const p of all) {
+      if (arOrder.has(p.id)) {
+        arAdded.push(p);
+      } else {
+        if (!picksShuffleRank.has(p.id)) {
+          picksShuffleRank.set(p.id, nextShuffleRank++);
+        }
+        shuffled.push(p);
+      }
+    }
+    arAdded.sort((a, b) => arOrder.get(a.id) - arOrder.get(b.id));
+    shuffled.sort((a, b) => (picksShuffleRank.get(a.id) ?? 0) - (picksShuffleRank.get(b.id) ?? 0));
+    return [...arAdded, ...shuffled];
   }
 
   function arThumbsUp() {
@@ -402,6 +481,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (isCurrentlyPick) {
       picks = picks.filter((p) => p.id !== b.id);
       globalPicks = globalPicks.filter((p) => p.id !== b.id);
+      arNewPickIds = arNewPickIds.filter((id) => id !== b.id);
       favorites = favorites.filter((f) => f.id !== b.id);
       persistFavorites();
       persistCuration();
@@ -412,6 +492,10 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     if (blocked.has(b.id)) blocked.delete(b.id);
     if (globalBlocked.has(b.id)) globalBlocked.delete(b.id);
     picks.unshift({ ...b, pickedAt: Date.now() });
+    if (state.arMode) {
+      arNewPickIds = [b.id, ...arNewPickIds.filter((id) => id !== b.id)];
+      picksShuffleRank.delete(b.id);
+    }
     dedupePicks();
     if (!favorites.some((f) => f.id === b.id)) {
       favorites.unshift({ ...b, favoritedAt: Date.now() });
@@ -436,6 +520,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     blocked.set(b.id, b.title || '');
     picks = picks.filter((p) => p.id !== b.id);
     globalPicks = globalPicks.filter((p) => p.id !== b.id);
+    arNewPickIds = arNewPickIds.filter((id) => id !== b.id);
     favorites = favorites.filter((f) => f.id !== b.id);
     persistFavorites();
     persistCuration();
@@ -447,6 +532,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function removePick(id) {
     picks = picks.filter((p) => p.id !== id);
     globalPicks = globalPicks.filter((p) => p.id !== id);
+    arNewPickIds = arNewPickIds.filter((x) => x !== id);
     persistCuration();
     scheduleCurationSync();
     emitChange();
@@ -778,8 +864,6 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // 2. SIMPLIFIED YOU-MIX INSTRUMENTAL BEATS ENGINE + YOUTUBE IFRAME API
   // ---------------------------------------------------------------------------
   const candidateCache = new Map(); // `${genre}:${bpm}` -> Array<beat>
-  
-  const pageTracker = new Map(); // `${genre}:${bpm}` -> nextPageNumber
   let ytApiReady = false;
   let ytApiLoading = false;
   let ytPlayer = null;
@@ -957,10 +1041,17 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           ytPlayer.seekTo(curT || ytPollLastTime || 0, true);
           if (state.isPlaying || wantAutoplayAfterReady) ytPlayer.playVideo();
         } catch (_) {}
+      } else if (stallNudges === 2 && elapsed >= 22000) {
         clearStallWatchdog();
+        if (state.activated && state.source === 'youmix') {
+          if (state.currentBeat?.id) failedVideoIds.add(state.currentBeat.id);
+          nextTrack();
+        }
       }
     }, 2000);
   }
+
+  const failedVideoIds = new Set();
 
   function ensureYouTubePlayer(initialVideoId) {
     if (ytPlayer) return;
@@ -1037,6 +1128,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             if (state.source !== 'youmix') return;
             const badId = state.currentBeat?.id;
             if (badId) {
+              failedVideoIds.add(badId);
               for (const [k, list] of candidateCache.entries()) {
                 candidateCache.set(
                   k,
@@ -1046,7 +1138,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             }
             const activeList = getQueueListForContext();
             if (activeList) {
-              const maxRetries = Math.min(4, activeList.length);
+              const maxRetries = Math.min(8, activeList.length);
               if (activeList.length > 1 && errorRetryCount < maxRetries) {
                 errorRetryCount++;
                 const curIdx = badId ? activeList.findIndex((b) => b.id === badId) : -1;
@@ -1062,7 +1154,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
               emitChange();
               return;
             }
-            if (errorRetryCount < 4) {
+            if (errorRetryCount < 8) {
               errorRetryCount++;
               loadRandomYouMixBeat(state.isPlaying || state.activated, { replaceCurrent: true });
             } else {
@@ -1089,14 +1181,96 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
   }
 
-  async function fetchBeatCandidates(genre, targetBpm, page = 1) {
+  // Diverse instrumental query bank + small BPM offsets within +-5 BPM.
+  // Keeping page <= 2 avoids Vercel search continuation timeouts on deep page numbers.
+  const YOUMIX_QUERY_BANK = [
+    'type beat',
+    'instrumental beat',
+    'melodic type beat',
+    'dark type beat',
+    'chill type beat',
+    'smooth type beat',
+    'hard type beat',
+    'soul type beat',
+    'piano type beat',
+    'guitar type beat',
+    'ambient type beat',
+    'bouncy type beat',
+    'freestyle beat',
+    'night vibe type beat',
+    'luxury type beat',
+    'trap instrumental',
+    'boom bap beat',
+    'rnb type beat',
+    'west coast type beat',
+    'east coast type beat',
+    'jazz hop beat',
+    'lofi instrumental',
+    'free type beat',
+    'club type beat',
+  ];
+  const YOUMIX_BPM_OFFSETS = [0, -2, 2, -4, 4, -1, 1, -3, 3, -5, 5];
+
+  function buildQuerySchedule(genre, targetBpm) {
+    const terms = YOUMIX_QUERY_BANK.slice();
+    // Keep 'type beat' first for fast initial load, shuffle the rest for variety across sessions
+    for (let i = terms.length - 1; i > 1; i--) {
+      const j = 1 + Math.floor(Math.random() * i);
+      const tmp = terms[i];
+      terms[i] = terms[j];
+      terms[j] = tmp;
+    }
+    const schedule = [];
+    for (let i = 0; i < terms.length; i++) {
+      const offset = YOUMIX_BPM_OFFSETS[i % YOUMIX_BPM_OFFSETS.length];
+      const useAllGenre = i >= 6 && i % 3 === 0;
+      schedule.push({
+        term: terms[i],
+        bpm: targetBpm + offset,
+        page: 1,
+        searchGenre: useAllGenre ? 'all' : genre,
+      });
+    }
+    // Second pass: page 2 + shifted BPM offsets + broader genre
+    for (let i = 0; i < terms.length; i++) {
+      const offset = YOUMIX_BPM_OFFSETS[(i + 5) % YOUMIX_BPM_OFFSETS.length];
+      schedule.push({
+        term: terms[i],
+        bpm: targetBpm + offset,
+        page: 2,
+        searchGenre: i % 2 === 0 ? 'all' : genre,
+      });
+    }
+    return schedule;
+  }
+
+  const queryScheduleMap = new Map(); // `${genre}:${bpm}` -> { list, cursor }
+  function nextQuerySpecs(key, genre, targetBpm, count = 3) {
+    let entry = queryScheduleMap.get(key);
+    if (!entry || entry.list.length === 0) {
+      entry = { list: buildQuerySchedule(genre, targetBpm), cursor: 0 };
+      queryScheduleMap.set(key, entry);
+    }
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      if (entry.cursor >= entry.list.length) {
+        // Completed full cycle of 48 distinct queries: rebuild a fresh shuffled schedule
+        entry.list = buildQuerySchedule(genre, targetBpm);
+        entry.cursor = 0;
+      }
+      out.push(entry.list[entry.cursor++]);
+    }
+    return out;
+  }
+
+  async function fetchBeatCandidates(genre, targetBpm, batchSize = 3) {
     const key = `${genre}:${targetBpm}`;
     const existing = candidateCache.get(key) || [];
 
-    const querySearch = async (queryBpm, pageNum, queryTerm = 'type beat') => {
-      const url = `${YOUMIX_SEARCH_BASE}?q=${encodeURIComponent(queryTerm)}&genre=${encodeURIComponent(genre)}&mood=&contentType=beats&speedLockBpm=${encodeURIComponent(String(queryBpm))}&freestyle=false&page=${pageNum}`;
+    const querySearch = async ({ term, bpm, page, searchGenre }) => {
+      const url = `${YOUMIX_SEARCH_BASE}?q=${encodeURIComponent(term)}&genre=${encodeURIComponent(searchGenre)}&mood=&contentType=beats&speedLockBpm=${encodeURIComponent(String(bpm))}&freestyle=false&page=${page}`;
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 9000);
+      const t = setTimeout(() => ctrl.abort(), 8500);
       try {
         const res = await fetch(url, { signal: ctrl.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1108,49 +1282,29 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     };
 
     try {
-      const rawPrimary = await querySearch(targetBpm, page, 'type beat');
-      let strictMatches = filterInstrumentalBeats(rawPrimary, targetBpm, 5);
+      const specs = nextQuerySpecs(key, genre, targetBpm, batchSize);
+      const settled = await Promise.allSettled(specs.map((s) => querySearch(s)));
+      const rawBatches = settled
+        .filter((r) => r.status === 'fulfilled' && Array.isArray(r.value))
+        .map((r) => r.value);
 
-      // If < 4 strict matches within +-5 BPM, fetch melodic type beats, offset BPM, and page+1 in parallel
-      let rawMelodic = [];
-      let rawSecondary = [];
-      let rawNextPage = [];
-      if (strictMatches.length < 4) {
-        const offsets = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
-        const randOffset = offsets[Math.floor(Math.random() * offsets.length)];
-        const [melRes, secRes, nextRes] = await Promise.allSettled([
-          querySearch(targetBpm, page, 'melodic type beat'),
-          querySearch(targetBpm + randOffset, 1, 'type beat'),
-          querySearch(targetBpm, page + 1, 'type beat'),
-        ]);
-        if (melRes.status === 'fulfilled') rawMelodic = melRes.value;
-        if (secRes.status === 'fulfilled') rawSecondary = secRes.value;
-        if (nextRes.status === 'fulfilled') rawNextPage = nextRes.value;
-
-        strictMatches = [
-          ...strictMatches,
-          ...filterInstrumentalBeats(rawMelodic, targetBpm, 5),
-          ...filterInstrumentalBeats(rawSecondary, targetBpm, 5),
-          ...filterInstrumentalBeats(rawNextPage, targetBpm, 5),
-        ];
+      let combinedNew = [];
+      for (const raw of rawBatches) {
+        combinedNew.push(...filterInstrumentalBeats(raw, targetBpm, 5));
       }
 
-      // Only if strict +-5 yields 0 after fetches, relax to +-8 BPM for that batch
-      let combinedNew = strictMatches;
+      // Relax to +-8 BPM only if strict +-5 yielded 0 items in this batch
       if (combinedNew.length === 0) {
-        combinedNew = [
-          ...filterInstrumentalBeats(rawPrimary, targetBpm, 8),
-          ...filterInstrumentalBeats(rawMelodic, targetBpm, 8),
-          ...filterInstrumentalBeats(rawSecondary, targetBpm, 8),
-          ...filterInstrumentalBeats(rawNextPage, targetBpm, 8),
-        ];
+        for (const raw of rawBatches) {
+          combinedNew.push(...filterInstrumentalBeats(raw, targetBpm, 8));
+        }
       }
 
-      // Merge & deduplicate with existing cache
+      // Merge & deduplicate with existing cache (excluding known failed/blocked videos)
       const seen = new Set(existing.map((b) => b.id));
-      const merged = [...existing];
+      const merged = existing.filter((b) => !failedVideoIds.has(b.id));
       for (const b of combinedNew) {
-        if (!seen.has(b.id)) {
+        if (!seen.has(b.id) && !failedVideoIds.has(b.id)) {
           seen.add(b.id);
           merged.push(b);
         }
@@ -1158,7 +1312,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       // If still < 2 items, supplement with curated backups matching +-5 BPM
       if (merged.length < 2) {
         for (const b of BACKUP_BEATS) {
-          if (!seen.has(b.id) && (genre === 'all' || b.genre === genre) && Math.abs(b.bpm - targetBpm) <= 5) {
+          if (!seen.has(b.id) && !failedVideoIds.has(b.id) && Math.abs(b.bpm - targetBpm) <= 5) {
             seen.add(b.id);
             merged.push(b);
           }
@@ -1169,10 +1323,10 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     } catch (err) {
       console.warn('[musicEngine] YouMix search failed, using backup beats:', err?.message || err);
       const strictBackup = BACKUP_BEATS.filter(
-        (b) => (genre === 'all' || b.genre === genre) && Math.abs(b.bpm - targetBpm) <= 5
+        (b) => !failedVideoIds.has(b.id) && Math.abs(b.bpm - targetBpm) <= 5
       );
       if (strictBackup.length > 0) return strictBackup;
-      const bpmBackup = BACKUP_BEATS.filter((b) => Math.abs(b.bpm - targetBpm) <= 10);
+      const bpmBackup = BACKUP_BEATS.filter((b) => !failedVideoIds.has(b.id) && Math.abs(b.bpm - targetBpm) <= 10);
       return bpmBackup.length > 0 ? bpmBackup : BACKUP_BEATS;
     }
   }
@@ -1226,33 +1380,48 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     emitChange();
 
     const key = `${reqGenre}:${reqBpm}`;
-    const page = pageTracker.get(key) || 1;
 
-    // Never auto-serve a beat the listener already heard (remembered permanently), a favorite,
-    // or one curated out of the catalog. Keep paging for fresh content before ever repeating.
-    const isExcluded = (b) => isBlocked(b.id) || isFavorite(b.id);
+    // Never auto-serve blocked or failed beats; prefer never-heard non-favorite beats first.
+    const isHardExcluded = (b) => !b || !b.id || isBlocked(b.id) || failedVideoIds.has(b.id);
+    const isExcluded = (b) => isHardExcluded(b) || isFavorite(b.id);
     const isFresh = (b) => !playedIds.has(b.id) && !isExcluded(b) && b.id !== state.currentBeat?.id;
     let pool = (candidateCache.get(key) || []).filter((b) => !isExcluded(b));
     let unplayed = pool.filter(isFresh);
 
-    let curPage = page;
-    for (let attempt = 0; unplayed.length === 0 && attempt < 8; attempt++) {
-      const before = pool.length;
-      pool = (await fetchBeatCandidates(reqGenre, reqBpm, curPage)).filter((b) => !isExcluded(b));
+    // Run up to 3 fast parallel query batches (3 distinct queries each = up to 9 searches)
+    for (let attempt = 0; unplayed.length === 0 && attempt < 3; attempt++) {
+      pool = (await fetchBeatCandidates(reqGenre, reqBpm, 3)).filter((b) => !isExcluded(b));
       if (reqSeq !== beatLoadSeq) return null; // Newer track request took over
-      curPage += 1;
-      pageTracker.set(key, curPage);
       unplayed = pool.filter(isFresh);
-      if (pool.length === before && unplayed.length === 0 && attempt >= 3) break; // source dried up
     }
 
-    // Last resort only (catalog genuinely exhausted at this genre/BPM): oldest-heard non-favorite first.
-    if (unplayed.length === 0 && pool.length > 0) {
+    // Continuous play fallback: if fresh search pool is temporarily exhausted, smoothly
+    // rotate through the oldest-heard non-blocked beats (never stopping playback).
+    if (unplayed.length === 0) {
       const curId = state.currentBeat?.id;
       const order = [...playedIds];
-      const cand = pool.filter((b) => b.id !== curId && !isExcluded(b));
-      cand.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-      unplayed = cand.length ? [cand[0]] : pool.filter((b) => !isExcluded(b));
+      const rank = (b) => {
+        const idx = order.indexOf(b.id);
+        return idx === -1 ? -1 : idx;
+      };
+      let cand = pool.filter((b) => b.id !== curId && !isExcluded(b));
+      if (cand.length === 0) {
+        // Also allow non-blocked cached beats (even if favorited) before giving up
+        cand = (candidateCache.get(key) || []).filter((b) => b.id !== curId && !isHardExcluded(b));
+      }
+      if (cand.length === 0) {
+        // Last fallback: curated backup beats closest to target BPM
+        cand = BACKUP_BEATS.filter((b) => b.id !== curId && !isHardExcluded(b))
+          .sort((a, b) => Math.abs(a.bpm - reqBpm) - Math.abs(b.bpm - reqBpm));
+      }
+      if (cand.length > 0) {
+        cand.sort((x, y) => rank(x) - rank(y));
+        // Pick randomly among the oldest 5 least-recently-played tracks for genuine randomness
+        const windowSize = Math.min(5, cand.length);
+        unplayed = cand.slice(0, windowSize);
+      } else {
+        unplayed = pool.filter((b) => !isHardExcluded(b));
+      }
     }
 
     if (unplayed.length === 0) {
@@ -1286,12 +1455,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
     applyYouMixBeat(entry, autoplay, { fromRetry: replaceCurrent });
 
-    // Warm the candidate pool so the next beat starts without a search round-trip.
-    if (unplayed.length <= 2 && !prefetching) {
+    // Proactively warm the candidate pool whenever <= 4 fresh beats remain
+    const remainingFresh = (candidateCache.get(key) || []).filter(isFresh).length;
+    if (remainingFresh <= 4 && !prefetching) {
       prefetching = true;
-      const nextPage = pageTracker.get(key) || page + 1;
-      fetchBeatCandidates(reqGenre, reqBpm, nextPage)
-        .then(() => pageTracker.set(key, nextPage + 1))
+      fetchBeatCandidates(reqGenre, reqBpm, 3)
         .catch(() => {})
         .finally(() => { prefetching = false; });
     }
@@ -1559,7 +1727,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     state.sessionHistory = [];
     state.historyIndex = -1;
     state.currentBeat = null;
-    pageTracker.clear(); // heard-memory intentionally persists so listeners keep getting fresh beats
+    queryScheduleMap.clear(); // heard-memory intentionally persists so listeners keep getting fresh beats
     pendingVideoId = '';
     pendingStartSeconds = 0;
     wantAutoplayAfterReady = false;

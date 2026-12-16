@@ -708,9 +708,6 @@ function init() {
   function toggleUI(force) {
     state.uiHidden = typeof force === 'boolean' ? force : !state.uiHidden;
     document.body.classList.toggle('ui-hidden', state.uiHidden);
-    if (!state.uiHidden) {
-      resetJoystick();
-    }
     updateWorldTags();
     requestRender();
     syncHUD();
@@ -2267,7 +2264,6 @@ function init() {
       compactFx.value = '';
       if (v === 'haze') setHaze(!state.haze);
       else if (v === 'drift') setDrift(!state.drift);
-      else if (v === 'all') window.location.href = './index.html';
     });
   }
 
@@ -2621,7 +2617,6 @@ function init() {
 
   if (vjoyEl) {
     vjoyEl.addEventListener('pointerdown', (e) => {
-      if (!state.uiHidden) return;
       e.preventDefault();
       e.stopPropagation();
       vjoyState.active = true;
@@ -2761,7 +2756,7 @@ function init() {
   }
 
   function updateWorldTags() {
-    if (!worldTagsLayer || !state.uiHidden) return;
+    if (!worldTagsLayer) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
     const cp = character.getPosition();

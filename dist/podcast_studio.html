@@ -284,7 +284,7 @@
     pointer-events: auto;
   }
 
-  /* Hidden-HUD Virtual Joystick (Game Control Circle) */
+  /* Virtual Joystick (Circular D-Pad) */
   .vjoy {
     position: fixed;
     left: max(28px, env(safe-area-inset-left, 0px) + 16px);
@@ -292,17 +292,18 @@
     width: 112px;
     height: 112px;
     border-radius: 50%;
-    z-index: 24;
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.92);
-    transition: opacity 0.28s ease, transform 0.28s ease;
+    z-index: 19;
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition: opacity 0.28s ease, transform 0.28s ease, bottom 0.25s ease;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
   body.ui-hidden .vjoy {
+    z-index: 24;
     opacity: 1;
     pointer-events: auto;
     transform: scale(1);
@@ -378,18 +379,15 @@
     pointer-events: none;
   }
 
-  /* Hidden-HUD Smart World-Space Action Tags */
+  /* Smart World-Space Action Tags */
   .world-tags-layer {
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 18;
-    opacity: 0;
+    opacity: 1;
     transition: opacity 0.28s ease;
     overflow: hidden;
-  }
-  body.ui-hidden .world-tags-layer {
-    opacity: 1;
   }
   .world-tag {
     position: absolute;
@@ -412,7 +410,7 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
-  body.ui-hidden .world-tag.visible {
+  .world-tag.visible {
     pointer-events: auto;
   }
   .wt-pill {
@@ -1408,6 +1406,8 @@
     body:has(.compact-bar) .char-dock { display: none !important; }
     .compact-bar { display: flex; }
     .ar-quick-vote { bottom: 68px; }
+    .vjoy { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 66px); }
+    body.ui-hidden .vjoy { bottom: max(26px, env(safe-area-inset-bottom, 0px) + 18px); }
   }
   @media (max-width: 680px) {
     .hud-top { top: 12px; left: 12px; right: 12px; }
@@ -1486,7 +1486,8 @@
     }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
-    .vjoy { left: 18px; bottom: 26px; width: 102px; height: 102px; }
+    .vjoy { left: 14px; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 64px); width: 102px; height: 102px; }
+    body.ui-hidden .vjoy { left: 18px; bottom: 26px; }
     .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }
     .wt-stem { height: 10px; }

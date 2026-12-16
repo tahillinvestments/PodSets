@@ -376,7 +376,7 @@ function renderStudioHtml(studio, bundledJs) {
     pointer-events: auto;
   }
 
-  /* Hidden-HUD Virtual Joystick (Game Control Circle) */
+  /* Virtual Joystick (Circular D-Pad) */
   .vjoy {
     position: fixed;
     left: max(28px, env(safe-area-inset-left, 0px) + 16px);
@@ -384,17 +384,18 @@ function renderStudioHtml(studio, bundledJs) {
     width: 112px;
     height: 112px;
     border-radius: 50%;
-    z-index: 24;
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.92);
-    transition: opacity 0.28s ease, transform 0.28s ease;
+    z-index: 19;
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition: opacity 0.28s ease, transform 0.28s ease, bottom 0.25s ease;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
   body.ui-hidden .vjoy {
+    z-index: 24;
     opacity: 1;
     pointer-events: auto;
     transform: scale(1);
@@ -470,18 +471,15 @@ function renderStudioHtml(studio, bundledJs) {
     pointer-events: none;
   }
 
-  /* Hidden-HUD Smart World-Space Action Tags */
+  /* Smart World-Space Action Tags */
   .world-tags-layer {
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 18;
-    opacity: 0;
+    opacity: 1;
     transition: opacity 0.28s ease;
     overflow: hidden;
-  }
-  body.ui-hidden .world-tags-layer {
-    opacity: 1;
   }
   .world-tag {
     position: absolute;
@@ -504,7 +502,7 @@ function renderStudioHtml(studio, bundledJs) {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
-  body.ui-hidden .world-tag.visible {
+  .world-tag.visible {
     pointer-events: auto;
   }
   .wt-pill {
@@ -1500,6 +1498,8 @@ function renderStudioHtml(studio, bundledJs) {
     body:has(.compact-bar) .char-dock { display: none !important; }
     .compact-bar { display: flex; }
     .ar-quick-vote { bottom: 68px; }
+    .vjoy { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 66px); }
+    body.ui-hidden .vjoy { bottom: max(26px, env(safe-area-inset-bottom, 0px) + 18px); }
   }
   @media (max-width: 680px) {
     .hud-top { top: 12px; left: 12px; right: 12px; }
@@ -1578,7 +1578,8 @@ function renderStudioHtml(studio, bundledJs) {
     }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
-    .vjoy { left: 18px; bottom: 26px; width: 102px; height: 102px; }
+    .vjoy { left: 14px; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 64px); width: 102px; height: 102px; }
+    body.ui-hidden .vjoy { left: 18px; bottom: 26px; }
     .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }
     .wt-stem { height: 10px; }
@@ -1747,13 +1748,13 @@ function renderStudioHtml(studio, bundledJs) {
     <select id="compact-mood" class="compact-select" aria-label="Lighting mood">
       ${studio.moods.map((m) => `<option value="${m.key}"${m.active ? ' selected' : ''}>${m.label}</option>`).join('')}
     </select>
-    <select id="compact-pose" class="compact-select" aria-label="Avatar action">
-      <option value="walk" selected>Pose: Walk</option>
-      <option value="lounge">Pose: Lounge</option>
-      <option value="perform">Pose: Perform</option>
-      <option value="console">Pose: Console</option>
-      <option value="hvLab">Pose: HV Lab</option>
-      <option value="ar" id="compact-pose-ar" style="display:none;">Pose: A&amp;R</option>
+    <select id="compact-pose" class="compact-select" aria-label="Avatar vibe">
+      <option value="walk" selected>Vibe: Walk</option>
+      <option value="lounge">Vibe: Lounge</option>
+      <option value="perform">Vibe: Perform</option>
+      <option value="console">Vibe: Console</option>
+      <option value="hvLab">Vibe: HV Lab</option>
+      <option value="ar" id="compact-pose-ar" style="display:none;">Vibe: A&amp;R</option>
     </select>
     <button id="compact-avatar" class="compact-btn" type="button" title="Switch Avatar">HV</button>
     <button id="compact-console" class="compact-btn" type="button" title="Activate Console">Mix</button>
@@ -1761,7 +1762,6 @@ function renderStudioHtml(studio, bundledJs) {
       <option value="">FX ▾</option>
       <option value="haze">Toggle Haze</option>
       <option value="drift">Toggle Drift</option>
-      <option value="all">All Studios</option>
     </select>
   </div>
 
