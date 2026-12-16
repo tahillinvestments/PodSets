@@ -33,6 +33,12 @@ import {
   YOUMIX_BPM_STEPS,
 } from './musicEngine.js';
 import { createVocalBooth } from './vocalBooth.js';
+import {
+  OUTFIT_COLOR_PRESETS,
+  deleteCustomAvatar,
+  updateCustomAvatar,
+  initAvatarCreatorModal,
+} from './avatarCreator.js';
 
 const CAMERA_PRESETS = {
   wide: {
@@ -253,6 +259,8 @@ function init() {
     lastUserAction: -10,
     shadowRefreshUntil: 0,
     panelMinimized: false,
+    arConsoleOpen: false,
+    arMinimized: false,
     boothMinimized: false,
     boothSettingsOpen: false,
     boothMixOpen: false,
@@ -733,6 +741,9 @@ function init() {
       arRoom.setOpen(true);
       setArDoorOpen(true);
       musicEngine.setArMode(true);
+      state.arConsoleOpen = true;
+      state.arMinimized = false;
+      syncConsolePanel();
     }
     character.setMode(mode, { instant: instant || slowMode });
     if (mode === 'perform') {
@@ -1223,6 +1234,71 @@ function init() {
     syncMiniTransport(ms);
   }
 
+  const customAvatarButtonsEl = document.getElementById('custom-avatar-buttons');
+  const customColorBarEl = document.getElementById('custom-color-bar');
+  const btnAddAvatar = document.getElementById('btn-add-avatar');
+
+  function renderCustomAvatarUI() {
+    const activeChar = character.getCharacterId();
+    const profiles = character.getAvatarProfiles();
+    if (customAvatarButtonsEl) {
+      customAvatarButtonsEl.innerHTML = '';
+      for (const prof of profiles) {
+        if (!prof.isCustom) continue;
+        const wrap = document.createElement('span');
+        wrap.className = 'custom-avatar-wrap';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-btn' + (prof.id === activeChar ? ' active' : '');
+        btn.dataset.avatar = prof.id;
+        btn.setAttribute('aria-pressed', prof.id === activeChar ? 'true' : 'false');
+        btn.textContent = prof.shortLabel || prof.label;
+        btn.title = `${prof.label} (${prof.gender})`;
+        btn.addEventListener('click', () => setActiveCharacter(prof.id));
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'custom-avatar-del';
+        del.title = `Remove ${prof.label}`;
+        del.setAttribute('aria-label', `Remove ${prof.label}`);
+        del.textContent = '×';
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteCustomAvatar(prof.id);
+          character.removeCustomAvatar(prof.id);
+          setActiveCharacter(character.getCharacterId());
+        });
+
+        wrap.append(btn, del);
+        customAvatarButtonsEl.appendChild(wrap);
+      }
+    }
+
+    if (customColorBarEl) {
+      const cfg = character.getCustomAvatarConfig(activeChar);
+      customColorBarEl.classList.toggle('visible', Boolean(cfg));
+      customColorBarEl.innerHTML = '';
+      if (cfg) {
+        for (const preset of OUTFIT_COLOR_PRESETS) {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'av-swatch' + (cfg.colorPreset === preset.id ? ' active' : '');
+          sw.title = `Outfit: ${preset.name}`;
+          sw.setAttribute('aria-label', `Outfit: ${preset.name}`);
+          sw.style.setProperty('--sw-primary', preset.primary);
+          sw.style.setProperty('--sw-accent', preset.accent);
+          sw.addEventListener('click', () => {
+            character.updateAvatarColor(activeChar, preset.id);
+            updateCustomAvatar(activeChar, { colorPreset: preset.id });
+            renderCustomAvatarUI();
+            if (slowMode) requestRender({ forceScreens: true });
+          });
+          customColorBarEl.appendChild(sw);
+        }
+      }
+    }
+  }
+
   function syncCharHUD() {
     const activeChar = character.getCharacterId();
     avatarButtons.forEach((b) => {
@@ -1230,6 +1306,7 @@ function init() {
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    renderCustomAvatarUI();
     const unlocked = isArUnlocked();
     if (btnCharAr) btnCharAr.style.display = unlocked ? '' : 'none';
     if (compactPoseAr) compactPoseAr.style.display = unlocked ? '' : 'none';
@@ -1237,8 +1314,10 @@ function init() {
     charButtons.forEach((b) => b.classList.toggle('active', b.dataset.char === mode));
     if (compactPose && compactPose.value !== mode) compactPose.value = mode;
     if (compactAvatar) {
-      compactAvatar.textContent = activeChar === 'ac' ? 'AC' : 'HV';
-      compactAvatar.classList.toggle('active', activeChar === 'ac');
+      const profiles = character.getAvatarProfiles();
+      const curProf = profiles.find((p) => p.id === activeChar);
+      compactAvatar.textContent = curProf ? curProf.shortLabel : (activeChar === 'ac' ? 'AC' : 'HV');
+      compactAvatar.classList.toggle('active', activeChar !== 'troy');
     }
     const ms = musicEngine.getState();
     btnActivateConsole.classList.toggle('active', ms.activated);
@@ -1564,9 +1643,12 @@ function init() {
     btnPanelMin.textContent = state.panelMinimized ? 'Expand' : 'Minimize';
 
     const arUnlocked = isArUnlocked();
+    if (arUnlocked && (character.isSeatedAtAr() || state.cameraKey === 'ar' || ms.arMode)) {
+      state.arConsoleOpen = true;
+    }
     if (arConsolePanel) {
-      arConsolePanel.classList.toggle('open', arUnlocked && state.arConsoleOpen);
-      arConsolePanel.classList.toggle('minimized', state.arMinimized);
+      arConsolePanel.classList.toggle('open', arUnlocked && Boolean(state.arConsoleOpen));
+      arConsolePanel.classList.toggle('minimized', Boolean(state.arMinimized));
       if (btnArMin) btnArMin.textContent = state.arMinimized ? 'Expand' : 'Minimize';
       if (arUnlocked && state.arConsoleOpen) renderAr(ms);
     }
@@ -2230,12 +2312,24 @@ function init() {
     });
   }
 
-  // Dedicated AR Console minimize
+  // Dedicated AR Console minimize / maximize
   if (btnArMin) {
-    btnArMin.addEventListener('click', () => {
+    btnArMin.addEventListener('click', (e) => {
+      e.stopPropagation();
       state.arMinimized = !state.arMinimized;
       syncConsolePanel();
     });
+  }
+
+  // Local Camera-Capture Avatar Creator Modal
+  const avatarModal = initAvatarCreatorModal({
+    onAvatarCreated: (config) => {
+      character.registerCustomAvatar(config);
+      setActiveCharacter(config.id);
+    },
+  });
+  if (btnAddAvatar && avatarModal) {
+    btnAddAvatar.addEventListener('click', () => avatarModal.open());
   }
 
   // Compact Phone/Tablet Dropdown Bar
@@ -2252,7 +2346,9 @@ function init() {
   }
   if (compactAvatar) {
     compactAvatar.addEventListener('click', () => {
-      const next = character.getCharacterId() === 'troy' ? 'ac' : 'troy';
+      const profiles = character.getAvatarProfiles();
+      const idx = profiles.findIndex((p) => p.id === character.getCharacterId());
+      const next = profiles[(idx + 1) % profiles.length]?.id || 'troy';
       setActiveCharacter(next);
     });
   }
@@ -2263,7 +2359,8 @@ function init() {
     compactFx.addEventListener('change', () => {
       const v = compactFx.value;
       compactFx.value = '';
-      if (v === 'haze') setHaze(!state.haze);
+      if (v === 'new-avatar' && avatarModal) avatarModal.open();
+      else if (v === 'haze') setHaze(!state.haze);
       else if (v === 'drift') setDrift(!state.drift);
     });
   }

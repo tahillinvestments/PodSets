@@ -647,6 +647,178 @@ function renderStudioHtml(studio, bundledJs) {
     background: #38d9f5;
     border-color: #38d9f5;
   }
+  .add-avatar-btn {
+    padding: 5px 9px !important;
+    color: #9ae9f8 !important;
+    border: 1px dashed rgba(56, 217, 245, 0.42) !important;
+  }
+  .add-avatar-btn:hover {
+    background: rgba(56, 217, 245, 0.16) !important;
+    color: #ffffff !important;
+  }
+  .custom-avatar-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+  .custom-avatar-del {
+    padding: 3px 5px;
+    border: none;
+    background: transparent;
+    color: rgba(235, 229, 220, 0.45);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .custom-avatar-del:hover {
+    color: #ef5944;
+    background: rgba(239, 89, 68, 0.14);
+  }
+  .custom-color-bar {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+  }
+  .custom-color-bar.visible { display: inline-flex; }
+  .av-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    background: linear-gradient(135deg, var(--sw-primary, #1b1f29) 60%, var(--sw-accent, #dce3ee) 60%);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .av-swatch:hover { transform: scale(1.12); }
+  .av-swatch.active {
+    border-color: #38d9f5;
+    box-shadow: 0 0 0 2px rgba(56, 217, 245, 0.32);
+    transform: scale(1.1);
+  }
+  /* Avatar Studio Modal */
+  .avatar-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(6, 8, 12, 0.80);
+    backdrop-filter: blur(8px);
+  }
+  .avatar-modal.open { display: flex; }
+  .avatar-card {
+    width: min(440px, 100%);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border-radius: 16px;
+    background: rgba(13, 16, 22, 0.98);
+    border: 1px solid rgba(56, 217, 245, 0.28);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: #ece7df;
+  }
+  .av-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .av-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #38d9f5;
+  }
+  .av-cam-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    max-height: 220px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #090b10;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .av-cam-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+  .av-capture-preview {
+    display: none;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #38d9f5;
+    box-shadow: 0 0 24px rgba(56, 217, 245, 0.25);
+  }
+  .av-face-guide {
+    position: absolute;
+    width: 132px;
+    height: 164px;
+    border-radius: 50%;
+    border: 2px dashed rgba(56, 217, 245, 0.72);
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.34);
+    pointer-events: none;
+  }
+  .av-cam-status {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+    font-size: 12px;
+    color: #b7becb;
+    background: rgba(9, 11, 16, 0.85);
+  }
+  .av-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .av-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #9ba3b0;
+  }
+  .av-gear-hint {
+    font-size: 11px;
+    line-height: 1.4;
+    color: #9ba3b0;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .av-swatches {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .av-swatches .av-swatch {
+    width: 24px;
+    height: 24px;
+  }
   .activate-btn {
     padding: 6px 13px;
     border-radius: 7px;
@@ -1089,7 +1261,7 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .hvlab-panel.open,
   .ar-console-panel.open { display: flex; }
-  .ar-console-panel .cp-body { display: flex; flex-direction: column; gap: 8px; }
+  .ar-console-panel .cp-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
   .hvlab-panel.minimized .cp-body,
   .ar-console-panel.minimized .cp-body { display: none !important; }
 
@@ -1531,18 +1703,23 @@ function renderStudioHtml(studio, bundledJs) {
     .cp-tabs { padding: 8px 10px 6px; gap: 4px; }
     .cp-tab { font-size: 9.5px; padding: 8px 2px; }
     .cp-head { padding-left: 10px; padding-right: 10px; }
-    /* When two panels are open, split the space; each scrolls internally */
-    body:has(.console-panel.open):has(.booth-panel.open) .console-panel,
-    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel,
-    body:has(.console-panel.open):has(.ar-console-panel.open) .console-panel,
-    body:has(.console-panel.open):has(.ar-console-panel.open) .ar-console-panel {
+    /* When two non-minimized panels are open, split the space; each scrolls internally */
+    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .console-panel,
+    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .booth-panel,
+    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .console-panel,
+    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
       max-height: calc((100vh - 144px) / 2);
       max-height: calc((100dvh - 144px) / 2);
     }
-    body:has(.console-panel.open):has(.booth-panel.open) .booth-panel,
-    body:has(.console-panel.open):has(.ar-console-panel.open) .ar-console-panel {
+    body:has(.console-panel.open:not(.minimized)):has(.booth-panel.open:not(.minimized)) .booth-panel,
+    body:has(.console-panel.open:not(.minimized)):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
       top: calc(60px + (100vh - 144px) / 2 + 8px);
       top: calc(60px + (100dvh - 144px) / 2 + 8px);
+    }
+    body:has(.console-panel.open.minimized):has(.ar-console-panel.open:not(.minimized)) .ar-console-panel {
+      top: 112px;
+      max-height: calc(100vh - 184px);
+      max-height: calc(100dvh - 184px);
     }
     .booth-panel .cp-chip,
     .booth-panel .cp-tbtn,
@@ -1699,6 +1876,59 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
   </div>
 
+  ${studio.id === 'music' ? `
+  <div id="avatar-modal" class="avatar-modal" aria-hidden="true" role="dialog" aria-label="Create Local Studio Avatar">
+    <div class="avatar-card">
+      <div class="av-head">
+        <span class="av-title">Create Local Avatar &middot; Camera Face Mimic</span>
+        <button id="btn-avatar-close" class="cp-mini-btn" type="button">Close</button>
+      </div>
+      <div class="av-cam-wrap">
+        <video id="avatar-cam-video" class="av-cam-video" playsinline muted autoplay></video>
+        <img id="avatar-capture-preview" class="av-capture-preview" alt="Captured face preview" />
+        <div id="avatar-face-guide" class="av-face-guide"></div>
+        <div id="avatar-cam-status" class="av-cam-status">Starting camera...</div>
+      </div>
+      <div class="av-row">
+        <div style="display:flex; gap:6px;">
+          <button id="btn-avatar-capture" class="activate-btn" type="button">Capture Face</button>
+          <button id="btn-avatar-retake" class="cp-mini-btn" type="button" style="display:none;">Retake</button>
+        </div>
+        <div>
+          <input id="avatar-file-input" type="file" accept="image/*" capture="user" style="display:none;" />
+          <button id="btn-avatar-upload" class="cp-mini-btn" type="button">Upload Photo</button>
+        </div>
+      </div>
+      <div class="av-row">
+        <span class="av-label">Style / Gender</span>
+        <div class="char-switcher" role="group" aria-label="Choose avatar gender">
+          <button class="pill-btn active" type="button" data-av-gender="male" aria-pressed="true">Male</button>
+          <button class="pill-btn" type="button" data-av-gender="female" aria-pressed="false">Female</button>
+        </div>
+      </div>
+      <div id="avatar-gear-hint" class="av-gear-hint"></div>
+      <div class="av-row">
+        <span class="av-label">Outfit Color Preset</span>
+        <span id="avatar-color-name" class="cp-row-meta">Midnight Onyx</span>
+      </div>
+      <div id="avatar-color-swatches" class="av-swatches" role="group" aria-label="Outfit color presets"></div>
+      <div class="av-row">
+        <span class="av-label">Eyewear</span>
+        <div class="char-switcher" role="group" aria-label="Choose eyewear">
+          <button class="pill-btn active" type="button" data-av-eyewear="none" aria-pressed="true">None</button>
+          <button class="pill-btn" type="button" data-av-eyewear="aviator" aria-pressed="false">Aviators</button>
+          <button class="pill-btn" type="button" data-av-eyewear="wayfarer" aria-pressed="false">Wayfarers</button>
+        </div>
+      </div>
+      <div class="av-row">
+        <label class="av-label" for="avatar-name-input">Avatar Tag</label>
+        <input id="avatar-name-input" class="cp-input" type="text" maxlength="12" placeholder="ME" style="width:140px;" />
+      </div>
+      <button id="btn-avatar-create" class="activate-btn" type="button" disabled style="width:100%; padding:9px 14px;">Create &amp; Enter Studio</button>
+    </div>
+  </div>
+  ` : ''}
+
   <header class="hud-top">
     <div class="brand-card">
       <div>
@@ -1726,10 +1956,13 @@ function renderStudioHtml(studio, bundledJs) {
   ${studio.id === 'music' ? `
   <div id="char-dock" class="char-dock" aria-label="Character actions and console activation">
     <span class="dock-label">Avatar</span>
-    <div class="char-switcher" role="group" aria-label="Choose Studio Character">
+    <div id="char-switcher" class="char-switcher" role="group" aria-label="Choose Studio Character">
       <button class="pill-btn active" type="button" data-avatar="troy" aria-pressed="true">HV</button>
       <button class="pill-btn" type="button" data-avatar="ac" aria-pressed="false">AC</button>
+      <span id="custom-avatar-buttons" style="display:contents;"></span>
+      <button id="btn-add-avatar" class="pill-btn add-avatar-btn" type="button" title="Create Local Avatar from Camera">+ New</button>
     </div>
+    <div id="custom-color-bar" class="custom-color-bar" role="group" aria-label="Outfit Color Presets"></div>
     <div class="dock-sep"></div>
     <button class="pill-btn active" type="button" data-char="walk">Walk</button>
     <button class="pill-btn" type="button" data-char="lounge">Lounge</button>
@@ -1764,6 +1997,7 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="compact-console" class="compact-btn" type="button" title="Activate Console">Mix</button>
     <select id="compact-fx" class="compact-select" aria-label="Scene options">
       <option value="">FX ▾</option>
+      <option value="new-avatar">+ New Avatar</option>
       <option value="haze">Toggle Haze</option>
       <option value="drift">Toggle Drift</option>
     </select>

@@ -12,6 +12,7 @@ import {
   moveWithCollision,
   computeNavPath,
 } from './studioNav.js';
+import { getOutfitColorPreset, loadCustomAvatars } from './avatarCreator.js';
 
 export const CHARACTER_PROFILES = [
   { id: 'troy', label: 'HV', shortLabel: 'HV' },
@@ -2131,6 +2132,635 @@ function buildTroyRig(sharedMats) {
   };
 }
 
+// =========================================================================
+// RIG 3: CUSTOM CAMERA-CAPTURED STUDIO AVATAR (Male & Female Fashion Gear)
+// =========================================================================
+function buildCustomRig(config, sharedMats) {
+  const { silverMat, hpMat, hpPadMat, watchDialTex } = sharedMats;
+  const isFemale = config.gender === 'female';
+  const preset = getOutfitColorPreset(config.colorPreset);
+
+  const group = new THREE.Group();
+  group.name = `Rig_Custom_${config.id}`;
+
+  const skinColor = new THREE.Color(config.skinHex || '#b67b50');
+  const skinMat = new THREE.MeshPhysicalMaterial({
+    color: skinColor,
+    roughness: 0.50,
+    metalness: 0.02,
+    sheen: 0.22,
+    sheenRoughness: 0.62,
+    sheenColor: skinColor.clone().lerp(new THREE.Color(0xffffff), 0.25),
+  });
+
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(config.hairHex || '#221a15'),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+
+  const primaryMat = new THREE.MeshStandardMaterial({
+    map: createUrbanJacketTexture(),
+    color: new THREE.Color(preset.primary),
+    roughness: 0.74,
+    metalness: 0.08,
+  });
+
+  const secondaryMat = new THREE.MeshStandardMaterial({
+    map: createDarkCargoTexture(),
+    color: new THREE.Color(preset.secondary),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+
+  const teeMat = new THREE.MeshStandardMaterial({
+    map: createCottonTexture(230, 230, 232),
+    color: new THREE.Color(preset.tee),
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(preset.accent),
+    roughness: 0.42,
+    metalness: 0.18,
+  });
+
+  const metalMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(preset.metal === 'gold' ? 0xe6c15c : 0xf4f7fb),
+    metalness: 0.94,
+    roughness: 0.12,
+    clearcoat: 0.85,
+  });
+
+  const beltMat = new THREE.MeshStandardMaterial({
+    color: 0x101217,
+    roughness: 0.48,
+    metalness: 0.14,
+  });
+
+  const soleWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f2ed,
+    roughness: 0.46,
+    metalness: 0.04,
+  });
+
+  const soleDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x101216,
+    roughness: 0.68,
+    metalness: 0.05,
+  });
+
+  function applyColorPreset(presetId) {
+    const p = getOutfitColorPreset(presetId);
+    primaryMat.color.set(p.primary);
+    secondaryMat.color.set(p.secondary);
+    teeMat.color.set(p.tee);
+    accentMat.color.set(p.accent);
+    metalMat.color.set(p.metal === 'gold' ? 0xe6c15c : 0xf4f7fb);
+    config.colorPreset = p.id;
+  }
+
+  // 1. PELVIS & WAIST
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, 0.92, 0);
+  group.add(pelvis);
+
+  const hipTopR = isFemale ? 0.140 : 0.154;
+  const hipBotR = isFemale ? 0.166 : 0.160;
+  const hipBlock = new THREE.Mesh(
+    new THREE.CylinderGeometry(hipTopR, hipBotR, 0.16, 18),
+    secondaryMat
+  );
+  hipBlock.scale.set(isFemale ? 1.08 : 1.06, 1, isFemale ? 0.82 : 0.78);
+  hipBlock.castShadow = true;
+  pelvis.add(hipBlock);
+
+  const waistband = new THREE.Mesh(
+    new THREE.CylinderGeometry(hipTopR + 0.004, hipTopR + 0.004, 0.040, 18),
+    beltMat
+  );
+  waistband.scale.set(isFemale ? 1.07 : 1.05, 1, isFemale ? 0.83 : 0.79);
+  waistband.position.y = 0.078;
+  pelvis.add(waistband);
+
+  const beltBuckle = new THREE.Mesh(
+    new THREE.BoxGeometry(isFemale ? 0.040 : 0.048, 0.034, 0.016),
+    metalMat
+  );
+  beltBuckle.position.set(0, 0.078, isFemale ? 0.122 : 0.128);
+  pelvis.add(beltBuckle);
+
+  // 2. SPINE & CHEST (Male Bomber / Female Cropped Structured Blazer)
+  const spine = new THREE.Group();
+  spine.position.set(0, 0.09, 0);
+  pelvis.add(spine);
+
+  const waistR = isFemale ? 0.128 : 0.152;
+  const midTorsoR = isFemale ? 0.144 : 0.162;
+  const lowerTorso = new THREE.Mesh(
+    new THREE.CylinderGeometry(midTorsoR, waistR, 0.22, 18),
+    teeMat
+  );
+  lowerTorso.scale.set(isFemale ? 1.00 : 1.06, 1, isFemale ? 0.72 : 0.76);
+  lowerTorso.position.y = 0.11;
+  lowerTorso.castShadow = true;
+  spine.add(lowerTorso);
+
+  if (!isFemale) {
+    const jacketWaistHem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.168, 0.166, 0.044, 20, 1, true, Math.PI * 0.18, Math.PI * 1.64),
+      secondaryMat
+    );
+    jacketWaistHem.scale.set(1.08, 1, 0.79);
+    jacketWaistHem.position.y = 0.025;
+    spine.add(jacketWaistHem);
+  }
+
+  const chest = new THREE.Group();
+  chest.position.set(0, 0.21, 0);
+  spine.add(chest);
+
+  const chestTopR = isFemale ? 0.158 : 0.186;
+  const upperTorso = new THREE.Mesh(
+    new THREE.CylinderGeometry(chestTopR, midTorsoR, 0.25, 20),
+    teeMat
+  );
+  upperTorso.scale.set(isFemale ? 1.02 : 1.11, 1, isFemale ? 0.71 : 0.73);
+  upperTorso.position.y = 0.125;
+  upperTorso.castShadow = true;
+  chest.add(upperTorso);
+
+  // Outer fashion jacket shell (open front channel showing tee)
+  const jacketShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(chestTopR + 0.008, midTorsoR + 0.008, isFemale ? 0.23 : 0.26, 22, 1, true, Math.PI * 0.16, Math.PI * 1.68),
+    primaryMat
+  );
+  jacketShell.scale.set(isFemale ? 1.04 : 1.13, 1, isFemale ? 0.74 : 0.76);
+  jacketShell.position.y = isFemale ? 0.135 : 0.120;
+  jacketShell.castShadow = true;
+  chest.add(jacketShell);
+
+  // Jacket front lapels / zip trim
+  for (const side of [-1, 1]) {
+    const lapel = new THREE.Mesh(
+      new THREE.BoxGeometry(isFemale ? 0.036 : 0.024, isFemale ? 0.22 : 0.25, 0.016),
+      isFemale ? accentMat : primaryMat
+    );
+    lapel.position.set(side * (isFemale ? 0.052 : 0.056), 0.13, isFemale ? 0.106 : 0.124);
+    lapel.rotation.z = side * (isFemale ? -0.14 : -0.06);
+    lapel.rotation.y = side * 0.26;
+    chest.add(lapel);
+  }
+
+  const shoulderCap = new THREE.Mesh(
+    new THREE.SphereGeometry(chestTopR + 0.004, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    primaryMat
+  );
+  shoulderCap.scale.set(isFemale ? 1.04 : 1.13, 0.56, isFemale ? 0.72 : 0.74);
+  shoulderCap.position.y = 0.232;
+  chest.add(shoulderCap);
+
+  const collarRib = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.013, 10, 24), teeMat);
+  collarRib.rotation.x = Math.PI / 2 + 0.12;
+  collarRib.position.set(0, 0.278, 0.014);
+  chest.add(collarRib);
+
+  // Fashion Jewelry: Layered Chain & Studio Pendant
+  const chainGroup = new THREE.Group();
+  const chainCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.066, 0.282, 0.022),
+    new THREE.Vector3(-0.060, 0.250, 0.088),
+    new THREE.Vector3(-0.038, 0.195, 0.118),
+    new THREE.Vector3(0.0, 0.165, 0.128),
+    new THREE.Vector3(0.038, 0.195, 0.118),
+    new THREE.Vector3(0.060, 0.250, 0.088),
+    new THREE.Vector3(0.066, 0.282, 0.022),
+    new THREE.Vector3(0.042, 0.295, -0.050),
+    new THREE.Vector3(0.0, 0.300, -0.066),
+    new THREE.Vector3(-0.042, 0.295, -0.050),
+  ], true);
+  chainGroup.add(
+    new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 48, isFemale ? 0.0034 : 0.0052, 8, true), metalMat)
+  );
+  const pendantGroup = new THREE.Group();
+  pendantGroup.position.set(0, 0.145, 0.132);
+  const pendantMesh = new THREE.Mesh(
+    isFemale ? new THREE.OctahedronGeometry(0.016, 0) : new THREE.BoxGeometry(0.036, 0.040, 0.008),
+    metalMat
+  );
+  pendantGroup.add(pendantMesh);
+  chainGroup.add(pendantGroup);
+  chest.add(chainGroup);
+
+  const neckHeadphones = buildHeadphones({ onHead: false, hpMat, hpPadMat, silverMat });
+  neckHeadphones.position.set(0, 0.285, 0.015);
+  chest.add(neckHeadphones);
+
+  // 3. NECK & CAMERA-CAPTURED FACE-MIMIC HEAD
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.275, 0.008);
+  chest.add(neck);
+
+  const neckCyl = new THREE.Mesh(
+    new THREE.CylinderGeometry(isFemale ? 0.046 : 0.055, isFemale ? 0.052 : 0.061, 0.085, 16),
+    skinMat
+  );
+  neckCyl.position.y = 0.038;
+  neckCyl.castShadow = true;
+  neck.add(neckCyl);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.155, 0.006);
+  neck.add(head);
+
+  const headScaleX = isFemale ? 0.90 : 0.95;
+  const headScaleY = isFemale ? 1.13 : 1.16;
+  const headScaleZ = isFemale ? 0.95 : 0.98;
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.106, 28, 22), skinMat);
+  cranium.scale.set(headScaleX, headScaleY, headScaleZ);
+  cranium.castShadow = true;
+  head.add(cranium);
+
+  // Sculpted Jaw Group (animated during booth singing)
+  const jawGroup = new THREE.Group();
+  jawGroup.position.set(0, -0.028, 0.012);
+  const jawMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(isFemale ? 0.072 : 0.078, 18, 14),
+    skinMat
+  );
+  jawMesh.scale.set(isFemale ? 0.88 : 0.96, 0.88, 0.94);
+  jawMesh.position.set(0, -0.034, 0.008);
+  jawGroup.add(jawMesh);
+  head.add(jawGroup);
+
+  // Camera-captured Face-Mimic Projection Shell on +Z front of head
+  const faceImg = new Image();
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 256;
+  faceCanvas.height = 256;
+  const faceCtx = faceCanvas.getContext('2d');
+  faceCtx.fillStyle = config.skinHex || '#b67b50';
+  faceCtx.fillRect(0, 0, 256, 256);
+  const faceTex = new THREE.CanvasTexture(faceCanvas);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  faceTex.anisotropy = 8;
+  faceImg.onload = () => {
+    faceCtx.drawImage(faceImg, 0, 0, 256, 256);
+    faceTex.needsUpdate = true;
+  };
+  if (config.faceDataUrl) {
+    faceImg.src = config.faceDataUrl;
+  }
+
+  const faceCapGeo = new THREE.SphereGeometry(
+    0.1076,
+    32,
+    24,
+    Math.PI * 0.17,
+    Math.PI * 0.66,
+    Math.PI * 0.18,
+    Math.PI * 0.64
+  );
+  const faceCapMat = new THREE.MeshStandardMaterial({
+    map: faceTex,
+    roughness: 0.52,
+    metalness: 0.02,
+  });
+  const faceCap = new THREE.Mesh(faceCapGeo, faceCapMat);
+  faceCap.scale.set(headScaleX, headScaleY, headScaleZ);
+  head.add(faceCap);
+
+  // Subtle blinking upper eyelids aligned with face projection
+  const eyelids = [];
+  for (const side of [-1, 1]) {
+    const lid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.014, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      skinMat
+    );
+    lid.scale.set(1.1, 0.65, 0.55);
+    lid.position.set(side * 0.032, 0.018, 0.098);
+    lid.rotation.x = -0.75;
+    head.add(lid);
+    eyelids.push(lid);
+  }
+
+  // Ears (+ optional hoop earrings for female gear)
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), skinMat);
+    ear.scale.set(0.45, 1.1, 0.72);
+    ear.position.set(side * (isFemale ? 0.094 : 0.100), 0.002, -0.004);
+    head.add(ear);
+
+    if (isFemale) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.0024, 8, 18), metalMat);
+      hoop.rotation.y = Math.PI / 2;
+      hoop.position.set(side * 0.098, -0.022, -0.002);
+      head.add(hoop);
+    }
+  }
+
+  // Hair (Male clean fade/crop vs Female styled shoulder-length hair)
+  const hairGroup = new THREE.Group();
+  if (isFemale) {
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.112, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      hairMat
+    );
+    hairCrown.scale.set(0.95, 1.15, 1.02);
+    hairCrown.position.set(0, 0.014, -0.012);
+    hairCrown.rotation.x = -0.22;
+    hairGroup.add(hairCrown);
+
+    // Back drape
+    const hairBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.102, 0.122, 0.24, 18, 1, false, Math.PI * 0.58, Math.PI * 0.84),
+      hairMat
+    );
+    hairBack.position.set(0, -0.065, -0.022);
+    hairGroup.add(hairBack);
+
+    // Framing side locks
+    for (const side of [-1, 1]) {
+      const sideLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.17, 6, 10), hairMat);
+      sideLock.position.set(side * 0.088, -0.032, 0.016);
+      sideLock.rotation.z = side * 0.10;
+      sideLock.rotation.x = 0.08;
+      hairGroup.add(sideLock);
+    }
+  } else {
+    const hairTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.109, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      hairMat
+    );
+    hairTop.scale.set(0.96, 1.12, 0.99);
+    hairTop.position.set(0, 0.016, -0.006);
+    hairTop.rotation.x = -0.24;
+    hairGroup.add(hairTop);
+
+    const hairBack = new THREE.Mesh(
+      new THREE.SphereGeometry(0.106, 18, 14, Math.PI * 0.55, Math.PI * 0.90, Math.PI * 0.25, Math.PI * 0.45),
+      hairMat
+    );
+    hairBack.scale.set(0.95, 1.10, 0.98);
+    hairGroup.add(hairBack);
+  }
+  head.add(hairGroup);
+
+  // Optional Eyewear (Aviators or Wayfarers)
+  if (config.eyewear === 'aviator' || config.eyewear === 'wayfarer') {
+    const glassesGroup = new THREE.Group();
+    const frameMat = config.eyewear === 'aviator' ? metalMat : beltMat;
+    const lensColor = config.eyewear === 'aviator' ? 0x1a1e26 : 0x14161a;
+    const gLensMat = new THREE.MeshPhysicalMaterial({
+      color: lensColor,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.08,
+      metalness: 0.2,
+      clearcoat: 1.0,
+    });
+    for (const side of [-1, 1]) {
+      const lens = new THREE.Mesh(
+        config.eyewear === 'aviator'
+          ? new THREE.CircleGeometry(0.020, 18)
+          : new THREE.PlaneGeometry(0.038, 0.026),
+        gLensMat
+      );
+      lens.position.set(side * 0.034, 0.016, 0.111);
+      lens.rotation.y = side * 0.12;
+      glassesGroup.add(lens);
+
+      const rim = new THREE.Mesh(
+        config.eyewear === 'aviator'
+          ? new THREE.TorusGeometry(0.0205, 0.0018, 8, 20)
+          : new THREE.BoxGeometry(0.041, 0.029, 0.003),
+        frameMat
+      );
+      rim.position.copy(lens.position);
+      rim.rotation.copy(lens.rotation);
+      if (config.eyewear === 'wayfarer') rim.position.z -= 0.0015;
+      glassesGroup.add(rim);
+
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.0028, 0.003, 0.105), frameMat);
+      temple.position.set(side * 0.056, 0.020, 0.058);
+      temple.rotation.y = side * 0.22;
+      glassesGroup.add(temple);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.003, 0.003), frameMat);
+    bridge.position.set(0, 0.022, 0.112);
+    glassesGroup.add(bridge);
+    head.add(glassesGroup);
+  }
+
+  const headHeadphones = buildHeadphones({
+    onHead: true,
+    bandRadius: 0.126,
+    earX: isFemale ? 0.120 : 0.128,
+    hpMat,
+    hpPadMat,
+    silverMat,
+  });
+  headHeadphones.position.set(0, 0.006, 0);
+  headHeadphones.visible = false;
+  head.add(headHeadphones);
+
+  // 4. ARMS (Sleeve + Wristwatch + Sculpted Hands)
+  function buildArm(side) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * (isFemale ? 0.175 : 0.205), 0.22, 0);
+    chest.add(shoulder);
+
+    const upperR = isFemale ? 0.044 : 0.054;
+    const upperArm = new THREE.Mesh(
+      new THREE.CylinderGeometry(upperR, upperR * 0.86, 0.26, 14),
+      primaryMat
+    );
+    upperArm.position.y = -0.13;
+    upperArm.castShadow = true;
+    shoulder.add(upperArm);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.26, 0);
+    shoulder.add(elbow);
+
+    const foreR = isFemale ? 0.036 : 0.045;
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(foreR, foreR * 0.78, 0.21, 14),
+      primaryMat
+    );
+    forearm.position.y = -0.105;
+    forearm.castShadow = true;
+    elbow.add(forearm);
+
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(foreR * 0.80, foreR * 0.76, 0.026, 14),
+      secondaryMat
+    );
+    cuff.position.y = -0.205;
+    elbow.add(cuff);
+
+    // Left-wrist luxury studio watch
+    if (side === 1) {
+      const watchStrap = new THREE.Mesh(
+        new THREE.CylinderGeometry(foreR * 0.83, foreR * 0.83, 0.018, 14),
+        metalMat
+      );
+      watchStrap.position.y = -0.228;
+      elbow.add(watchStrap);
+
+      const watchCase = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.007, 14),
+        metalMat
+      );
+      watchCase.rotation.z = Math.PI / 2;
+      watchCase.position.set(0.031, -0.228, 0.004);
+      elbow.add(watchCase);
+
+      const watchFace = new THREE.Mesh(
+        new THREE.CircleGeometry(0.012, 14),
+        new THREE.MeshStandardMaterial({ map: watchDialTex, roughness: 0.2, metalness: 0.1 })
+      );
+      watchFace.rotation.y = Math.PI / 2;
+      watchFace.position.set(0.035, -0.228, 0.004);
+      elbow.add(watchFace);
+    }
+
+    const wrist = new THREE.Mesh(
+      new THREE.CylinderGeometry(foreR * 0.68, foreR * 0.64, 0.032, 12),
+      skinMat
+    );
+    wrist.position.y = -0.232;
+    elbow.add(wrist);
+
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.25, 0);
+    elbow.add(hand);
+
+    const palm = new THREE.Mesh(
+      new THREE.BoxGeometry(isFemale ? 0.026 : 0.032, 0.072, isFemale ? 0.056 : 0.064),
+      skinMat
+    );
+    palm.position.y = -0.036;
+    palm.castShadow = true;
+    hand.add(palm);
+
+    return { shoulder, elbow, hand };
+  }
+
+  const leftArm = buildArm(1);
+  const rightArm = buildArm(-1);
+
+  // 5. LEGS & DESIGNER STUDIO SNEAKERS
+  function buildStudioSneaker() {
+    const shoe = new THREE.Group();
+    const soleH = isFemale ? 0.036 : 0.026;
+    const midsole = new THREE.Mesh(
+      new THREE.BoxGeometry(0.094, soleH, 0.242),
+      soleWhiteMat
+    );
+    midsole.position.set(0, -0.060, 0.044);
+    midsole.castShadow = true;
+    shoe.add(midsole);
+
+    const outsole = new THREE.Mesh(
+      new THREE.BoxGeometry(0.096, 0.010, 0.246),
+      soleDarkMat
+    );
+    outsole.position.set(0, -0.060 - soleH * 0.5, 0.044);
+    shoe.add(outsole);
+
+    const upper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.072, 0.214),
+      primaryMat
+    );
+    upper.position.set(0, -0.018, 0.034);
+    upper.castShadow = true;
+    shoe.add(upper);
+
+    const toeCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.044, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      accentMat
+    );
+    toeCap.scale.set(0.98, 0.65, 1.38);
+    toeCap.position.set(0, -0.036, 0.118);
+    shoe.add(toeCap);
+
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.050, 0.044, 14),
+      accentMat
+    );
+    collar.position.set(0, 0.020, -0.008);
+    shoe.add(collar);
+
+    return shoe;
+  }
+
+  function buildLeg(side) {
+    const hip = new THREE.Group();
+    hip.position.set(side * (isFemale ? 0.088 : 0.096), -0.04, 0);
+    pelvis.add(hip);
+
+    const thighR = isFemale ? 0.076 : 0.084;
+    const thigh = new THREE.Mesh(
+      new THREE.CylinderGeometry(thighR, thighR * 0.78, 0.42, 16),
+      secondaryMat
+    );
+    thigh.position.y = -0.21;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.42, 0);
+    hip.add(knee);
+
+    const calfTopR = isFemale ? 0.058 : 0.068;
+    const calfBotR = isFemale ? 0.048 : 0.054;
+    const calf = new THREE.Mesh(
+      new THREE.CylinderGeometry(calfTopR, calfBotR, 0.36, 16),
+      secondaryMat
+    );
+    calf.position.y = -0.18;
+    calf.castShadow = true;
+    knee.add(calf);
+
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.365, 0);
+    knee.add(foot);
+    foot.add(buildStudioSneaker());
+
+    return { hip, knee, foot };
+  }
+
+  const leftLeg = buildLeg(1);
+  const rightLeg = buildLeg(-1);
+
+  return {
+    id: config.id,
+    group,
+    pelvis,
+    spine,
+    chest,
+    neck,
+    head,
+    jawGroup,
+    eyelids,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    neckHeadphones,
+    headHeadphones,
+    pendantGroup,
+    dreadFrontL: null,
+    dreadFrontR: null,
+    dreadBack: null,
+    applyColorPreset,
+    config,
+  };
+}
+
 export function createStudioCharacter({ initialCharacter } = {}) {
   const root = new THREE.Group();
   root.name = 'StudioAvatarCharacter';
@@ -2149,22 +2779,35 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     watchDialTex: createWatchDialTexture(),
   };
 
+  const rigs = {
+    troy: buildTroyRig(sharedMats),
+    ac: buildACRig(sharedMats),
+  };
+
+  const customProfiles = [];
+  for (const cfg of loadCustomAvatars()) {
+    rigs[cfg.id] = buildCustomRig(cfg, sharedMats);
+    customProfiles.push({
+      id: cfg.id,
+      label: cfg.shortLabel || cfg.label || 'ME',
+      shortLabel: cfg.shortLabel || cfg.label || 'ME',
+      isCustom: true,
+      gender: cfg.gender,
+      colorPreset: cfg.colorPreset,
+    });
+  }
+
   let savedChar = '';
   try {
     savedChar = localStorage.getItem(CHAR_STORAGE_KEY) || '';
   } catch (_) {}
 
   let activeCharId =
-    initialCharacter === 'troy' || initialCharacter === 'ac'
+    initialCharacter && rigs[initialCharacter]
       ? initialCharacter
-      : savedChar === 'troy' || savedChar === 'ac'
+      : savedChar && rigs[savedChar]
       ? savedChar
       : 'troy';
-
-  const rigs = {
-    troy: buildTroyRig(sharedMats),
-    ac: buildACRig(sharedMats),
-  };
 
   // Exclusively attach ONLY the active character rig to the scene root
   for (const [id, rig] of Object.entries(rigs)) {
@@ -2212,7 +2855,7 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
   function setCharacter(nextId) {
     nextId = nextId === 'hv' ? 'troy' : nextId;
-    if (nextId !== 'troy' && nextId !== 'ac') return activeCharId;
+    if (!rigs[nextId]) return activeCharId;
     if (nextId === activeCharId) return activeCharId;
 
     root.remove(activeRig.group);
@@ -2230,6 +2873,52 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     updateHeadphonesVisibility();
     applyPoses(lastAnimTime, lastTelemetry);
     return activeCharId;
+  }
+
+  function registerCustomAvatar(config) {
+    if (!config || !config.id) return null;
+    rigs[config.id] = buildCustomRig(config, sharedMats);
+    rigs[config.id].group.visible = false;
+    const idx = customProfiles.findIndex((p) => p.id === config.id);
+    const prof = {
+      id: config.id,
+      label: config.shortLabel || config.label || 'ME',
+      shortLabel: config.shortLabel || config.label || 'ME',
+      isCustom: true,
+      gender: config.gender,
+      colorPreset: config.colorPreset,
+    };
+    if (idx >= 0) customProfiles[idx] = prof;
+    else customProfiles.push(prof);
+    return prof;
+  }
+
+  function removeCustomAvatar(id) {
+    if (!rigs[id] || id === 'troy' || id === 'ac') return false;
+    if (activeCharId === id) {
+      setCharacter('troy');
+    }
+    delete rigs[id];
+    const idx = customProfiles.findIndex((p) => p.id === id);
+    if (idx >= 0) customProfiles.splice(idx, 1);
+    return true;
+  }
+
+  function updateAvatarColor(id, presetId) {
+    const rig = rigs[id];
+    if (!rig || !rig.applyColorPreset) return false;
+    rig.applyColorPreset(presetId);
+    const prof = customProfiles.find((p) => p.id === id);
+    if (prof) prof.colorPreset = presetId;
+    return true;
+  }
+
+  function getAvatarProfiles() {
+    return [...CHARACTER_PROFILES, ...customProfiles];
+  }
+
+  function getCustomAvatarConfig(id) {
+    return rigs[id]?.config || null;
   }
 
   function setMode(nextMode, { instant = false } = {}) {
@@ -2880,6 +3569,11 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     group: root,
     setCharacter,
     getCharacterId: () => activeCharId,
+    registerCustomAvatar,
+    removeCustomAvatar,
+    updateAvatarColor,
+    getAvatarProfiles,
+    getCustomAvatarConfig,
     setMode,
     walkTo,
     moveByDirection,
