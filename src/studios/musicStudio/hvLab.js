@@ -103,8 +103,20 @@ function createFallbackEmblemTexture() {
   });
 }
 
-function monitorTexture(title, sub, accent) {
-  return makeTex(768, 384, (ctx, w, h) => {
+function createLiveMainMonitor(defaultTitle = 'HV CATALOG · LAB', defaultSub = '45 Original HV Music Tracks · Mastering Suite', accent = '#38d9f5') {
+  const w = 768;
+  const h = 384;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const peaks = new Float32Array(32);
+
+  function draw(time, telemetry, playing) {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#09121a');
     g.addColorStop(1, '#04070b');
@@ -133,35 +145,94 @@ function monitorTexture(title, sub, accent) {
       ctx.stroke();
     }
 
-    ctx.textAlign = 'left';
-    ctx.font = '800 44px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillStyle = '#eef8fc';
-    ctx.fillText(title, 36, 86);
-    ctx.font = '500 23px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillStyle = '#d4b26a';
-    ctx.fillText(sub, 36, 126);
+    const title = (playing && telemetry?.trackTitle) ? telemetry.trackTitle.slice(0, 26).toUpperCase() : defaultTitle;
+    const bpmTxt = (playing && telemetry?.bpm) ? `${Math.round(telemetry.bpm)} BPM · ` : '';
+    const sub = playing ? `${bpmTxt}LIVE MASTERING SPECTRUM` : defaultSub;
 
-    for (let i = 0; i < 36; i++) {
-      const bx = 42 + i * 19;
-      const bh = 24 + Math.abs(Math.sin(i * 0.42) * Math.cos(i * 0.17)) * 120;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(240, 202, 114, 0.35)' : 'rgba(56, 217, 245, 0.28)';
-      ctx.fillRect(bx, h - 34 - bh, 11, bh);
+    ctx.textAlign = 'left';
+    ctx.font = '800 38px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#eef8fc';
+    ctx.fillText(title, 36, 80);
+    ctx.font = '600 21px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#d4b26a';
+    ctx.fillText(sub, 36, 118);
+
+    const spec = telemetry?.spectrum32;
+    const beat = playing ? (telemetry?.beatPulse || 0) : 0;
+    const barCount = 32;
+    const barStep = (w - 84) / barCount;
+    for (let i = 0; i < barCount; i++) {
+      let val = 0.08 + 0.04 * Math.sin(time * 1.6 + i * 0.4);
+      if (playing) {
+        const raw = spec && spec.length > i ? spec[i] : (0.3 + 0.55 * Math.abs(Math.sin(time * 4.2 + i * 0.55)));
+        val = Math.min(1, Math.max(0.06, raw * (0.85 + beat * 0.35)));
+      }
+      if (val > peaks[i]) peaks[i] = val;
+      else peaks[i] = Math.max(val, peaks[i] - 0.025);
+
+      const bx = 42 + i * barStep;
+      const bh = val * 145;
+      const py = h - 38 - peaks[i] * 145;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(240, 202, 114, 0.52)' : 'rgba(56, 217, 245, 0.45)';
+      ctx.fillRect(bx, h - 38 - bh, barStep - 6, bh);
+      ctx.fillStyle = i % 3 === 0 ? '#f6d88a' : '#7ae8ff';
+      ctx.fillRect(bx, py - 3, barStep - 6, 3);
     }
 
-    ctx.strokeStyle = accent;
+    // Live scrolling waveform
+    const wf = telemetry?.waveform64;
+    ctx.strokeStyle = playing ? '#38d9f5' : accent;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    for (let x = 36; x < w - 36; x += 4) {
-      const y = 258 + Math.sin(x * 0.045) * 38 * Math.cos(x * 0.012) + Math.sin(x * 0.16) * 10;
-      if (x === 36) ctx.moveTo(x, y);
+    const pts = 64;
+    for (let i = 0; i < pts; i++) {
+      const x = 36 + (i / (pts - 1)) * (w - 72);
+      let amp = 0;
+      if (playing && wf && wf.length === pts) {
+        amp = wf[i] * 68;
+      } else if (playing) {
+        amp = Math.sin(i * 0.35 + time * 10) * (24 + beat * 36) * Math.cos(i * 0.09);
+      } else {
+        amp = Math.sin(i * 0.28 + time * 1.4) * 14 * Math.cos(i * 0.08);
+      }
+      const y = 248 + amp;
+      if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
-  });
+
+    // Progress bar at bottom
+    const dur = telemetry?.duration || 0;
+    const cur = telemetry?.currentTime || 0;
+    const prog = playing && dur > 0 ? Math.min(1, cur / dur) : 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(36, h - 20, w - 72, 5);
+    if (prog > 0) {
+      ctx.fillStyle = '#f0ca72';
+      ctx.fillRect(36, h - 20, (w - 72) * prog, 5);
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  draw(0, null, false);
+  return { tex, draw };
 }
 
-function analyzerTexture() {
-  return makeTex(384, 512, (ctx, w, h) => {
+function createLiveAnalyzerMonitor() {
+  const w = 384;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const colPeaks = [0, 0, 0, 0];
+
+  function draw(time, telemetry, playing) {
     ctx.fillStyle = '#070c12';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#f0ca72';
@@ -169,24 +240,51 @@ function analyzerTexture() {
     ctx.font = '700 26px ui-monospace, Menlo, monospace';
     ctx.fillStyle = '#d7f4ff';
     ctx.fillText('MASTERING METERS', 24, 50);
+
+    const rms = playing ? (telemetry?.rms || 0.3) : 0;
+    const lufs = playing ? (-14 + (1 - rms) * -2 + rms * 6.5).toFixed(1) : '-INF';
+    const tp = playing ? (-0.2 - (1 - Math.max(telemetry?.vuLeft || 0, telemetry?.vuRight || 0)) * 4).toFixed(1) : '-INF';
     ctx.font = '600 18px ui-monospace, Menlo, monospace';
     ctx.fillStyle = '#e5be69';
-    ctx.fillText('LUFS  -8.4   TP  -0.3 dB', 24, 84);
+    ctx.fillText(`LUFS ${lufs}   TP ${tp} dB`, 24, 84);
+
+    const vals = playing
+      ? [
+          Math.min(1, (telemetry?.bass || 0.4) * 1.1),
+          Math.min(1, (telemetry?.mid || 0.4) * 1.1),
+          Math.min(1, (telemetry?.high || 0.35) * 1.15),
+          Math.min(1, Math.max(telemetry?.vuLeft || 0, telemetry?.vuRight || 0, rms)),
+        ]
+      : [0.12, 0.10, 0.08, 0.11];
 
     const cols = [44, 108, 198, 262];
-    const heights = [18, 17, 15, 16];
-    for (let c = 0; c < cols.length; c++) {
+    const labels = ['LOW', 'MID', 'HI', 'OUT'];
+    for (let cIdx = 0; cIdx < cols.length; cIdx++) {
+      const v = vals[cIdx];
+      if (v > colPeaks[cIdx]) colPeaks[cIdx] = v;
+      else colPeaks[cIdx] = Math.max(v, colPeaks[cIdx] - 0.02);
+
+      const litCount = Math.round(v * 22);
+      const peakSeg = Math.min(21, Math.round(colPeaks[cIdx] * 22));
       for (let seg = 0; seg < 22; seg++) {
-        const y = h - 42 - seg * 16;
-        const lit = seg < heights[c];
+        const y = h - 56 - seg * 15;
+        const lit = seg < litCount || seg === peakSeg;
         let col = '#2ee6a6';
         if (seg >= 17) col = '#ef5944';
         else if (seg >= 13) col = '#f0ca72';
         ctx.fillStyle = lit ? col : 'rgba(255,255,255,0.08)';
-        ctx.fillRect(cols[c], y, 44, 11);
+        ctx.fillRect(cols[cIdx], y, 44, 10);
       }
+      ctx.font = '600 14px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = '#9db4c8';
+      ctx.fillText(labels[cIdx], cols[cIdx] + 8, h - 22);
     }
-  });
+
+    tex.needsUpdate = true;
+  }
+
+  draw(0, null, false);
+  return { tex, draw };
 }
 
 function rackFaceplateTexture(label, accent = '#f0ca72') {
@@ -677,11 +775,12 @@ export function createHvLab(textures) {
   add(new THREE.BoxGeometry(2.28, 0.46, 0.03), steelMat, deskX, 0.48, deskZ + 0.39);
 
   const monitors = [];
+  const liveMainMonitor = createLiveMainMonitor('HV CATALOG · LAB', '45 Original HV Music Tracks · Mastering Suite', '#38d9f5');
   const monFrame = add(new THREE.BoxGeometry(1.16, 0.56, 0.04), steelMat, deskX - 0.14, 1.24, deskZ + 0.18);
   const monMat = new THREE.MeshStandardMaterial({
     color: 0x000000,
     emissive: 0xffffff,
-    emissiveMap: monitorTexture('HV CATALOG · LAB', '45 Original HV Music Tracks · Mastering Suite', '#38d9f5'),
+    emissiveMap: liveMainMonitor.tex,
     emissiveIntensity: 1.2,
   });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 0.50), monMat);
@@ -691,12 +790,13 @@ export function createHvLab(textures) {
   add(new THREE.BoxGeometry(0.06, 0.42, 0.06), steelMat, deskX - 0.14, 0.98, deskZ + 0.20);
   monitors.push(monMat);
 
+  const liveAnalyzerMonitor = createLiveAnalyzerMonitor();
   const sideMonFrame = add(new THREE.BoxGeometry(0.38, 0.50, 0.035), steelMat, deskX + 0.70, 1.22, deskZ + 0.10);
   sideMonFrame.rotation.y = -0.34;
   const sideMonMat = new THREE.MeshStandardMaterial({
     color: 0x000000,
     emissive: 0xffffff,
-    emissiveMap: analyzerTexture(),
+    emissiveMap: liveAnalyzerMonitor.tex,
     emissiveIntensity: 1.15,
   });
   const sideScr = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.46), sideMonMat);
@@ -837,10 +937,20 @@ export function createHvLab(textures) {
   warmFill.position.set(cx, 2.40, 5.6);
   group.add(warmFill);
 
+  let lastScreenDraw = -1;
+  let wasPlayingScreens = false;
+
   function update(time, { dt = 0.016, telemetry = null, characterInHvLab = false, characterSeatedAtHvDesk = false } = {}) {
     const playing = Boolean(telemetry && telemetry.activated && telemetry.playing);
     const beat = playing ? telemetry.beatPulse || 0 : 0;
     const step = playing ? telemetry.stepIndex || 0 : 0;
+
+    if ((playing && time - lastScreenDraw >= 0.033) || (!playing && wasPlayingScreens)) {
+      liveMainMonitor.draw(time, telemetry, playing);
+      liveAnalyzerMonitor.draw(time, telemetry, playing);
+      lastScreenDraw = time;
+    }
+    wasPlayingScreens = playing;
 
     signMat.emissiveIntensity = 1.35 + beat * 0.65;
     subSignMat.emissiveIntensity = 1.15 + beat * 0.55;
