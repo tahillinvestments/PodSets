@@ -1,7 +1,7 @@
 // Studio service worker: makes the app installable and gives it offline shell support.
-const CACHE = 'podsets-shell-v1';
+const CACHE = 'podsets-shell-v2';
 const SHELL = [
-  './', './index.html', './music_studio.html', './podcast_studio.html',
+  './', './index.html', './music_studio.html',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
 ];
 
@@ -36,6 +36,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('./music_studio.html')))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });
