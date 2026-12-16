@@ -482,12 +482,23 @@ export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' 
         )
       : rgbToHex(baseLipR, baseLipG, baseLipB);
 
-  // Sample top-of-head hair region
-  const hairSample = sampleStats(86, 14, 170, 44);
-  const hairHex =
-    hairSample.count > 0
-      ? rgbToHex(hairSample.r * 0.78, hairSample.g * 0.78, hairSample.b * 0.78)
-      : '#231b16';
+  // Sample top-of-head hair region (prefer non-background hair pixels)
+  const hairDarkSample = sampleStats(86, 14, 170, 44, (_r, _g, _b, lum) => lum < 165);
+  const hairSample = hairDarkSample.count >= 12 ? hairDarkSample : sampleStats(86, 14, 170, 44);
+  let hairHex = '#231b16';
+  if (hairSample.count > 0) {
+    let hr = hairSample.r * 0.74;
+    let hg = hairSample.g * 0.74;
+    let hb = hairSample.b * 0.74;
+    const hLum = 0.299 * hr + 0.587 * hg + 0.114 * hb;
+    if (hLum > 125) {
+      const k = 125 / hLum;
+      hr *= k;
+      hg *= k;
+      hb *= k;
+    }
+    hairHex = rgbToHex(hr, hg, hb);
+  }
 
   // Sample eye iris tone from left & right eye boxes
   const irisFilter = (_r, _g, _b, lum) => lum > 18 && lum < cheekLum * 0.62;
@@ -502,23 +513,33 @@ export function analyzeFaceFromSource(source, { mirror = false, gender = 'male' 
     eyeHex = rgbToHex(er, eg, eb);
   }
 
-  // Sample eyebrow density & tone
+  // Sample eyebrow density & tone (strictly dark hair pixels, excluding skin shadows)
   const fhLum = forehead.count > 6 ? forehead.lum : cheekLum;
-  const browFilter = (_r, _g, _b, lum) => lum < fhLum * 0.74;
-  const browL = sampleStats(76, 82, 110, 96, browFilter);
-  const browR = sampleStats(146, 82, 180, 96, browFilter);
+  const browDensityFilter = (_r, _g, _b, lum) => lum < fhLum * 0.72;
+  const browColorFilter = (_r, _g, _b, lum) => lum < Math.min(92, fhLum * 0.52);
+  const browL = sampleStats(76, 82, 110, 96, browDensityFilter);
+  const browR = sampleStats(146, 82, 180, 96, browDensityFilter);
   const browTotalSampled = 17 * 7 * 2; // step=2 over 34x14 * 2 boxes
   const browDensity = (browL.count + browR.count) / browTotalSampled;
   const browThickness = browDensity > 0.42 ? 'thick' : browDensity > 0.20 ? 'medium' : 'thin';
-  const browCount = browL.count + browR.count;
-  const browHex =
-    browCount > 6
-      ? rgbToHex(
-          ((browL.r * browL.count + browR.r * browR.count) / browCount) * 0.75,
-          ((browL.g * browL.count + browR.g * browR.count) / browCount) * 0.75,
-          ((browL.b * browL.count + browR.b * browR.count) / browCount) * 0.75
-        )
-      : hairHex;
+
+  const browColL = sampleStats(76, 82, 110, 96, browColorFilter);
+  const browColR = sampleStats(146, 82, 180, 96, browColorFilter);
+  const browColCount = browColL.count + browColR.count;
+  let browHex = hairHex;
+  if (browColCount > 4) {
+    let br = ((browColL.r * browColL.count + browColR.r * browColR.count) / browColCount) * 0.72;
+    let bg = ((browColL.g * browColL.count + browColR.g * browColR.count) / browColCount) * 0.72;
+    let bb = ((browColL.b * browColL.count + browColR.b * browColR.count) / browColCount) * 0.72;
+    const bLum = 0.299 * br + 0.587 * bg + 0.114 * bb;
+    if (bLum > 68) {
+      const k = 68 / bLum;
+      br *= k;
+      bg *= k;
+      bb *= k;
+    }
+    browHex = rgbToHex(br, bg, bb);
+  }
 
   // Detect hair style (bald / buzz / fade / curly / long)
   let hairStyle = gender === 'female' ? 'long' : 'fade';

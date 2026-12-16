@@ -2582,12 +2582,12 @@ function buildCustomRig(config, sharedMats) {
   if (hairStyle === 'buzz') {
     const buzzMat = hairMat.clone();
     buzzMat.transparent = true;
-    buzzMat.opacity = 0.78;
+    buzzMat.opacity = 0.82;
     const buzzCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1072, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50),
+      new THREE.SphereGeometry(0.1085, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.50),
       buzzMat
     );
-    buzzCap.scale.set(headScaleX, headScaleY, headScaleZ);
+    buzzCap.scale.set(headScaleX + 0.008, headScaleY + 0.006, headScaleZ + 0.008);
     buzzCap.position.set(0, 0.004, -0.003);
     buzzCap.rotation.x = -0.20;
     hairGroup.add(buzzCap);
@@ -2644,21 +2644,21 @@ function buildCustomRig(config, sharedMats) {
       hairGroup.add(puff);
     }
   } else if (hairStyle !== 'bald') {
-    // 'fade' (default short tapered crop)
+    // 'fade' (clean tapered crop with zero Z-fighting)
     const hairTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.109, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      new THREE.SphereGeometry(0.111, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.48),
       hairMat
     );
-    hairTop.scale.set(headScaleX + 0.01, 1.12, 0.99);
-    hairTop.position.set(0, 0.016, -0.006);
-    hairTop.rotation.x = -0.24;
+    hairTop.scale.set(headScaleX + 0.02, headScaleY * 0.99, headScaleZ + 0.02);
+    hairTop.position.set(0, 0.015, -0.006);
+    hairTop.rotation.x = -0.22;
     hairGroup.add(hairTop);
 
     const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.106, 18, 14, Math.PI * 0.55, Math.PI * 0.90, Math.PI * 0.25, Math.PI * 0.45),
+      new THREE.SphereGeometry(0.1092, 22, 16, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.22, Math.PI * 0.34),
       hairMat
     );
-    hairBack.scale.set(headScaleX, 1.10, 0.98);
+    hairBack.scale.set(headScaleX + 0.012, headScaleY * 0.98, headScaleZ + 0.012);
     hairGroup.add(hairBack);
   }
   head.add(hairGroup);

@@ -501,6 +501,12 @@ export const HV_CATALOG = [
   },
 ];
 
+// Shuffle HV track queue upon load
+for (let i = HV_CATALOG.length - 1; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [HV_CATALOG[i], HV_CATALOG[j]] = [HV_CATALOG[j], HV_CATALOG[i]];
+}
+
 export function getCatalogTrackUrls(track) {
   if (!track || !track.url) return [];
   const encodedPath = encodeURI(track.url);
