@@ -14,10 +14,131 @@ import {
 } from './studioNav.js';
 import { getOutfitColorPreset, loadCustomAvatars } from './avatarCreator.js';
 
-export const CHARACTER_PROFILES = [
-  { id: 'troy', label: 'HV', shortLabel: 'HV' },
-  { id: 'ac', label: 'AC', shortLabel: 'AC' },
-];
+export const CHARACTER_SPECS = {
+  style: 'stylized-semi-real-lowpoly',
+  maxRecommendedTris: 15000,
+  maxTextureSize: 1024,
+  requiredRigKeys: [
+    'id',
+    'group',
+    'pelvis',
+    'spine',
+    'chest',
+    'neck',
+    'head',
+    'jawGroup',
+    'eyelids',
+    'leftArm',
+    'rightArm',
+    'leftLeg',
+    'rightLeg',
+    'neckHeadphones',
+    'headHeadphones',
+  ],
+};
+
+export const CHARACTER_PROFILES = [];
+const characterRegistry = new Map();
+
+export function resolveCharacterId(idOrAlias) {
+  if (!idOrAlias || typeof idOrAlias !== 'string') return 'troy';
+  const key = idOrAlias.trim().toLowerCase();
+  if (characterRegistry.has(key)) return key;
+  for (const profile of CHARACTER_PROFILES) {
+    if (profile.aliases?.includes(key)) return profile.id;
+  }
+  return key;
+}
+
+export function getCharacterProfiles() {
+  return CHARACTER_PROFILES.map(({ id, label, shortLabel, style, aliases }) => ({
+    id,
+    label,
+    shortLabel,
+    style,
+    aliases: [...(aliases || [])],
+  }));
+}
+
+export function validateRigContract(rig, id = 'unknown') {
+  if (!rig || typeof rig !== 'object') {
+    throw new Error(`[character.js] Rig for "${id}" must be an object.`);
+  }
+  for (const key of CHARACTER_SPECS.requiredRigKeys) {
+    if (rig[key] === undefined || rig[key] === null) {
+      throw new Error(`[character.js] Rig "${id}" is missing required contract key "${key}".`);
+    }
+  }
+  return rig;
+}
+
+export function getRigStats(rig) {
+  if (!rig?.group) return { triangles: 0, meshes: 0 };
+  let triangles = 0;
+  let meshes = 0;
+  rig.group.traverse((obj) => {
+    if (obj.isMesh && obj.geometry) {
+      meshes += 1;
+      const geo = obj.geometry;
+      const count = geo.index ? geo.index.count : geo.attributes.position?.count || 0;
+      const mult = obj.isInstancedMesh ? obj.count : 1;
+      triangles += Math.round((count / 3) * mult);
+    }
+  });
+  return { triangles, meshes };
+}
+
+export function disposeRig(rig) {
+  if (!rig?.group) return;
+  rig.group.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const m of mats) {
+      if (m.userData?.shared) continue;
+      for (const prop of ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'aoMap']) {
+        if (m[prop] && !m[prop].userData?.shared) m[prop].dispose();
+      }
+      m.dispose();
+    }
+  });
+}
+
+/**
+ * Registers (or updates) a character descriptor for lazy studio instantiation.
+ * Supports procedural `build(sharedMats)` rigs or external `glbUrl` assets
+ * that map to the standard RigContract.
+ */
+export function registerCharacter(descriptor) {
+  if (!descriptor || typeof descriptor.id !== 'string' || !descriptor.id.trim()) {
+    throw new Error('[character.js] registerCharacter requires a non-empty string `id`.');
+  }
+  const id = descriptor.id.trim().toLowerCase();
+  if (typeof descriptor.build !== 'function' && typeof descriptor.glbUrl !== 'string') {
+    throw new Error(`[character.js] Character "${id}" must provide either a \`build(sharedMats)\` function or a \`glbUrl\`.`);
+  }
+  const entry = {
+    id,
+    label: descriptor.label || id.toUpperCase(),
+    shortLabel: descriptor.shortLabel || descriptor.label || id.toUpperCase(),
+    aliases: Array.isArray(descriptor.aliases)
+      ? descriptor.aliases.map((a) => String(a).trim().toLowerCase())
+      : [],
+    style: descriptor.style || CHARACTER_SPECS.style,
+    build: descriptor.build || null,
+    glbUrl: descriptor.glbUrl || null,
+    rigMap: descriptor.rigMap || null,
+  };
+  characterRegistry.set(id, entry);
+  const existingIdx = CHARACTER_PROFILES.findIndex((p) => p.id === id);
+  if (existingIdx >= 0) {
+    CHARACTER_PROFILES[existingIdx] = entry;
+  } else {
+    CHARACTER_PROFILES.push(entry);
+  }
+  return entry;
+}
+
+export const addCharacter = registerCharacter;
 
 const CHAR_STORAGE_KEY = 'studio05_character_v1';
 
@@ -425,6 +546,168 @@ function buildHeadphones({ onHead = false, bandRadius, earX = 0.152, hpMat, hpPa
 }
 
 // =========================================================================
+// STYLIZED SEMI-REAL LOW-POLY PBR & FACIAL HELPERS (Shared by HV & AC)
+// =========================================================================
+let _skinMicroBumpTex = null;
+let _fabricWeaveBumpTex = null;
+
+function getSkinMicroBumpTexture() {
+  if (_skinMicroBumpTex) return _skinMicroBumpTex;
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 2) {
+    for (let x = 0; x < 128; x += 2) {
+      const n = ((x * 53 + y * 97) % 15) - 7;
+      const v = Math.max(108, Math.min(148, 128 + n));
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.userData.shared = true;
+  _skinMicroBumpTex = tex;
+  return tex;
+}
+
+function getFabricWeaveBumpTexture() {
+  if (_fabricWeaveBumpTex) return _fabricWeaveBumpTex;
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 2) {
+    for (let x = 0; x < 128; x += 2) {
+      const twill = ((x + y) % 6 === 0) ? 14 : -8;
+      const n = ((x * 37 + y * 89) % 9) - 4;
+      const v = Math.max(96, Math.min(162, 128 + twill + n));
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.userData.shared = true;
+  _fabricWeaveBumpTex = tex;
+  return tex;
+}
+
+function createStylizedSkinMaterial({ color, sheenColor, roughness = 0.48, sheen = 0.25, sheenRoughness = 0.60 }) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness,
+    metalness: 0.02,
+    sheen,
+    sheenRoughness,
+    sheenColor: new THREE.Color(sheenColor),
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
+    bumpMap: getSkinMicroBumpTexture(),
+    bumpScale: 0.0014,
+  });
+}
+
+function createStylizedEye({ side, irisColor, skinMat }) {
+  const scleraMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf7f4ef,
+    roughness: 0.18,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.1,
+  });
+  const limbalMat = new THREE.MeshStandardMaterial({ color: 0x1a0e08, roughness: 0.15 });
+  const irisMat = new THREE.MeshStandardMaterial({ color: irisColor, roughness: 0.14 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x090808, roughness: 0.08 });
+  const corneaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.14,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+  });
+  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const eyeGroup = new THREE.Group();
+  eyeGroup.position.set(side * 0.0355, 0.022, 0.088);
+
+  const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0168, 16, 12), scleraMat);
+  sclera.scale.set(1.06, 0.90, 0.72);
+  eyeGroup.add(sclera);
+
+  const limbal = new THREE.Mesh(new THREE.SphereGeometry(0.0114, 14, 10), limbalMat);
+  limbal.scale.set(1, 1, 0.52);
+  limbal.position.set(0, 0, 0.0082);
+  eyeGroup.add(limbal);
+
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0102, 14, 10), irisMat);
+  iris.scale.set(1, 1, 0.55);
+  iris.position.set(0, 0, 0.0090);
+  eyeGroup.add(iris);
+
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0054, 10, 8), pupilMat);
+  pupil.scale.set(1, 1, 0.5);
+  pupil.position.set(0, 0, 0.0119);
+  eyeGroup.add(pupil);
+
+  const cornea = new THREE.Mesh(new THREE.SphereGeometry(0.0120, 12, 10), corneaMat);
+  cornea.scale.set(1, 1, 0.6);
+  cornea.position.set(0, 0, 0.0096);
+  eyeGroup.add(cornea);
+
+  const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0023, 8, 6), eyeHighlightMat);
+  catchlight.position.set(0.0035, 0.0035, 0.0138);
+  eyeGroup.add(catchlight);
+
+  const catchlight2 = new THREE.Mesh(new THREE.SphereGeometry(0.0012, 6, 6), eyeHighlightMat);
+  catchlight2.position.set(-0.0028, -0.0024, 0.0135);
+  eyeGroup.add(catchlight2);
+
+  const lid = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0176, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    skinMat
+  );
+  lid.scale.set(1.08, 0.94, 0.78);
+  lid.rotation.x = -0.75;
+  eyeGroup.add(lid);
+
+  return { eyeGroup, lid };
+}
+
+function addStylizedFacialPlanes({ head, skinMat, noseWidth = 0.020, noseTipRadius = 0.0185 }) {
+  // Subtle sculpted cheekbone & brow-ridge planes for natural light wrap
+  for (const side of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), skinMat);
+    cheek.scale.set(1.05, 0.72, 0.62);
+    cheek.position.set(side * 0.044, -0.006, 0.078);
+    head.add(cheek);
+  }
+
+  const noseBridge = new THREE.Mesh(new THREE.CylinderGeometry(noseWidth * 0.42, noseWidth * 0.55, 0.044, 8), skinMat);
+  noseBridge.scale.set(0.95, 1, 1.15);
+  noseBridge.position.set(0, -0.003, 0.100);
+  noseBridge.rotation.x = -0.16;
+  head.add(noseBridge);
+
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(noseTipRadius, 14, 12), skinMat);
+  noseTip.scale.set(1.18, 0.86, 1.0);
+  noseTip.position.set(0, -0.021, 0.111);
+  head.add(noseTip);
+
+  for (const side of [-1, 1]) {
+    const ala = new THREE.Mesh(new THREE.SphereGeometry(noseTipRadius * 0.56, 10, 8), skinMat);
+    ala.scale.set(0.95, 0.82, 0.9);
+    ala.position.set(side * (noseTipRadius * 0.74), -0.024, 0.104);
+    head.add(ala);
+  }
+}
+
+// =========================================================================
 // RIG 1: AC (Dreadlocks, Glasses, Silver 'AC' Chain, Denim, Jordan 1 Highs)
 // =========================================================================
 function buildACRig(sharedMats) {
@@ -432,13 +715,12 @@ function buildACRig(sharedMats) {
   const group = new THREE.Group();
   group.name = 'Rig_AC';
 
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  const skinMat = createStylizedSkinMaterial({
     color: 0x7a462b,
-    roughness: 0.54,
-    metalness: 0.02,
-    sheen: 0.22,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xb6724c),
+    sheenColor: 0xb6724c,
+    roughness: 0.52,
+    sheen: 0.24,
+    sheenRoughness: 0.62,
   });
   const lipMat = new THREE.MeshStandardMaterial({ color: 0x623222, roughness: 0.45, metalness: 0.02 });
   const hairMat = new THREE.MeshStandardMaterial({
@@ -455,17 +737,24 @@ function buildACRig(sharedMats) {
     roughness: 0.84,
     metalness: 0.04,
   });
+  const weaveBump = getFabricWeaveBumpTexture();
   const blackTeeMat = new THREE.MeshStandardMaterial({
     map: createCottonTexture(18, 19, 21),
+    bumpMap: weaveBump,
+    bumpScale: 0.0022,
     color: 0xffffff,
     roughness: 0.91,
     metalness: 0.02,
+    flatShading: true,
   });
   const denimMat = new THREE.MeshStandardMaterial({
     map: createDenimTexture(),
+    bumpMap: weaveBump,
+    bumpScale: 0.0032,
     color: 0xffffff,
     roughness: 0.84,
     metalness: 0.04,
+    flatShading: true,
   });
   const beltMat = new THREE.MeshStandardMaterial({ color: 0x111216, roughness: 0.5, metalness: 0.12 });
   const glassesFrameMat = new THREE.MeshStandardMaterial({ color: 0x121418, roughness: 0.36, metalness: 0.18 });
@@ -638,53 +927,12 @@ function buildACRig(sharedMats) {
     head.add(ear);
   }
 
-  const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.044, 0.026), skinMat);
-  noseBridge.position.set(0, -0.004, 0.101);
-  noseBridge.rotation.x = -0.14;
-  head.add(noseBridge);
+  addStylizedFacialPlanes({ head, skinMat, noseWidth: 0.021, noseTipRadius: 0.019 });
 
-  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.019, 14, 12), skinMat);
-  noseTip.scale.set(1.22, 0.88, 1.0);
-  noseTip.position.set(0, -0.022, 0.112);
-  head.add(noseTip);
-
-  const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 0.22 });
-  const irisMat = new THREE.MeshStandardMaterial({ color: 0x4b2410, roughness: 0.15 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.1 });
-  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const eyelids = [];
-
   for (const side of [-1, 1]) {
-    const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.036, 0.022, 0.088);
-
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.017, 14, 12), scleraMat);
-    sclera.scale.set(1.06, 0.92, 0.72);
-    eyeGroup.add(sclera);
-
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0108, 12, 10), irisMat);
-    iris.scale.set(1, 1, 0.55);
-    iris.position.set(0, 0, 0.0088);
-    eyeGroup.add(iris);
-
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0056, 10, 8), pupilMat);
-    pupil.scale.set(1, 1, 0.5);
-    pupil.position.set(0, 0, 0.0118);
-    eyeGroup.add(pupil);
-
-    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 8, 6), eyeHighlightMat);
-    catchlight.position.set(0.0036, 0.0036, 0.0135);
-    eyeGroup.add(catchlight);
-
-    const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0178, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      skinMat
-    );
-    lid.scale.set(1.08, 0.95, 0.78);
-    lid.rotation.x = -0.75;
-    eyeGroup.add(lid);
+    const { eyeGroup, lid } = createStylizedEye({ side, irisColor: 0x4b2410, skinMat });
     eyelids.push(lid);
-
     head.add(eyeGroup);
 
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.0085, 0.012), hairMat);
@@ -1064,13 +1312,12 @@ function buildTroyRig(sharedMats) {
   group.name = 'Rig_Troy';
 
   // Warm golden caramel-tan skin matching tah_profile/public/troy-hill.png
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  const skinMat = createStylizedSkinMaterial({
     color: 0xb67b50,
-    roughness: 0.48,
-    metalness: 0.02,
-    sheen: 0.24,
-    sheenRoughness: 0.60,
-    sheenColor: new THREE.Color(0xe0a87b),
+    sheenColor: 0xe0a87b,
+    roughness: 0.46,
+    sheen: 0.26,
+    sheenRoughness: 0.58,
   });
 
   const lipMat = new THREE.MeshStandardMaterial({
@@ -1091,39 +1338,56 @@ function buildTroyRig(sharedMats) {
     metalness: 0.01,
   });
 
+  const weaveBump = getFabricWeaveBumpTexture();
+
   const blackTeeMat = new THREE.MeshStandardMaterial({
     map: createCottonTexture(16, 17, 20),
+    bumpMap: weaveBump,
+    bumpScale: 0.0022,
     color: 0xffffff,
     roughness: 0.90,
     metalness: 0.02,
+    flatShading: true,
   });
 
   const urbanJacketMat = new THREE.MeshStandardMaterial({
     map: createUrbanJacketTexture(),
+    bumpMap: weaveBump,
+    bumpScale: 0.0032,
     color: 0xffffff,
-    roughness: 0.78,
-    metalness: 0.06,
+    roughness: 0.74,
+    metalness: 0.08,
+    flatShading: true,
   });
 
   const ribTrimMat = new THREE.MeshStandardMaterial({
     color: 0x111319,
+    bumpMap: weaveBump,
+    bumpScale: 0.0025,
     roughness: 0.88,
     metalness: 0.03,
+    flatShading: true,
   });
 
   const darkCargoMat = new THREE.MeshStandardMaterial({
     map: createDarkCargoTexture(),
+    bumpMap: weaveBump,
+    bumpScale: 0.0030,
     color: 0xffffff,
-    roughness: 0.85,
+    roughness: 0.84,
     metalness: 0.04,
+    flatShading: true,
   });
 
   const capTwillMat = new THREE.MeshStandardMaterial({
     map: createCapTwillTexture(),
+    bumpMap: weaveBump,
+    bumpScale: 0.0026,
     color: 0xffffff,
-    roughness: 0.86,
+    roughness: 0.84,
     metalness: 0.03,
     side: THREE.DoubleSide,
+    flatShading: true,
   });
 
   const capUnderbillMat = new THREE.MeshStandardMaterial({
@@ -1451,55 +1715,13 @@ function buildTroyRig(sharedMats) {
     head.add(studGem);
   }
 
-  // Nose (natural clean straight bridge + rounded tip matching troy-hill.png)
-  const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.043, 0.025), skinMat);
-  noseBridge.position.set(0, -0.003, 0.100);
-  noseBridge.rotation.x = -0.14;
-  head.add(noseBridge);
+  addStylizedFacialPlanes({ head, skinMat, noseWidth: 0.020, noseTipRadius: 0.0185 });
 
-  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.0185, 14, 12), skinMat);
-  noseTip.scale.set(1.18, 0.86, 1.0);
-  noseTip.position.set(0, -0.021, 0.111);
-  head.add(noseTip);
-
-  // Warm Dark Espresso Eyes, Catchlights, Blinking Lids, Neat Eyebrows & Aviator Fashion Sunglasses
-  const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ef, roughness: 0.22 });
-  const irisMat = new THREE.MeshStandardMaterial({ color: 0x351d10, roughness: 0.15 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 0.1 });
-  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  // Warm Dark Espresso Eyes, Corneal Clearcoat, Dual Catchlights, Blinking Lids & Neat Eyebrows
   const eyelids = [];
-
   for (const side of [-1, 1]) {
-    const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.035, 0.022, 0.088);
-
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0168, 14, 12), scleraMat);
-    sclera.scale.set(1.06, 0.90, 0.72);
-    eyeGroup.add(sclera);
-
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0106, 12, 10), irisMat);
-    iris.scale.set(1, 1, 0.55);
-    iris.position.set(0, 0, 0.0088);
-    eyeGroup.add(iris);
-
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 10, 8), pupilMat);
-    pupil.scale.set(1, 1, 0.5);
-    pupil.position.set(0, 0, 0.0118);
-    eyeGroup.add(pupil);
-
-    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 8, 6), eyeHighlightMat);
-    catchlight.position.set(0.0035, 0.0035, 0.0135);
-    eyeGroup.add(catchlight);
-
-    const lid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0176, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      skinMat
-    );
-    lid.scale.set(1.08, 0.94, 0.78);
-    lid.rotation.x = -0.75;
-    eyeGroup.add(lid);
+    const { eyeGroup, lid } = createStylizedEye({ side, irisColor: 0x351d10, skinMat });
     eyelids.push(lid);
-
     head.add(eyeGroup);
 
     // Medium-arched neat eyebrows
@@ -1864,6 +2086,17 @@ function buildTroyRig(sharedMats) {
     const sleeveRim = new THREE.Mesh(new THREE.SphereGeometry(0.063, 14, 12), urbanJacketMat);
     sleeveRim.position.y = 0.01;
     shoulder.add(sleeveRim);
+
+    if (side === 1) {
+      // Bomber left-sleeve utility pocket + gunmetal zipper pull
+      const sleevePocket = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.056, 0.040), ribTrimMat);
+      sleevePocket.position.set(0.058, -0.092, -0.004);
+      shoulder.add(sleevePocket);
+
+      const sleeveZip = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.046, 0.006), gunmetalMat);
+      sleeveZip.position.set(0.064, -0.090, 0.008);
+      shoulder.add(sleeveZip);
+    }
 
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.26, 0);
@@ -3129,7 +3362,92 @@ function buildCustomRig(config, sharedMats) {
   };
 }
 
-export function createStudioCharacter({ initialCharacter } = {}) {
+// Register default studio characters
+registerCharacter({
+  id: 'troy',
+  label: 'HV',
+  shortLabel: 'HV',
+  aliases: ['hv'],
+  style: CHARACTER_SPECS.style,
+  build: buildTroyRig,
+});
+
+registerCharacter({
+  id: 'ac',
+  label: 'AC',
+  shortLabel: 'AC',
+  aliases: [],
+  style: CHARACTER_SPECS.style,
+  build: buildACRig,
+});
+
+async function loadGlbCharacterRig(descriptor, sharedMats) {
+  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const loader = new GLTFLoader();
+  const gltf = await loader.loadAsync(descriptor.glbUrl);
+  const group = gltf.scene;
+  group.name = `Rig_${descriptor.id}`;
+  group.traverse((obj) => {
+    if (obj.isMesh) obj.castShadow = true;
+  });
+
+  const findJoint = (name) => (name ? group.getObjectByName(name) : null);
+  const map = descriptor.rigMap || {};
+  const neckHeadphones =
+    findJoint(map.neckHeadphones) ||
+    buildHeadphones({ onHead: false, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
+  const headHeadphones =
+    findJoint(map.headHeadphones) ||
+    buildHeadphones({ onHead: true, bandRadius: 0.140, earX: 0.128, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
+
+  const chest = findJoint(map.chest || 'Chest') || group;
+  const head = findJoint(map.head || 'Head') || group;
+  if (!neckHeadphones.parent) chest.add(neckHeadphones);
+  if (!headHeadphones.parent) head.add(headHeadphones);
+
+  return validateRigContract(
+    {
+      id: descriptor.id,
+      group,
+      pelvis: findJoint(map.pelvis || 'Pelvis') || group,
+      spine: findJoint(map.spine || 'Spine') || group,
+      chest,
+      neck: findJoint(map.neck || 'Neck') || chest,
+      head,
+      jawGroup: findJoint(map.jawGroup || 'Jaw') || head,
+      eyelids: map.eyelids ? map.eyelids.map(findJoint).filter(Boolean) : [],
+      leftArm: {
+        shoulder: findJoint(map.leftShoulder || 'LeftShoulder') || chest,
+        elbow: findJoint(map.leftElbow || 'LeftElbow') || chest,
+        hand: findJoint(map.leftHand || 'LeftHand') || chest,
+      },
+      rightArm: {
+        shoulder: findJoint(map.rightShoulder || 'RightShoulder') || chest,
+        elbow: findJoint(map.rightElbow || 'RightElbow') || chest,
+        hand: findJoint(map.rightHand || 'RightHand') || chest,
+      },
+      leftLeg: {
+        hip: findJoint(map.leftHip || 'LeftHip') || group,
+        knee: findJoint(map.leftKnee || 'LeftKnee') || group,
+        foot: findJoint(map.leftFoot || 'LeftFoot') || group,
+      },
+      rightLeg: {
+        hip: findJoint(map.rightHip || 'RightHip') || group,
+        knee: findJoint(map.rightKnee || 'RightKnee') || group,
+        foot: findJoint(map.rightFoot || 'RightFoot') || group,
+      },
+      neckHeadphones,
+      headHeadphones,
+      pendantGroup: findJoint(map.pendantGroup) || null,
+      dreadFrontL: null,
+      dreadFrontR: null,
+      dreadBack: null,
+    },
+    descriptor.id
+  );
+}
+
+export function createStudioCharacter({ initialCharacter, lazy = true, disposeOnSwitch = false } = {}) {
   const root = new THREE.Group();
   root.name = 'StudioAvatarCharacter';
 
@@ -3146,15 +3464,22 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     hpPadMat: new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.72, metalness: 0.06 }),
     watchDialTex: createWatchDialTexture(),
   };
+  sharedMats.silverMat.userData.shared = true;
+  sharedMats.hpMat.userData.shared = true;
+  sharedMats.hpPadMat.userData.shared = true;
+  sharedMats.watchDialTex.userData.shared = true;
 
-  const rigs = {
-    troy: buildTroyRig(sharedMats),
-    ac: buildACRig(sharedMats),
-  };
-
+  const rigs = new Map();
   const customProfiles = [];
+
   for (const cfg of loadCustomAvatars()) {
-    rigs[cfg.id] = buildCustomRig(cfg, sharedMats);
+    registerCharacter({
+      id: cfg.id,
+      label: cfg.shortLabel || cfg.label || 'ME',
+      shortLabel: cfg.shortLabel || cfg.label || 'ME',
+      style: CHARACTER_SPECS.style,
+      build: (mats) => buildCustomRig(cfg, mats),
+    });
     customProfiles.push({
       id: cfg.id,
       label: cfg.shortLabel || cfg.label || 'ME',
@@ -3170,18 +3495,27 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     savedChar = localStorage.getItem(CHAR_STORAGE_KEY) || '';
   } catch (_) {}
 
-  let activeCharId =
-    initialCharacter && rigs[initialCharacter]
-      ? initialCharacter
-      : savedChar && rigs[savedChar]
-      ? savedChar
-      : 'troy';
+  const requestedId = resolveCharacterId(initialCharacter || savedChar || 'troy');
+  let activeCharId = characterRegistry.has(requestedId) ? requestedId : 'troy';
 
-  // Exclusively attach ONLY the active character rig to the scene root
-  for (const [id, rig] of Object.entries(rigs)) {
-    rig.group.visible = id === activeCharId;
+  function getOrBuildSyncRig(id) {
+    if (rigs.has(id)) return rigs.get(id);
+    const descriptor = characterRegistry.get(id);
+    if (!descriptor || typeof descriptor.build !== 'function') return null;
+    const rig = validateRigContract(descriptor.build(sharedMats), id);
+    rig.group.visible = false;
+    rigs.set(id, rig);
+    return rig;
   }
-  let activeRig = rigs[activeCharId];
+
+  if (!lazy) {
+    for (const profile of CHARACTER_PROFILES) {
+      if (typeof profile.build === 'function') getOrBuildSyncRig(profile.id);
+    }
+  }
+
+  let activeRig = getOrBuildSyncRig(activeCharId);
+  activeRig.group.visible = true;
   root.add(activeRig.group);
 
   // =========================================================================
@@ -3221,16 +3555,18 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     activeRig.neckHeadphones.visible = !wearing;
   }
 
-  function setCharacter(nextId) {
-    nextId = nextId === 'hv' ? 'troy' : nextId;
-    if (!rigs[nextId]) return activeCharId;
-    if (nextId === activeCharId) return activeCharId;
-
-    root.remove(activeRig.group);
-    activeRig.group.visible = false;
+  function activateBuiltRig(nextId, nextRig) {
+    const prevId = activeCharId;
+    const prevRig = activeRig;
+    root.remove(prevRig.group);
+    prevRig.group.visible = false;
+    if (disposeOnSwitch && prevId !== nextId) {
+      disposeRig(prevRig);
+      rigs.delete(prevId);
+    }
 
     activeCharId = nextId;
-    activeRig = rigs[activeCharId];
+    activeRig = nextRig;
     activeRig.group.visible = true;
     root.add(activeRig.group);
 
@@ -3245,11 +3581,20 @@ export function createStudioCharacter({ initialCharacter } = {}) {
 
   function registerCustomAvatar(config) {
     if (!config || !config.id) return null;
-    rigs[config.id] = buildCustomRig(config, sharedMats);
-    rigs[config.id].group.visible = false;
-    const idx = customProfiles.findIndex((p) => p.id === config.id);
+    const id = config.id.trim().toLowerCase();
+    registerCharacter({
+      id,
+      label: config.shortLabel || config.label || 'ME',
+      shortLabel: config.shortLabel || config.label || 'ME',
+      style: CHARACTER_SPECS.style,
+      build: (mats) => buildCustomRig(config, mats),
+    });
+    const rig = validateRigContract(buildCustomRig(config, sharedMats), id);
+    rig.group.visible = false;
+    rigs.set(id, rig);
+    const idx = customProfiles.findIndex((p) => p.id === id);
     const prof = {
-      id: config.id,
+      id,
       label: config.shortLabel || config.label || 'ME',
       shortLabel: config.shortLabel || config.label || 'ME',
       isCustom: true,
@@ -3262,31 +3607,63 @@ export function createStudioCharacter({ initialCharacter } = {}) {
   }
 
   function removeCustomAvatar(id) {
-    if (!rigs[id] || id === 'troy' || id === 'ac') return false;
-    if (activeCharId === id) {
+    const resolvedId = resolveCharacterId(id);
+    if (resolvedId === 'troy' || resolvedId === 'ac' || !characterRegistry.has(resolvedId)) return false;
+    if (activeCharId === resolvedId) {
       setCharacter('troy');
     }
-    delete rigs[id];
-    const idx = customProfiles.findIndex((p) => p.id === id);
+    const existing = rigs.get(resolvedId);
+    if (existing) {
+      disposeRig(existing);
+      rigs.delete(resolvedId);
+    }
+    characterRegistry.delete(resolvedId);
+    const regIdx = CHARACTER_PROFILES.findIndex((p) => p.id === resolvedId);
+    if (regIdx >= 0) CHARACTER_PROFILES.splice(regIdx, 1);
+    const idx = customProfiles.findIndex((p) => p.id === resolvedId);
     if (idx >= 0) customProfiles.splice(idx, 1);
     return true;
   }
 
   function updateAvatarColor(id, presetId) {
-    const rig = rigs[id];
+    const rig = rigs.get(resolveCharacterId(id));
     if (!rig || !rig.applyColorPreset) return false;
     rig.applyColorPreset(presetId);
-    const prof = customProfiles.find((p) => p.id === id);
+    const prof = customProfiles.find((p) => p.id === resolveCharacterId(id));
     if (prof) prof.colorPreset = presetId;
     return true;
   }
 
   function getAvatarProfiles() {
-    return [...CHARACTER_PROFILES, ...customProfiles];
+    return [...CHARACTER_PROFILES];
   }
 
   function getCustomAvatarConfig(id) {
-    return rigs[id]?.config || null;
+    return rigs.get(resolveCharacterId(id))?.config || null;
+  }
+
+  function setCharacter(nextId) {
+    const resolvedId = resolveCharacterId(nextId);
+    const descriptor = characterRegistry.get(resolvedId);
+    if (!descriptor) return activeCharId;
+    if (resolvedId === activeCharId) return activeCharId;
+
+    const syncRig = getOrBuildSyncRig(resolvedId);
+    if (syncRig) {
+      return activateBuiltRig(resolvedId, syncRig);
+    }
+
+    if (descriptor.glbUrl) {
+      loadGlbCharacterRig(descriptor, sharedMats)
+        .then((glbRig) => {
+          rigs.set(resolvedId, glbRig);
+          activateBuiltRig(resolvedId, glbRig);
+        })
+        .catch((err) => {
+          console.error(`[character.js] Failed to load GLB character "${resolvedId}":`, err);
+        });
+    }
+    return activeCharId;
   }
 
   function setMode(nextMode, { instant = false } = {}) {
@@ -3942,6 +4319,13 @@ export function createStudioCharacter({ initialCharacter } = {}) {
     updateAvatarColor,
     getAvatarProfiles,
     getCustomAvatarConfig,
+    addCharacter: (descriptor, { activate = false } = {}) => {
+      const entry = registerCharacter(descriptor);
+      if (activate) setCharacter(entry.id);
+      return entry;
+    },
+    getProfiles: getCharacterProfiles,
+    getRigStats: () => getRigStats(activeRig),
     setMode,
     walkTo,
     moveByDirection,
