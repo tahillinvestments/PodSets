@@ -860,6 +860,27 @@ function init() {
         return { pos, target };
       },
     },
+    // 12: Super Wide Main Studio Establishing Sweep (Always eligible regardless of subject room)
+    {
+      duration: 8.5,
+      fov: 64,
+      cut: true,
+      compute: (t, _p, _rot, sign) => {
+        const startX = sign > 0 ? -5.05 : 5.05;
+        const endX = sign > 0 ? -4.15 : 4.15;
+        const pos = new THREE.Vector3(
+          THREE.MathUtils.lerp(startX, endX, t),
+          THREE.MathUtils.lerp(2.92, 2.58, t),
+          THREE.MathUtils.lerp(3.48, 3.05, t)
+        );
+        const target = new THREE.Vector3(
+          THREE.MathUtils.lerp(sign > 0 ? 0.35 : -0.35, 0.0, t),
+          1.08,
+          THREE.MathUtils.lerp(-0.95, -0.55, t)
+        );
+        return { pos, target };
+      },
+    },
   ];
 
   function getCinematicPose(tNorm) {
@@ -1221,6 +1242,7 @@ function init() {
   const btnArQuickPrev = document.getElementById('btn-ar-quick-prev');
   const btnArQuickPlay = document.getElementById('btn-ar-quick-play');
   const btnArQuickNext = document.getElementById('btn-ar-quick-next');
+  const btnArQuickCinema = document.getElementById('btn-ar-quick-cinema');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1251,6 +1273,7 @@ function init() {
   const btnMiniPrev = document.getElementById('btn-mini-prev');
   const btnMiniPlay = document.getElementById('btn-mini-play');
   const btnMiniNext = document.getElementById('btn-mini-next');
+  const btnMiniCinema = document.getElementById('btn-mini-cinema');
   const miniTransportTitle = document.getElementById('mini-transport-title');
   const compactCam = document.getElementById('compact-cam');
   const compactMood = document.getElementById('compact-mood');
@@ -1482,6 +1505,13 @@ function init() {
     btnDrift.classList.toggle('active', state.drift);
     if (compactCam && compactCam.value !== state.cameraKey) compactCam.value = state.cameraKey;
     if (compactMood && compactMood.value !== state.moodKey) compactMood.value = state.moodKey;
+    const isCinema = state.cameraKey === 'cinematic';
+    for (const btn of [btnArQuickCinema, btnMiniCinema]) {
+      if (!btn) continue;
+      btn.classList.toggle('on', isCinema);
+      btn.setAttribute('aria-pressed', isCinema ? 'true' : 'false');
+      btn.title = isCinema ? 'Exit Cinematic View' : 'Cinematic View';
+    }
   }
 
   function syncMiniTransport(ms = musicEngine.getState()) {
@@ -2723,9 +2753,21 @@ function init() {
   if (btnArQuickPrev) btnArQuickPrev.addEventListener('click', () => musicEngine.prevTrack());
   if (btnArQuickPlay) btnArQuickPlay.addEventListener('click', () => musicEngine.togglePlay());
   if (btnArQuickNext) btnArQuickNext.addEventListener('click', () => musicEngine.nextTrack());
+  if (btnArQuickCinema) {
+    btnArQuickCinema.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      setCamera(state.cameraKey === 'cinematic' ? 'wide' : 'cinematic');
+    });
+  }
   if (btnMiniPrev) btnMiniPrev.addEventListener('click', () => musicEngine.prevTrack());
   if (btnMiniPlay) btnMiniPlay.addEventListener('click', () => musicEngine.togglePlay());
   if (btnMiniNext) btnMiniNext.addEventListener('click', () => musicEngine.nextTrack());
+  if (btnMiniCinema) {
+    btnMiniCinema.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      setCamera(state.cameraKey === 'cinematic' ? 'wide' : 'cinematic');
+    });
+  }
 
   // Dedicated HV Lab Controls (accessible only inside HV Lab)
   if (btnHvLabMin) {

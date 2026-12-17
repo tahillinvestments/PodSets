@@ -2065,12 +2065,14 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
     <button id="btn-ar-quick-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
+    <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
   </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
     <button id="btn-mini-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
     <button id="btn-mini-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
     <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
+    <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
     <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
   </div>
 
