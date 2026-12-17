@@ -1192,6 +1192,42 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .mini-transport .ar-quick-btn.icon { min-width: 36px; border-radius: 999px; }
 
+  /* Seamless Marquee for Long Titles in Quick Menu & Console */
+  .mini-transport-title.is-marquee,
+  .cp-track-title.is-marquee {
+    text-overflow: clip;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  }
+  .ui-marquee-track {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
+    animation: ui-marquee-scroll var(--marquee-dur, 12s) linear infinite;
+  }
+  .mini-transport-title.is-marquee:hover .ui-marquee-track,
+  .cp-track-title.is-marquee:hover .ui-marquee-track {
+    animation-play-state: paused;
+  }
+  .ui-marquee-copy {
+    display: inline-block;
+    padding-right: 28px;
+  }
+  @keyframes ui-marquee-scroll {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-marquee-track { animation: none; }
+    .mini-transport-title.is-marquee,
+    .cp-track-title.is-marquee {
+      text-overflow: ellipsis;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+  }
+
   /* Dedicated HV Lab Simple Controls Panel */
   .hvlab-panel,
   .ar-console-panel {

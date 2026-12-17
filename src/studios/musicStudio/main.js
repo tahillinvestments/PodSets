@@ -1496,6 +1496,57 @@ function init() {
   const boothTakesCount = document.getElementById('booth-takes-count');
   const boothTakesEl = document.getElementById('booth-takes');
 
+  const marqueeTargets = [miniTransportTitle, npTitleEl, hvTitleEl, arNowTitleEl].filter(Boolean);
+  function applyMarqueeState(el) {
+    if (!el) return;
+    const text = el.dataset.marqueeText ?? el.textContent ?? '';
+    const clientW = el.clientWidth;
+    if (clientW <= 0) return;
+    el.dataset.marqueeWidth = String(clientW);
+    el.classList.remove('is-marquee');
+    el.textContent = text;
+    if (el.scrollWidth <= clientW + 2) return;
+
+    const track = document.createElement('span');
+    track.className = 'ui-marquee-track';
+    const copy1 = document.createElement('span');
+    copy1.className = 'ui-marquee-copy';
+    copy1.textContent = text;
+    const copy2 = document.createElement('span');
+    copy2.className = 'ui-marquee-copy';
+    copy2.setAttribute('aria-hidden', 'true');
+    copy2.textContent = text;
+    track.append(copy1, copy2);
+    el.textContent = '';
+    el.appendChild(track);
+    const copyW = copy1.getBoundingClientRect().width || el.scrollWidth;
+    const dur = Math.max(7, Math.min(26, copyW / 32));
+    track.style.setProperty('--marquee-dur', `${dur.toFixed(1)}s`);
+    el.classList.add('is-marquee');
+  }
+
+  function setMarqueeText(el, text) {
+    if (!el) return;
+    const next = String(text ?? '');
+    if (el.dataset.marqueeText === next && el.dataset.marqueeWidth === String(el.clientWidth)) {
+      return;
+    }
+    el.dataset.marqueeText = next;
+    el.title = next;
+    applyMarqueeState(el);
+  }
+
+  if (typeof ResizeObserver !== 'undefined' && marqueeTargets.length) {
+    const marqueeRO = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0 && entry.target.dataset.marqueeWidth !== String(entry.target.clientWidth)) {
+          applyMarqueeState(entry.target);
+        }
+      }
+    });
+    marqueeTargets.forEach((el) => marqueeRO.observe(el));
+  }
+
   function syncHUD() {
     document.body.classList.toggle('ui-hidden', state.uiHidden);
     camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === state.cameraKey));
@@ -1531,7 +1582,7 @@ function init() {
         ms.source === 'catalog'
           ? ms.catalogTrack?.title || 'HV Lab'
           : ms.currentBeat?.title || '∞ Beats';
-      miniTransportTitle.textContent = title;
+      setMarqueeText(miniTransportTitle, title);
     }
   }
 
@@ -1549,7 +1600,7 @@ function init() {
     const isCat = ms.source === 'catalog';
     const tr = ms.catalogTrack || HV_CATALOG[0];
     if (hvBpmEl) hvBpmEl.textContent = `${tr?.bpm || 100} BPM`;
-    if (hvTitleEl) hvTitleEl.textContent = tr?.title || 'Select an HV Track';
+    if (hvTitleEl) setMarqueeText(hvTitleEl, tr?.title || 'Select an HV Track');
     if (hvArtistEl) hvArtistEl.textContent = tr ? `${tr.artist || 'HV Music'} · HV Lab` : 'HV Music · HV Lab';
     if (btnHvPlay) btnHvPlay.textContent = isCat && ms.isPlaying ? 'Pause' : 'Play';
     if (btnHvPrev) btnHvPrev.disabled = isCat ? !ms.canGoPrev : false;
@@ -2169,7 +2220,7 @@ function init() {
       if (targetTake) {
         const hasBeat = targetTake.trackMeta && targetTake.trackMeta.source !== 'none';
         npBpmEl.textContent = hasBeat ? `${Math.round(targetTake.trackMeta.bpm || 120)} BPM` : 'ACAPELLA';
-        npTitleEl.textContent = targetTake.name;
+        setMarqueeText(npTitleEl, targetTake.name);
         npArtistEl.textContent = hasBeat
           ? `Synced w/ ${targetTake.trackMeta.title} · Polish ${bs.polishEnabled ? 'ON' : 'OFF'}`
           : `${targetTake.duration.toFixed(1)}s · Studio Vocal`;
@@ -2177,7 +2228,7 @@ function init() {
         btnPlay.disabled = false;
       } else {
         npBpmEl.textContent = 'BOOTH';
-        npTitleEl.textContent = 'No Booth Takes Yet';
+        setMarqueeText(npTitleEl, 'No Booth Takes Yet');
         npArtistEl.textContent = 'Record in Perform mode to listen here';
         btnPlay.textContent = 'Play';
         btnPlay.disabled = true;
@@ -2189,7 +2240,7 @@ function init() {
       const tr = ms.catalogTrack;
       npSourceEl.textContent = 'HV CATALOG';
       npBpmEl.textContent = `${tr?.bpm || 100} BPM`;
-      npTitleEl.textContent = tr?.title || 'Select Track';
+      setMarqueeText(npTitleEl, tr?.title || 'Select Track');
       npArtistEl.textContent = tr?.artist || 'HV Music';
       btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
       btnPlay.disabled = false;
@@ -2204,7 +2255,7 @@ function init() {
           ? 'FAVORITES'
           : '∞ BEATS';
       npBpmEl.textContent = b ? `${b.bpm} BPM` : `${ms.targetBpm} BPM`;
-      npTitleEl.textContent = b ? b.title : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`;
+      setMarqueeText(npTitleEl, b ? b.title : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`);
       npArtistEl.textContent = b ? b.author : 'Instrumental Beats Engine';
       btnPlay.textContent = ms.isPlaying ? 'Pause' : 'Play';
       btnPlay.disabled = false;
@@ -2702,9 +2753,12 @@ function init() {
   function renderAr(ms) {
     const canRate = ms.source === 'youmix' && Boolean(ms.currentBeat);
     if (arNowTitleEl) {
-      arNowTitleEl.textContent = ms.currentBeat
-        ? `${ms.currentBeat.title} · ${ms.currentBeat.bpm || ''} BPM`
-        : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`;
+      setMarqueeText(
+        arNowTitleEl,
+        ms.currentBeat
+          ? `${ms.currentBeat.title} · ${ms.currentBeat.bpm || ''} BPM`
+          : `Ready (${ms.genre.toUpperCase()} · ${ms.targetBpm} BPM)`
+      );
     }
     btnArUp.disabled = !canRate;
     btnArDown.disabled = !canRate;
