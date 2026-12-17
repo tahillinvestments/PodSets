@@ -3389,13 +3389,14 @@ function buildCustomRig(config, sharedMats) {
   };
 }
 
-// Register default studio characters
+// Register default studio characters (auto-upgrades to /models/<id>.glb when present)
 registerCharacter({
   id: 'troy',
   label: 'HV',
   shortLabel: 'HV',
   aliases: ['hv'],
   style: CHARACTER_SPECS.style,
+  glbUrl: '/models/hv.glb',
   build: buildTroyRig,
 });
 
@@ -3405,30 +3406,68 @@ registerCharacter({
   shortLabel: 'AC',
   aliases: [],
   style: CHARACTER_SPECS.style,
+  glbUrl: '/models/ac.glb',
   build: buildACRig,
 });
 
+let _sharedDracoLoader = null;
+
 async function loadGlbCharacterRig(descriptor, sharedMats) {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
+    import('three/examples/jsm/loaders/GLTFLoader.js'),
+    import('three/examples/jsm/loaders/DRACOLoader.js'),
+  ]);
   const loader = new GLTFLoader();
+  if (!_sharedDracoLoader) {
+    _sharedDracoLoader = new DRACOLoader();
+    _sharedDracoLoader.setDecoderPath(
+      descriptor.dracoDecoderPath || 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/'
+    );
+  }
+  loader.setDRACOLoader(_sharedDracoLoader);
+
   const gltf = await loader.loadAsync(descriptor.glbUrl);
   const group = gltf.scene;
   group.name = `Rig_${descriptor.id}`;
   group.traverse((obj) => {
-    if (obj.isMesh) obj.castShadow = true;
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
   });
 
-  const findJoint = (name) => (name ? group.getObjectByName(name) : null);
+  // Normalize scale to ~1.74m studio standing height & ground feet at y = 0
+  const box = new THREE.Box3().setFromObject(group);
+  const size = box.getSize(new THREE.Vector3());
+  if (size.y > 0.01) {
+    const scale = 1.74 / size.y;
+    group.scale.multiplyScalar(scale);
+    box.setFromObject(group);
+    group.position.y -= box.min.y;
+  }
+
+  const findJointAny = (...candidates) => {
+    for (const name of candidates) {
+      if (!name) continue;
+      const hit = group.getObjectByName(name);
+      if (hit) return hit;
+    }
+    return null;
+  };
   const map = descriptor.rigMap || {};
+  const pelvis = findJointAny(map.pelvis, 'Pelvis', 'Hips', 'mixamorigHips', 'hips') || group;
+  const spine = findJointAny(map.spine, 'Spine', 'mixamorigSpine', 'spine') || pelvis;
+  const chest = findJointAny(map.chest, 'Chest', 'Spine2', 'UpperChest', 'mixamorigSpine2', 'chest') || spine;
+  const neck = findJointAny(map.neck, 'Neck', 'mixamorigNeck', 'neck') || chest;
+  const head = findJointAny(map.head, 'Head', 'mixamorigHead', 'head') || neck;
+
   const neckHeadphones =
-    findJoint(map.neckHeadphones) ||
+    findJointAny(map.neckHeadphones) ||
     buildHeadphones({ onHead: false, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
   const headHeadphones =
-    findJoint(map.headHeadphones) ||
+    findJointAny(map.headHeadphones) ||
     buildHeadphones({ onHead: true, bandRadius: 0.140, earX: 0.128, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
 
-  const chest = findJoint(map.chest || 'Chest') || group;
-  const head = findJoint(map.head || 'Head') || group;
   if (!neckHeadphones.parent) chest.add(neckHeadphones);
   if (!headHeadphones.parent) head.add(headHeadphones);
 
@@ -3436,36 +3475,37 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     {
       id: descriptor.id,
       group,
-      pelvis: findJoint(map.pelvis || 'Pelvis') || group,
-      spine: findJoint(map.spine || 'Spine') || group,
+      isGlb: true,
+      pelvis,
+      spine,
       chest,
-      neck: findJoint(map.neck || 'Neck') || chest,
+      neck,
       head,
-      jawGroup: findJoint(map.jawGroup || 'Jaw') || head,
-      eyelids: map.eyelids ? map.eyelids.map(findJoint).filter(Boolean) : [],
+      jawGroup: findJointAny(map.jawGroup, 'Jaw', 'jaw') || head,
+      eyelids: map.eyelids ? map.eyelids.map((n) => findJointAny(n)).filter(Boolean) : [],
       leftArm: {
-        shoulder: findJoint(map.leftShoulder || 'LeftShoulder') || chest,
-        elbow: findJoint(map.leftElbow || 'LeftElbow') || chest,
-        hand: findJoint(map.leftHand || 'LeftHand') || chest,
+        shoulder: findJointAny(map.leftShoulder, 'LeftShoulder', 'LeftArm', 'mixamorigLeftArm', 'upper_arm.L') || chest,
+        elbow: findJointAny(map.leftElbow, 'LeftElbow', 'LeftForeArm', 'mixamorigLeftForeArm', 'forearm.L') || chest,
+        hand: findJointAny(map.leftHand, 'LeftHand', 'mixamorigLeftHand', 'hand.L') || chest,
       },
       rightArm: {
-        shoulder: findJoint(map.rightShoulder || 'RightShoulder') || chest,
-        elbow: findJoint(map.rightElbow || 'RightElbow') || chest,
-        hand: findJoint(map.rightHand || 'RightHand') || chest,
+        shoulder: findJointAny(map.rightShoulder, 'RightShoulder', 'RightArm', 'mixamorigRightArm', 'upper_arm.R') || chest,
+        elbow: findJointAny(map.rightElbow, 'RightElbow', 'RightForeArm', 'mixamorigRightForeArm', 'forearm.R') || chest,
+        hand: findJointAny(map.rightHand, 'RightHand', 'mixamorigRightHand', 'hand.R') || chest,
       },
       leftLeg: {
-        hip: findJoint(map.leftHip || 'LeftHip') || group,
-        knee: findJoint(map.leftKnee || 'LeftKnee') || group,
-        foot: findJoint(map.leftFoot || 'LeftFoot') || group,
+        hip: findJointAny(map.leftHip, 'LeftHip', 'LeftUpLeg', 'mixamorigLeftUpLeg', 'thigh.L') || pelvis,
+        knee: findJointAny(map.leftKnee, 'LeftKnee', 'LeftLeg', 'mixamorigLeftLeg', 'shin.L') || pelvis,
+        foot: findJointAny(map.leftFoot, 'LeftFoot', 'mixamorigLeftFoot', 'foot.L') || pelvis,
       },
       rightLeg: {
-        hip: findJoint(map.rightHip || 'RightHip') || group,
-        knee: findJoint(map.rightKnee || 'RightKnee') || group,
-        foot: findJoint(map.rightFoot || 'RightFoot') || group,
+        hip: findJointAny(map.rightHip, 'RightHip', 'RightUpLeg', 'mixamorigRightUpLeg', 'thigh.R') || pelvis,
+        knee: findJointAny(map.rightKnee, 'RightKnee', 'RightLeg', 'mixamorigRightLeg', 'shin.R') || pelvis,
+        foot: findJointAny(map.rightFoot, 'RightFoot', 'mixamorigRightFoot', 'foot.R') || pelvis,
       },
       neckHeadphones,
       headHeadphones,
-      pendantGroup: findJoint(map.pendantGroup) || null,
+      pendantGroup: findJointAny(map.pendantGroup) || null,
       dreadFrontL: null,
       dreadFrontR: null,
       dreadBack: null,
@@ -3669,6 +3709,42 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     return rigs.get(resolveCharacterId(id))?.config || null;
   }
 
+  const missingGlbIds = new Set();
+  const pendingGlbLoads = new Map();
+
+  async function probeAndUpgradeGlb(id) {
+    const descriptor = characterRegistry.get(id);
+    if (!descriptor?.glbUrl || missingGlbIds.has(id) || rigs.get(id)?.isGlb) return;
+    if (pendingGlbLoads.has(id)) return pendingGlbLoads.get(id);
+
+    const task = (async () => {
+      try {
+        const res = await fetch(descriptor.glbUrl, { method: 'HEAD' });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || ct.includes('text/html')) {
+          missingGlbIds.add(id);
+          return;
+        }
+        const glbRig = await loadGlbCharacterRig(descriptor, sharedMats);
+        const prevRig = rigs.get(id);
+        rigs.set(id, glbRig);
+        if (activeCharId === id) {
+          activateBuiltRig(id, glbRig);
+        }
+        if (prevRig && prevRig !== glbRig) {
+          disposeRig(prevRig);
+        }
+      } catch (_) {
+        missingGlbIds.add(id);
+      } finally {
+        pendingGlbLoads.delete(id);
+      }
+    })();
+
+    pendingGlbLoads.set(id, task);
+    return task;
+  }
+
   function setCharacter(nextId) {
     const resolvedId = resolveCharacterId(nextId);
     const descriptor = characterRegistry.get(resolvedId);
@@ -3677,21 +3753,21 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
 
     const syncRig = getOrBuildSyncRig(resolvedId);
     if (syncRig) {
-      return activateBuiltRig(resolvedId, syncRig);
+      const out = activateBuiltRig(resolvedId, syncRig);
+      if (descriptor.glbUrl && !syncRig.isGlb) {
+        probeAndUpgradeGlb(resolvedId);
+      }
+      return out;
     }
 
     if (descriptor.glbUrl) {
-      loadGlbCharacterRig(descriptor, sharedMats)
-        .then((glbRig) => {
-          rigs.set(resolvedId, glbRig);
-          activateBuiltRig(resolvedId, glbRig);
-        })
-        .catch((err) => {
-          console.error(`[character.js] Failed to load GLB character "${resolvedId}":`, err);
-        });
+      probeAndUpgradeGlb(resolvedId);
     }
     return activeCharId;
   }
+
+  // Opportunistically upgrade initial character if /models/<id>.glb exists
+  probeAndUpgradeGlb(activeCharId);
 
   function setMode(nextMode, { instant = false } = {}) {
     if (!['walk', 'lounge', 'perform', 'console', 'ar', 'hvLab', 'hvDesk', 'hvCouch'].includes(nextMode)) return;

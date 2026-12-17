@@ -2491,6 +2491,6 @@ if (fs.existsSync(legacyPodcastPath)) {
 const publicDir = path.resolve('public');
 if (fs.existsSync(publicDir)) {
   for (const f of fs.readdirSync(publicDir)) {
-    fs.copyFileSync(path.join(publicDir, f), path.join(outDir, f));
+    fs.cpSync(path.join(publicDir, f), path.join(outDir, f), { recursive: true });
   }
 }
