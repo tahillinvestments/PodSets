@@ -707,6 +707,33 @@ function addStylizedFacialPlanes({ head, skinMat, noseWidth = 0.020, noseTipRadi
   }
 }
 
+function facetizeClothGeometry(geo, jitter = 0.0045) {
+  const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+  const pos = nonIndexed.attributes.position;
+  const vMap = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const key = `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+    let offset = vMap.get(key);
+    if (!offset) {
+      const h1 = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+      const h2 = Math.sin(x * 269.5 + y * 183.3 + z * 246.1) * 43758.5453;
+      const h3 = Math.sin(x * 113.5 + y * 271.9 + z * 124.6) * 43758.5453;
+      offset = [
+        ((h1 - Math.floor(h1)) - 0.5) * 2 * jitter,
+        ((h2 - Math.floor(h2)) - 0.5) * 2 * jitter * 0.35,
+        ((h3 - Math.floor(h3)) - 0.5) * 2 * jitter,
+      ];
+      vMap.set(key, offset);
+    }
+    pos.setXYZ(i, x + offset[0], y + offset[1], z + offset[2]);
+  }
+  nonIndexed.computeVertexNormals();
+  return nonIndexed;
+}
+
 // =========================================================================
 // RIG 1: AC (Dreadlocks, Glasses, Silver 'AC' Chain, Denim, Jordan 1 Highs)
 // =========================================================================
@@ -750,10 +777,10 @@ function buildACRig(sharedMats) {
   const denimMat = new THREE.MeshStandardMaterial({
     map: createDenimTexture(),
     bumpMap: weaveBump,
-    bumpScale: 0.0032,
+    bumpScale: 0.0036,
     color: 0xffffff,
-    roughness: 0.84,
-    metalness: 0.04,
+    roughness: 0.70,
+    metalness: 0.06,
     flatShading: true,
   });
   const beltMat = new THREE.MeshStandardMaterial({ color: 0x111216, roughness: 0.5, metalness: 0.12 });
@@ -776,7 +803,7 @@ function buildACRig(sharedMats) {
   pelvis.position.set(0, 0.92, 0);
   group.add(pelvis);
 
-  const hipBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.162, 0.16, 18), denimMat);
+  const hipBlock = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.155, 0.162, 0.16, 10, 2), 0.004), denimMat);
   hipBlock.scale.set(1.06, 1, 0.78);
   hipBlock.castShadow = true;
   pelvis.add(hipBlock);
@@ -795,7 +822,7 @@ function buildACRig(sharedMats) {
   spine.position.set(0, 0.09, 0);
   pelvis.add(spine);
 
-  const lowerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.152, 0.22, 18), blackTeeMat);
+  const lowerTorso = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.162, 0.152, 0.22, 10, 3), 0.0045), blackTeeMat);
   lowerTorso.scale.set(1.06, 1, 0.76);
   lowerTorso.position.y = 0.11;
   lowerTorso.castShadow = true;
@@ -805,7 +832,7 @@ function buildACRig(sharedMats) {
   chest.position.set(0, 0.21, 0);
   spine.add(chest);
 
-  const upperTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.188, 0.162, 0.25, 20), blackTeeMat);
+  const upperTorso = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.188, 0.162, 0.25, 10, 3), 0.005), blackTeeMat);
   upperTorso.scale.set(1.12, 1, 0.74);
   upperTorso.position.y = 0.125;
   upperTorso.castShadow = true;
@@ -1113,7 +1140,7 @@ function buildACRig(sharedMats) {
     shoulder.position.set(side * 0.206, 0.215, 0);
     chest.add(shoulder);
 
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.055, 0.18, 16), blackTeeMat);
+    const sleeve = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.060, 0.055, 0.18, 9, 2), 0.0035), blackTeeMat);
     sleeve.position.y = -0.07;
     sleeve.castShadow = true;
     shoulder.add(sleeve);
@@ -1248,7 +1275,7 @@ function buildACRig(sharedMats) {
 
     hip.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), denimMat));
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.080, 0.068, 0.40, 16), denimMat);
+    const thigh = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.080, 0.068, 0.40, 9, 4), 0.005), denimMat);
     thigh.position.y = -0.20;
     thigh.castShadow = true;
     hip.add(thigh);
@@ -1259,7 +1286,7 @@ function buildACRig(sharedMats) {
 
     knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), denimMat));
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.056, 0.37, 16), denimMat);
+    const shin = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.066, 0.056, 0.37, 9, 4), 0.0045), denimMat);
     shin.position.y = -0.185;
     shin.castShadow = true;
     knee.add(shin);
@@ -1353,29 +1380,29 @@ function buildTroyRig(sharedMats) {
   const urbanJacketMat = new THREE.MeshStandardMaterial({
     map: createUrbanJacketTexture(),
     bumpMap: weaveBump,
-    bumpScale: 0.0032,
-    color: 0xffffff,
-    roughness: 0.74,
-    metalness: 0.08,
+    bumpScale: 0.0038,
+    color: 0xd4dbe6,
+    roughness: 0.54,
+    metalness: 0.14,
     flatShading: true,
   });
 
   const ribTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x111319,
+    color: 0x161922,
     bumpMap: weaveBump,
-    bumpScale: 0.0025,
-    roughness: 0.88,
-    metalness: 0.03,
+    bumpScale: 0.0028,
+    roughness: 0.78,
+    metalness: 0.05,
     flatShading: true,
   });
 
   const darkCargoMat = new THREE.MeshStandardMaterial({
     map: createDarkCargoTexture(),
     bumpMap: weaveBump,
-    bumpScale: 0.0030,
-    color: 0xffffff,
-    roughness: 0.84,
-    metalness: 0.04,
+    bumpScale: 0.0036,
+    color: 0xcfd6e2,
+    roughness: 0.66,
+    metalness: 0.08,
     flatShading: true,
   });
 
@@ -1480,7 +1507,7 @@ function buildTroyRig(sharedMats) {
   pelvis.position.set(0, 0.92, 0);
   group.add(pelvis);
 
-  const hipBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.162, 0.16, 18), darkCargoMat);
+  const hipBlock = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.155, 0.162, 0.16, 10, 2), 0.0045), darkCargoMat);
   hipBlock.scale.set(1.06, 1, 0.78);
   hipBlock.castShadow = true;
   pelvis.add(hipBlock);
@@ -1499,7 +1526,7 @@ function buildTroyRig(sharedMats) {
   pelvis.add(spine);
 
   // Inner black tee lower torso
-  const lowerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.152, 0.22, 18), blackTeeMat);
+  const lowerTorso = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.162, 0.152, 0.22, 10, 3), 0.0045), blackTeeMat);
   lowerTorso.scale.set(1.06, 1, 0.76);
   lowerTorso.position.y = 0.11;
   lowerTorso.castShadow = true;
@@ -1519,7 +1546,7 @@ function buildTroyRig(sharedMats) {
   spine.add(chest);
 
   // Inner black cotton tee chest (visible in front center channel)
-  const upperTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.160, 0.25, 20), blackTeeMat);
+  const upperTorso = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.186, 0.160, 0.25, 10, 3), 0.0045), blackTeeMat);
   upperTorso.scale.set(1.11, 1, 0.73);
   upperTorso.position.y = 0.125;
   upperTorso.castShadow = true;
@@ -1535,7 +1562,7 @@ function buildTroyRig(sharedMats) {
 
   // Open urban jacket shell wrapping back & flanks (theta/phi arc leaves center chest open!)
   const jacketWrap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.194, 0.172, 0.41, 22, 1, true, Math.PI * 0.20, Math.PI * 1.60),
+    facetizeClothGeometry(new THREE.CylinderGeometry(0.194, 0.172, 0.41, 12, 4, true, Math.PI * 0.20, Math.PI * 1.60), 0.0055),
     urbanJacketMat
   );
   jacketWrap.scale.set(1.13, 1, 0.77);
@@ -2078,7 +2105,7 @@ function buildTroyRig(sharedMats) {
     chest.add(shoulder);
 
     // Pushed-up jacket sleeve covering bicep & top of elbow
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, 0.23, 16), urbanJacketMat);
+    const sleeve = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.064, 0.056, 0.23, 9, 3), 0.005), urbanJacketMat);
     sleeve.position.y = -0.10;
     sleeve.castShadow = true;
     shoulder.add(sleeve);
@@ -2302,7 +2329,7 @@ function buildTroyRig(sharedMats) {
 
     hip.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), darkCargoMat));
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.080, 0.068, 0.40, 16), darkCargoMat);
+    const thigh = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.080, 0.068, 0.40, 9, 4), 0.0055), darkCargoMat);
     thigh.position.y = -0.20;
     thigh.castShadow = true;
     hip.add(thigh);
@@ -2321,7 +2348,7 @@ function buildTroyRig(sharedMats) {
 
     knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), darkCargoMat));
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.054, 0.37, 16), darkCargoMat);
+    const shin = new THREE.Mesh(facetizeClothGeometry(new THREE.CylinderGeometry(0.065, 0.054, 0.37, 9, 4), 0.005), darkCargoMat);
     shin.position.y = -0.185;
     shin.castShadow = true;
     knee.add(shin);
