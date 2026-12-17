@@ -260,7 +260,7 @@ function init() {
     isRecording: true,
     haze: true,
     drift: !isSoftwareGL,
-    uiHidden: false,
+    uiHidden: true,
     userInteracting: false,
     lastUserAction: -10,
     shadowRefreshUntil: 0,
@@ -271,7 +271,7 @@ function init() {
     boothMinimized: false,
     boothSettingsOpen: false,
     boothMixOpen: false,
-    consoleTab: 'youmix',
+    consoleTab: 'picks',
     catalogFilter: '',
   };
 
@@ -1288,7 +1288,7 @@ function init() {
   function renderEditorPicks(ms) {
     const list = ms.editorPicks || [];
     const curId = ms.source === 'youmix' ? ms.currentBeat?.id : null;
-    tabPicks.textContent = `\u2605 Editor's Picks (${list.length})`;
+    tabPicks.textContent = `🔥 Editor's Picks (${list.length})`;
     tabPicks.classList.toggle('active', state.consoleTab === 'picks');
     panelPicks.style.display = state.consoleTab === 'picks' ? 'flex' : 'none';
     const sig = list.map((p) => p.id).join(',') + '|' + curId;
@@ -1497,6 +1497,7 @@ function init() {
   const boothTakesEl = document.getElementById('booth-takes');
 
   function syncHUD() {
+    document.body.classList.toggle('ui-hidden', state.uiHidden);
     camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === state.cameraKey));
     moodButtons.forEach((b) => b.classList.toggle('active', b.dataset.mood === state.moodKey));
     btnRec.classList.toggle('live', state.isRecording);
@@ -2198,7 +2199,7 @@ function init() {
       const b = ms.currentBeat;
       npSourceEl.textContent =
         ms.queueContext === 'picks'
-          ? "EDITOR'S PICKS"
+          ? "🔥 EDITOR'S PICKS"
           : ms.queueContext === 'favorites'
           ? 'FAVORITES'
           : '∞ BEATS';

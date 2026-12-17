@@ -108,7 +108,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     catalogTrack: HV_CATALOG[0],
 
     // You-Mix Simplified Beats
-    queueContext: 'youmix', // 'youmix' | 'favorites' | 'picks'
+    queueContext: 'picks', // 'youmix' | 'favorites' | 'picks'
     genre: 'hiphop', // NEW-open defaults: Hip Hop @ 130 BPM (overridden by anything saved in memory)
     targetBpm: 130,
     arMode: false,

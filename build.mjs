@@ -1883,7 +1883,7 @@ function renderStudioHtml(studio, bundledJs) {
   }
 </style>
 </head>
-<body>
+<body class="ui-hidden">
   <div id="canvas-wrap"></div>
   ${studio.id === 'music' ? `<div id="track-marquee" class="track-marquee" aria-hidden="true"><div id="track-marquee-inner" class="track-marquee-inner"></div></div>` : ''}
 
@@ -2092,7 +2092,7 @@ function renderStudioHtml(studio, bundledJs) {
 
     <div class="cp-tabs">
       <button id="tab-youmix" class="cp-tab active" type="button" data-source="youmix">&#8734; Beats</button>
-      <button id="tab-picks" class="cp-tab" type="button" data-source="picks">&#9733; Editor's Picks</button>
+      <button id="tab-picks" class="cp-tab" type="button" data-source="picks">&#128293; Editor's Picks</button>
       <button id="tab-favorites" class="cp-tab" type="button" data-source="favorites">&#9733; Favorites (0)</button>
       <button id="tab-takes" class="cp-tab" type="button" data-source="takes">My Takes (0)</button>
     </div>
@@ -2161,7 +2161,7 @@ function renderStudioHtml(studio, bundledJs) {
       </div>
 
       <div id="panel-picks" style="display:none; flex-direction:column; gap:8px;">
-        <div class="cp-section-label">Editor's Picks &middot; hand-selected beats</div>
+        <div class="cp-section-label">&#128293; Editor's Picks &middot; hand-selected beats</div>
         <div id="picks-list" class="cp-list" style="max-height:300px;"></div>
       </div>
 
@@ -2245,7 +2245,7 @@ function renderStudioHtml(studio, bundledJs) {
         <button id="btn-ar-down" class="ar-thumb down" type="button" title="Remove from catalog for all users &mdash; skips to next">&#128078; Filter out</button>
       </div>
       <div id="ar-stats" class="cp-row-meta"></div>
-      <div class="cp-section-label">Editor's Picks</div>
+      <div class="cp-section-label">&#128293; Editor's Picks</div>
       <div id="ar-picks" class="cp-list" style="max-height:140px;"></div>
       <div class="cp-section-label">Global Sync (GitHub)</div>
       <div class="ar-actions">
