@@ -486,10 +486,10 @@ function normalizeAngle(a) {
   return a;
 }
 
-function buildHeadphones({ onHead = false, bandRadius, earX = 0.152, hpMat, hpPadMat, silverMat } = {}) {
+function buildHeadphones({ onHead = false, openFront = false, bandRadius, earX = 0.152, hpMat, hpPadMat, silverMat } = {}) {
   const hp = new THREE.Group();
   const bRadius = bandRadius ?? (onHead ? 0.152 : 0.095);
-  const bandArc = onHead ? Math.PI * 1.08 : Math.PI * 1.18;
+  const bandArc = onHead ? Math.PI * 1.08 : openFront ? Math.PI * 1.06 : Math.PI * 1.18;
   const band = new THREE.Mesh(
     new THREE.TorusGeometry(bRadius, onHead ? 0.017 : 0.013, 12, 32, bandArc),
     hpMat
@@ -504,6 +504,11 @@ function buildHeadphones({ onHead = false, bandRadius, earX = 0.152, hpMat, hpPa
     bandTrim.position.y = 0.012;
     bandTrim.rotation.z = Math.PI * 0.14;
     hp.add(bandTrim);
+  } else if (openFront) {
+    // Band wraps cleanly behind the neck (-Z), leaving the front completely open!
+    band.rotation.x = -Math.PI * 0.52;
+    band.rotation.z = -(bandArc - Math.PI) * 0.5;
+    band.position.set(0, 0.022, -0.010);
   } else {
     band.rotation.x = Math.PI * 0.62;
     band.rotation.z = -(bandArc - Math.PI) * 0.5;
@@ -515,6 +520,11 @@ function buildHeadphones({ onHead = false, bandRadius, earX = 0.152, hpMat, hpPa
     if (onHead) {
       cupGroup.position.set(side * earX, -0.012, 0.0);
       cupGroup.rotation.y = side * 0.05;
+    } else if (openFront) {
+      // Earcups rest cleanly on the front collarbone/chest with open space between them
+      cupGroup.position.set(side * (bRadius * 0.94), 0.004, 0.055);
+      cupGroup.rotation.y = side * 0.35;
+      cupGroup.rotation.x = -0.18;
     } else {
       cupGroup.position.set(side * 0.088, -0.036, 0.082);
       cupGroup.rotation.y = side * 0.52;
@@ -3462,7 +3472,8 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     findJointAny(map.neckHeadphones) ||
     buildHeadphones({
       onHead: false,
-      bandRadius: 0.098,
+      openFront: true,
+      bandRadius: 0.104,
       hpMat: sharedMats.hpMat,
       hpPadMat: sharedMats.hpPadMat,
       silverMat: sharedMats.silverMat,
@@ -3479,9 +3490,8 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     });
 
   if (!neckHeadphones.parent) {
-    // Attach to neck bone (collar height z=1.44), rotated PI so band wraps behind neck and front stays open!
-    neckHeadphones.position.set(0, 0.015, -0.010);
-    neckHeadphones.rotation.y = Math.PI;
+    // Rest cleanly on top of collar/shoulders: band behind neck (-Z), earcups in front (+Z) with open gap!
+    neckHeadphones.position.set(0, 0.038, 0.012);
     neck.add(neckHeadphones);
   }
   if (!headHeadphones.parent) {
@@ -3489,6 +3499,17 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     headHeadphones.position.set(0, isAC ? 0.086 : 0.076, 0.004);
     head.add(headHeadphones);
   }
+
+  // Collect any glTF MouthOpen morph targets for singing/rapping animation during perform
+  const mouthMorphMeshes = [];
+  group.traverse((obj) => {
+    if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
+      const idx = obj.morphTargetDictionary.MouthOpen;
+      if (idx !== undefined) {
+        mouthMorphMeshes.push({ mesh: obj, idx });
+      }
+    }
+  });
 
   group.updateMatrixWorld(true);
   const rigBones = [
@@ -3551,6 +3572,7 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
       },
       neckHeadphones,
       headHeadphones,
+      mouthMorphMeshes,
       pendantGroup: findJointAny(map.pendantGroup) || null,
       dreadFrontL: null,
       dreadFrontR: null,
@@ -4271,6 +4293,19 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     jawGroup.rotation.x =
       wPerform *
       (0.03 + liveSing + Math.abs(Math.sin(time * 6.5)) * (0.06 + (rmsEnergy + midEnergy) * 0.10) + pulse * 0.04);
+
+    if (activeRig.mouthMorphMeshes?.length) {
+      const rapSyllable =
+        Math.abs(Math.sin(time * 7.2)) * 0.42 +
+        Math.abs(Math.sin(time * 12.6 + 0.8)) * 0.28 +
+        (vocalEnergy > 0.02 ? Math.min(0.65, vocalEnergy * 1.4) : 0) +
+        (rmsEnergy + midEnergy) * 0.25 +
+        pulse * 0.22;
+      const mouthAmt = THREE.MathUtils.clamp(wPerform * rapSyllable, 0, 1);
+      for (const { mesh, idx } of activeRig.mouthMorphMeshes) {
+        mesh.morphTargetInfluences[idx] = mouthAmt;
+      }
+    }
 
     if (dreadFrontL && dreadFrontR && dreadBack) {
       const dreadSway =
