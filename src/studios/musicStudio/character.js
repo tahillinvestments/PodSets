@@ -3467,6 +3467,33 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
   if (!neckHeadphones.parent) chest.add(neckHeadphones);
   if (!headHeadphones.parent) head.add(headHeadphones);
 
+  group.updateMatrixWorld(true);
+  const rigBones = [
+    pelvis, spine, chest, neck, head,
+    findJointAny(map.jawGroup, 'Jaw', 'jaw') || head,
+    findJointAny(map.leftShoulder, 'LeftShoulder', 'LeftArm', 'mixamorigLeftArm', 'upper_arm.L') || chest,
+    findJointAny(map.leftElbow, 'LeftElbow', 'LeftForeArm', 'mixamorigLeftForeArm', 'forearm.L') || chest,
+    findJointAny(map.leftHand, 'LeftHand', 'mixamorigLeftHand', 'hand.L') || chest,
+    findJointAny(map.rightShoulder, 'RightShoulder', 'RightArm', 'mixamorigRightArm', 'upper_arm.R') || chest,
+    findJointAny(map.rightElbow, 'RightElbow', 'RightForeArm', 'mixamorigRightForeArm', 'forearm.R') || chest,
+    findJointAny(map.rightHand, 'RightHand', 'mixamorigRightHand', 'hand.R') || chest,
+    findJointAny(map.leftHip, 'LeftHip', 'LeftUpLeg', 'mixamorigLeftUpLeg', 'thigh.L') || pelvis,
+    findJointAny(map.leftKnee, 'LeftKnee', 'LeftLeg', 'mixamorigLeftLeg', 'shin.L') || pelvis,
+    findJointAny(map.leftFoot, 'LeftFoot', 'mixamorigLeftFoot', 'foot.L') || pelvis,
+    findJointAny(map.rightHip, 'RightHip', 'RightUpLeg', 'mixamorigRightUpLeg', 'thigh.R') || pelvis,
+    findJointAny(map.rightKnee, 'RightKnee', 'RightLeg', 'mixamorigRightLeg', 'shin.R') || pelvis,
+    findJointAny(map.rightFoot, 'RightFoot', 'mixamorigRightFoot', 'foot.R') || pelvis,
+  ];
+  for (const bone of rigBones) {
+    if (!bone || bone.userData.restQuat) continue;
+    const wq = new THREE.Quaternion();
+    bone.getWorldQuaternion(wq);
+    bone.userData.restPos = bone.position.clone();
+    bone.userData.restQuat = bone.quaternion.clone();
+    bone.userData.restWorldQuat = wq;
+    bone.userData.invRestWorldQuat = wq.clone().invert();
+  }
+
   return validateRigContract(
     {
       id: descriptor.id,
@@ -4310,6 +4337,46 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       (beat * 0.14 * m) * wLounge +
       (-halfBar * 0.16 * m) * wConsole +
       (-beat * 0.18 * m) * wPerform;
+
+    if (activeRig.isGlb) {
+      const sy = activeRig.group.scale.y || 1;
+      const sz = activeRig.group.scale.z || 1;
+      if (pelvis.userData.restPos) {
+        const dy = (pelvis.position.y - 0.92) / sy;
+        const dz = pelvis.position.z / sz;
+        pelvis.position.set(
+          pelvis.userData.restPos.x,
+          pelvis.userData.restPos.y + dy,
+          pelvis.userData.restPos.z + dz
+        );
+      }
+      const joints = [
+        pelvis,
+        spine,
+        head,
+        jawGroup,
+        leftArm.shoulder,
+        leftArm.elbow,
+        leftArm.hand,
+        rightArm.shoulder,
+        rightArm.elbow,
+        rightArm.hand,
+        leftLeg.hip,
+        leftLeg.knee,
+        leftLeg.foot,
+        rightLeg.hip,
+        rightLeg.knee,
+        rightLeg.foot,
+      ];
+      const qChar = new THREE.Quaternion();
+      const qLocal = new THREE.Quaternion();
+      for (const j of joints) {
+        if (!j?.userData?.restQuat) continue;
+        qChar.setFromEuler(j.rotation);
+        qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
+        j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+      }
+    }
   }
 
   function update(dt, time, telemetry = null) {
