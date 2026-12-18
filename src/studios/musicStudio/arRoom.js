@@ -217,15 +217,48 @@ export function createArRoom(textures) {
   add(new THREE.BoxGeometry(iw + 0.44, H, 0.22), concreteMat, cx, H / 2, maxZ + 0.11); // south
   add(new THREE.BoxGeometry(0.22, H, id + 0.44), concreteMat, maxX + 0.11, H / 2, cz); // east
 
-  // Warm ceiling light panels
+  // Warm ceiling light panels + floating acoustic cloud coffer & brass trim
   const ledMat = new THREE.MeshStandardMaterial({
     color: 0xffd6a6,
     emissive: new THREE.Color('#ff9d47'),
     emissiveIntensity: 2.0,
     roughness: 0.3,
   });
+  const warmCoveMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4be,
+    emissive: new THREE.Color('#ffaa55'),
+    emissiveIntensity: 1.45,
+    roughness: 0.35,
+  });
+  const platinumMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    roughness: 0.22,
+    metalness: 0.94,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x161c24,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.08,
+    metalness: 0.15,
+    clearcoat: 1.0,
+  });
   add(new THREE.BoxGeometry(iw - 0.8, 0.04, 0.12), ledMat, cx, H - 0.03, minZ + 0.45);
   add(new THREE.BoxGeometry(iw - 0.8, 0.04, 0.12), ledMat, cx, H - 0.03, maxZ - 0.45);
+
+  // Floating acoustic ceiling cloud over curation zone with brass edge frame
+  const deskX = 8.3;
+  add(new THREE.BoxGeometry(2.8, 0.08, 1.9), feltMat, deskX, H - 0.14, 0.35);
+  add(new THREE.BoxGeometry(2.84, 0.02, 1.94), brassMat, deskX, H - 0.185, 0.35);
+  add(new THREE.BoxGeometry(2.5, 0.025, 0.05), warmCoveMat, deskX, H - 0.09, -0.58);
+  add(new THREE.BoxGeometry(2.5, 0.025, 0.05), warmCoveMat, deskX, H - 0.09, 1.28);
+
+  // Architectural brushed-brass baseboards & crown rails
+  add(new THREE.BoxGeometry(iw, 0.09, 0.025), brassMat, cx, 0.045, minZ + 0.015);
+  add(new THREE.BoxGeometry(iw, 0.09, 0.025), brassMat, cx, 0.045, maxZ - 0.015);
+  add(new THREE.BoxGeometry(0.025, 0.09, id), brassMat, maxX - 0.015, 0.045, cz);
+  add(new THREE.BoxGeometry(iw, 0.035, 0.03), brassMat, cx, H - 0.22, minZ + 0.02);
+  add(new THREE.BoxGeometry(iw, 0.035, 0.03), brassMat, cx, H - 0.22, maxZ - 0.02);
 
   // ---- East wall: walnut slats, neon A&R sign, curation badges --------------
   for (let z = minZ + 0.2; z < maxZ - 0.15; z += 0.14) {
@@ -257,21 +290,50 @@ export function createArRoom(textures) {
   badge('\u{1F44D}', "EDITOR'S PICKS", '#4cd58a', cz - 0.95);
   badge('\u{1F44E}', 'FILTERED OUT', '#ef5944', cz + 0.95);
 
-  // ---- North wall: acoustic panels ------------------------------------------
+  // ---- North wall: brass-framed acoustic panels + warm light reveals + vinyl credenza ----
   for (let i = 0; i < 4; i++) {
-    add(new THREE.BoxGeometry(0.9, 1.5, 0.08), fabricMat, minX + 0.75 + i * 1.05, 2.3, minZ + 0.05);
+    const px = minX + 0.75 + i * 1.05;
+    add(new THREE.BoxGeometry(0.94, 1.54, 0.06), brassMat, px, 2.3, minZ + 0.035);
+    add(new THREE.BoxGeometry(0.88, 1.48, 0.08), fabricMat, px, 2.3, minZ + 0.055);
+    if (i < 3) {
+      add(new THREE.BoxGeometry(0.025, 1.38, 0.03), warmCoveMat, px + 0.525, 2.3, minZ + 0.03);
+    }
   }
+  // Low walnut vinyl & archival credenza along north wall
+  const credZ = minZ + 0.28;
+  add(new THREE.BoxGeometry(3.4, 0.46, 0.46), walnutMat, cx, 0.42, credZ);
+  add(new THREE.BoxGeometry(3.44, 0.025, 0.48), brassMat, cx, 0.66, credZ);
+  for (const lx of [cx - 1.55, cx - 0.52, cx + 0.52, cx + 1.55]) {
+    add(new THREE.BoxGeometry(0.035, 0.19, 0.035), brassMat, lx, 0.095, credZ - 0.16);
+    add(new THREE.BoxGeometry(0.035, 0.19, 0.035), brassMat, lx, 0.095, credZ + 0.16);
+  }
+  // Vinyl sleeves standing in credenza + reference turntable
+  const sleeveColors = [0xc89a60, 0x2a4a6e, 0x7a3430, 0xd8d2c5, 0x3b5c49, 0x1d2028];
+  for (let i = 0; i < 12; i++) {
+    const sm = new THREE.MeshStandardMaterial({ color: sleeveColors[i % sleeveColors.length], roughness: 0.72 });
+    add(new THREE.BoxGeometry(0.018, 0.31, 0.31), sm, cx - 1.28 + i * 0.055, 0.825, credZ + 0.02);
+  }
+  add(new THREE.BoxGeometry(0.46, 0.06, 0.36), steelMat, cx + 0.85, 0.70, credZ);
+  add(new THREE.CylinderGeometry(0.145, 0.145, 0.018, 28), platinumMat, cx + 0.82, 0.74, credZ);
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.022, 16), brassMat, cx + 0.82, 0.745, credZ);
 
-  // ---- South wall: gold record plaques --------------------------------------
+  // ---- South wall: gallery-lit gold & platinum RIAA record plaques ----------
   for (let i = 0; i < 4; i++) {
     const px = minX + 1.1 + i * 1.0;
-    add(new THREE.BoxGeometry(0.62, 0.62, 0.05), brassMat, px, 2.05, maxZ - 0.03);
-    add(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), steelMat, px, 2.05, maxZ - 0.07).rotation.x = Math.PI / 2;
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 20), brassMat, px, 2.05, maxZ - 0.09).rotation.x = Math.PI / 2;
+    const isPlat = i % 2 === 1;
+    const discMat = isPlat ? platinumMat : brassMat;
+    add(new THREE.BoxGeometry(0.68, 0.82, 0.045), brassMat, px, 2.08, maxZ - 0.028);
+    add(new THREE.BoxGeometry(0.62, 0.76, 0.05), feltMat, px, 2.08, maxZ - 0.036);
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.022, 32), discMat, px, 2.18, maxZ - 0.065).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.055, 0.055, 0.028, 20), steelMat, px, 2.18, maxZ - 0.072).rotation.x = Math.PI / 2;
+    // Engraved brass certification plate below record
+    add(new THREE.BoxGeometry(0.28, 0.11, 0.012), brassMat, px, 1.82, maxZ - 0.065);
+    // Gallery picture light bar above each plaque
+    add(new THREE.BoxGeometry(0.32, 0.022, 0.09), brassMat, px, 2.57, maxZ - 0.07);
+    add(new THREE.BoxGeometry(0.26, 0.012, 0.02), warmCoveMat, px, 2.555, maxZ - 0.095);
   }
 
   // ---- Curation desk, monitors, speakers -------------------------------------
-  const deskX = 8.3;
   add(new THREE.BoxGeometry(2.5, 0.06, 1.0), walnutMat, deskX, 0.76, 0.1);
   add(new THREE.BoxGeometry(0.06, 0.74, 0.9), steelMat, deskX - 1.15, 0.37, 0.1);
   add(new THREE.BoxGeometry(0.06, 0.74, 0.9), steelMat, deskX + 1.15, 0.37, 0.1);
@@ -298,6 +360,13 @@ export function createArRoom(textures) {
   });
   add(new THREE.BoxGeometry(0.5, 0.015, 0.16), steelMat, deskX, 0.795, 0.3); // keyboard
   add(new THREE.BoxGeometry(1.1, 0.01, 0.4), feltMat, deskX + 0.05, 0.795, 0.28).renderOrder = -1; // desk mat
+  // Desktop monitor controller / audio interface + brass headphone stand
+  add(new THREE.BoxGeometry(0.24, 0.045, 0.16), steelMat, deskX - 0.85, 0.812, 0.24);
+  add(new THREE.CylinderGeometry(0.032, 0.036, 0.025, 18), brassMat, deskX - 0.85, 0.845, 0.25);
+  add(new THREE.BoxGeometry(0.14, 0.008, 0.018), warmCoveMat, deskX - 0.85, 0.838, 0.19);
+  add(new THREE.CylinderGeometry(0.06, 0.065, 0.016, 18), brassMat, deskX + 0.92, 0.798, 0.22);
+  add(new THREE.CylinderGeometry(0.009, 0.009, 0.26, 12), brassMat, deskX + 0.92, 0.93, 0.22);
+  add(new THREE.BoxGeometry(0.09, 0.014, 0.035), brassMat, deskX + 0.92, 1.06, 0.22);
 
   // ---- Ergonomic producer chair at curation desk -----------------------------
   const blackLeatherMat = new THREE.MeshStandardMaterial({
@@ -354,18 +423,36 @@ export function createArRoom(textures) {
   speaker(6.8);
   speaker(9.8);
 
-  // ---- Lounge corner: sofa, table, rug -----------------------------------------
+  // ---- Lounge corner: tufted sofa, inlaid coffee table, rug, brass arc lamp ----
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.85), fabricMat);
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(7.9, 0.006, 3.22);
   group.add(rug);
+  add(new THREE.BoxGeometry(3.06, 0.004, 1.91), brassMat, 7.9, 0.004, 3.22);
   add(new THREE.BoxGeometry(0.9, 0.42, 1.45), leatherMat, 6.5, 0.21, 3.60); // seat
   add(new THREE.BoxGeometry(0.22, 0.6, 1.45), leatherMat, 6.15, 0.6, 3.60); // back
   add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 2.95); // arm
   add(new THREE.BoxGeometry(0.9, 0.55, 0.2), leatherMat, 6.5, 0.4, 4.25); // arm
-  add(new THREE.BoxGeometry(1.1, 0.05, 0.7), walnutMat, 8.2, 0.36, 3.2); // coffee table
+  // Accent throw pillows on lounge sofa
+  const pillow1 = add(new THREE.BoxGeometry(0.14, 0.32, 0.34), fabricMat, 6.32, 0.56, 3.22);
+  pillow1.rotation.z = -0.18;
+  const pillow2 = add(new THREE.BoxGeometry(0.14, 0.30, 0.32), blackLeatherMat, 6.32, 0.55, 3.94);
+  pillow2.rotation.z = -0.15;
+  // Smoked-glass & walnut coffee table with art book + amber tumbler
+  add(new THREE.BoxGeometry(1.14, 0.055, 0.74), walnutMat, 8.2, 0.36, 3.2);
+  add(new THREE.BoxGeometry(0.96, 0.012, 0.56), glassMat, 8.2, 0.392, 3.2);
   add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 7.7, 0.17, 3.2);
   add(new THREE.BoxGeometry(0.05, 0.34, 0.6), steelMat, 8.7, 0.17, 3.2);
+  add(new THREE.BoxGeometry(0.32, 0.028, 0.24), feltMat, 8.05, 0.412, 3.16);
+  add(new THREE.BoxGeometry(0.28, 0.008, 0.20), brassMat, 8.05, 0.428, 3.16);
+  add(new THREE.CylinderGeometry(0.036, 0.032, 0.075, 16), warmCoveMat, 8.46, 0.435, 3.28);
+  // Sculptural brass floor lamp in south-east lounge corner
+  const lampX = maxX - 0.52;
+  const lampZ = maxZ - 0.55;
+  add(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 24), steelMat, lampX, 0.015, lampZ);
+  add(new THREE.CylinderGeometry(0.016, 0.018, 1.92, 12), brassMat, lampX, 0.98, lampZ);
+  add(new THREE.CylinderGeometry(0.16, 0.22, 0.24, 24), brassMat, lampX - 0.18, 1.92, lampZ - 0.12);
+  add(new THREE.SphereGeometry(0.075, 16, 12), warmCoveMat, lampX - 0.18, 1.86, lampZ - 0.12);
 
   // ---- Lighting -----------------------------------------------------------------
   const warm = new THREE.PointLight(0xffb878, 70, 12, 1.6);

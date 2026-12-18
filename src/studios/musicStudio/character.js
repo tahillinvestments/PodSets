@@ -3479,8 +3479,9 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     });
 
   if (!neckHeadphones.parent) {
-    // Attach to neck bone (collar height z=1.44) instead of chest origin (mid-abdomen z=1.18)
-    neckHeadphones.position.set(0, 0.015, 0.018);
+    // Attach to neck bone (collar height z=1.44), rotated PI so band wraps behind neck and front stays open!
+    neckHeadphones.position.set(0, 0.015, -0.010);
+    neckHeadphones.rotation.y = Math.PI;
     neck.add(neckHeadphones);
   }
   if (!headHeadphones.parent) {
