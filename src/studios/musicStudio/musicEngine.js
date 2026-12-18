@@ -873,11 +873,14 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   let errorRetryCount = 0;
   let ytPollLastTime = 0;
   let ytPollTimestamp = 0;
+  let ytPollState = -1;
+  let ytPollAt = 0;
+  const YT_POLL_INTERVAL_MS = 250;
   let beatLoadSeq = 0;
 
   function warmYouTubeConnections() {
     if (typeof document === 'undefined' || document.getElementById('yt-preconnect')) return;
-    ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com', 'https://you-mix.vercel.app'].forEach((href, i) => {
+    ['https://www.youtube-nocookie.com', 'https://i.ytimg.com', 'https://www.google.com', 'https://you-mix.vercel.app'].forEach((href, i) => {
       const l = document.createElement('link');
       if (i === 0) l.id = 'yt-preconnect';
       l.rel = 'preconnect';
@@ -1056,15 +1059,22 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function ensureYouTubePlayer(initialVideoId) {
     if (ytPlayer) return;
     if (!ytApiReady || !window.YT || !window.YT.Player) return;
-    const hostEl = document.getElementById('yt-beats-host');
+    let hostEl = document.getElementById('yt-beats-host');
+    if (!hostEl && typeof document !== 'undefined' && document.body) {
+      hostEl = document.createElement('div');
+      hostEl.id = 'yt-beats-host';
+      document.body.appendChild(hostEl);
+    }
     if (!hostEl) return;
 
     try {
       ytPlayer = new window.YT.Player('yt-beats-host', {
         height: '200',
         width: '200',
+        host: 'https://www.youtube-nocookie.com',
         videoId: initialVideoId || '',
         playerVars: {
+          enablejsapi: 1,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -1072,6 +1082,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           modestbranding: 1,
           playsinline: 1,
           iv_load_policy: 3,
+          cc_load_policy: 0,
           origin: window.location.origin,
         },
         events: {
@@ -1092,6 +1103,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           onStateChange: (e) => {
             if (state.source !== 'youmix') return;
             const YTState = window.YT?.PlayerState || { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+            ytPollState = e.data;
+            ytPollAt = performance.now();
             if (e.data === YTState.PLAYING) {
               clearStallWatchdog();
               errorRetryCount = 0;
@@ -1174,10 +1187,36 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   function pauseYouTubeInternal() {
     clearStallWatchdog();
     wantAutoplayAfterReady = false;
+    ytPollAt = 0;
     if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
       try {
         ytPlayer.pauseVideo();
       } catch (_) {}
+    }
+  }
+
+  // Fully tear down the YouTube iframe when idle or playing HV Catalog so the browser
+  // frees its JS heap, DOM, and hardware video decoder memory.
+  function destroyYouTubePlayer() {
+    clearStallWatchdog();
+    wantAutoplayAfterReady = false;
+    lastLoad = { id: '', start: 0, auto: false, at: 0 };
+    ytPollState = -1;
+    ytPollAt = 0;
+    if (ytPlayer) {
+      const p = ytPlayer;
+      ytPlayer = null;
+      try {
+        if (typeof p.stopVideo === 'function') p.stopVideo();
+      } catch (_) {}
+      try {
+        if (typeof p.destroy === 'function') p.destroy();
+      } catch (_) {}
+    }
+    if (typeof document !== 'undefined' && document.body && !document.getElementById('yt-beats-host')) {
+      const host = document.createElement('div');
+      host.id = 'yt-beats-host';
+      document.body.appendChild(host);
     }
   }
 
@@ -1511,7 +1550,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     state.isPlaying = false;
     state.isLoading = false;
     audio.pause();
-    pauseYouTubeInternal();
+    destroyYouTubePlayer();
     emitChange();
   }
 
@@ -1523,7 +1562,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     state.error = '';
 
     if (nextSource === 'catalog') {
-      pauseYouTubeInternal();
+      destroyYouTubePlayer();
       if (state.activated) {
         loadCatalogIndex(state.catalogIndex, true);
       } else {
@@ -1821,12 +1860,15 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
 
     const b = state.currentBeat;
-    let rawTime = 0;
-    let ytState = -1;
-    if (b && ytPlayer) {
+    const nowMs = performance.now();
+    let rawTime = ytPollLastTime;
+    let ytState = ytPollState;
+    if (b && ytPlayer && (ytPollAt === 0 || nowMs - ytPollAt >= YT_POLL_INTERVAL_MS)) {
+      ytPollAt = nowMs;
       try {
         if (typeof ytPlayer.getPlayerState === 'function') {
           ytState = ytPlayer.getPlayerState();
+          ytPollState = ytState;
         }
         if (typeof ytPlayer.getCurrentTime === 'function') {
           const ytT = ytPlayer.getCurrentTime();
@@ -1834,7 +1876,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             rawTime = ytT;
             if (state.isPlaying && Math.abs(ytT - ytPollLastTime) > 0.005) {
               ytPollLastTime = ytT;
-              ytPollTimestamp = performance.now();
+              ytPollTimestamp = nowMs;
             }
           }
         }
@@ -1846,7 +1888,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
 
     const isAdvancing = Boolean(b && state.activated && state.isPlaying && ytState === 1);
-    const interpOffset = isAdvancing ? Math.max(0, Math.min(0.35, (performance.now() - ytPollTimestamp) * 0.001)) : 0;
+    const interpOffset = isAdvancing ? Math.max(0, Math.min(0.35, (nowMs - ytPollTimestamp) * 0.001)) : 0;
     const liveTime = b ? Math.min(state.duration || 300, ytPollLastTime + interpOffset) : 0;
 
     return {
