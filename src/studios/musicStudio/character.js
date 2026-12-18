@@ -4141,6 +4141,19 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       dreadBack,
     } = activeRig;
 
+    // Reset GLB joint Eulers each frame so restQuat never compounds and shakes limbs
+    if (activeRig.isGlb) {
+      for (const j of [
+        pelvis, spine, head, jawGroup,
+        leftArm.shoulder, leftArm.elbow, leftArm.hand,
+        rightArm.shoulder, rightArm.elbow, rightArm.hand,
+        leftLeg.hip, leftLeg.knee, leftLeg.foot,
+        rightLeg.hip, rightLeg.knee, rightLeg.foot,
+      ]) {
+        if (j) j.rotation.set(0, 0, 0);
+      }
+    }
+
     const wLounge = charState.poseBlend.lounge + charState.poseBlend.hvCouch;
     const wPerform = charState.poseBlend.perform;
     const wConsole = charState.poseBlend.console + charState.poseBlend.ar + charState.poseBlend.hvDesk;
@@ -4158,9 +4171,11 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     const vocalEnergy = telemetry?.vocalLevel || 0;
     const standingIdle = charState.isMoving ? 0 : 1;
 
-    const stride = charState.isMoving ? Math.sin(charState.walkCycle) * 0.52 : 0;
-    const kneeFlexL = charState.isMoving ? Math.max(0, -Math.sin(charState.walkCycle)) * 0.65 : 0.03;
-    const kneeFlexR = charState.isMoving ? Math.max(0, Math.sin(charState.walkCycle)) * 0.65 : 0.03;
+    const strideScale = activeRig.isGlb ? 0.34 : 0.52;
+    const kneeFlexScale = activeRig.isGlb ? 0.42 : 0.65;
+    const stride = charState.isMoving ? Math.sin(charState.walkCycle) * strideScale : 0;
+    const kneeFlexL = charState.isMoving ? Math.max(0, -Math.sin(charState.walkCycle)) * kneeFlexScale : 0.03;
+    const kneeFlexR = charState.isMoving ? Math.max(0, Math.sin(charState.walkCycle)) * kneeFlexScale : 0.03;
     const bobWalk = charState.isMoving
       ? Math.abs(Math.cos(charState.walkCycle)) * 0.032
       : Math.sin(time * 1.9) * 0.005 * (1 - m);
@@ -4339,6 +4354,13 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       (-beat * 0.18 * m) * wPerform;
 
     if (activeRig.isGlb) {
+      // Relax A-pose arms naturally down toward sides & narrow walking stance
+      const armTuck = 0.34 * (wWalk + wPerform * 0.75 + wLounge * 0.5 + wConsole * 0.4);
+      leftArm.shoulder.rotation.z -= armTuck;
+      rightArm.shoulder.rotation.z += armTuck;
+      leftLeg.hip.rotation.z -= 0.035 * wWalk;
+      rightLeg.hip.rotation.z += 0.035 * wWalk;
+
       const sy = activeRig.group.scale.y || 1;
       const sz = activeRig.group.scale.z || 1;
       if (pelvis.userData.restPos) {
