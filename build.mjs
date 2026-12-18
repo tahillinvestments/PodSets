@@ -2466,6 +2466,9 @@ for (const studio of STUDIOS) {
     bundle: true,
     format: 'iife',
     target: ['es2022'],
+    define: {
+      'import.meta.url': 'location.href',
+    },
     minify: true,
     legalComments: 'none',
     write: false,
