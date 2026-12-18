@@ -3538,6 +3538,18 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     bone.userData.invRestWorldQuat = wq.clone().invert();
   }
 
+  // Slightly slim forearms and scale down hands for more natural anatomical proportions
+  const lElbow = findJointAny(map.leftElbow, 'LeftElbow', 'LeftForeArm', 'mixamorigLeftForeArm', 'forearm.L');
+  const rElbow = findJointAny(map.rightElbow, 'RightElbow', 'RightForeArm', 'mixamorigRightForeArm', 'forearm.R');
+  const lHand = findJointAny(map.leftHand, 'LeftHand', 'mixamorigLeftHand', 'hand.L');
+  const rHand = findJointAny(map.rightHand, 'RightHand', 'mixamorigRightHand', 'hand.R');
+  for (const eb of [lElbow, rElbow]) {
+    if (eb) eb.scale.multiply(new THREE.Vector3(0.90, 0.96, 0.90));
+  }
+  for (const hb of [lHand, rHand]) {
+    if (hb) hb.scale.multiply(new THREE.Vector3(0.84, 0.86, 0.84));
+  }
+
   return validateRigContract(
     {
       id: descriptor.id,
