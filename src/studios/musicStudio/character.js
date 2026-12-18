@@ -3457,15 +3457,37 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
   const neck = findJointAny(map.neck, 'Neck', 'mixamorigNeck', 'neck') || chest;
   const head = findJointAny(map.head, 'Head', 'mixamorigHead', 'head') || neck;
 
+  const isAC = descriptor.id === 'ac';
   const neckHeadphones =
     findJointAny(map.neckHeadphones) ||
-    buildHeadphones({ onHead: false, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
+    buildHeadphones({
+      onHead: false,
+      bandRadius: 0.098,
+      hpMat: sharedMats.hpMat,
+      hpPadMat: sharedMats.hpPadMat,
+      silverMat: sharedMats.silverMat,
+    });
   const headHeadphones =
     findJointAny(map.headHeadphones) ||
-    buildHeadphones({ onHead: true, bandRadius: 0.140, earX: 0.128, hpMat: sharedMats.hpMat, hpPadMat: sharedMats.hpPadMat, silverMat: sharedMats.silverMat });
+    buildHeadphones({
+      onHead: true,
+      bandRadius: isAC ? 0.165 : 0.148,
+      earX: isAC ? 0.126 : 0.118,
+      hpMat: sharedMats.hpMat,
+      hpPadMat: sharedMats.hpPadMat,
+      silverMat: sharedMats.silverMat,
+    });
 
-  if (!neckHeadphones.parent) chest.add(neckHeadphones);
-  if (!headHeadphones.parent) head.add(headHeadphones);
+  if (!neckHeadphones.parent) {
+    // Attach to neck bone (collar height z=1.44) instead of chest origin (mid-abdomen z=1.18)
+    neckHeadphones.position.set(0, 0.015, 0.018);
+    neck.add(neckHeadphones);
+  }
+  if (!headHeadphones.parent) {
+    // Head bone origin is at chin/jaw base (z=1.54); lift +10cm so cups sit over ears and band clears hair/cap
+    headHeadphones.position.set(0, isAC ? 0.115 : 0.105, -0.004);
+    head.add(headHeadphones);
+  }
 
   group.updateMatrixWorld(true);
   const rigBones = [
@@ -4376,7 +4398,6 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         pelvis,
         spine,
         head,
-        jawGroup,
         leftArm.shoulder,
         leftArm.elbow,
         leftArm.hand,
