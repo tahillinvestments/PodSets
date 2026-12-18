@@ -4301,9 +4301,11 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       wConsole * (-barSway * 0.05 * m) +
       wPerform * (-barSway * 0.04 * m);
 
+    const soundGate = Math.max(m, vocalEnergy > 0.02 ? 1 : 0);
     const liveSing = vocalEnergy > 0.02 ? vocalEnergy * 0.28 : 0;
     jawGroup.rotation.x =
       wPerform *
+      soundGate *
       (0.03 + liveSing + Math.abs(Math.sin(time * 6.5)) * (0.06 + (rmsEnergy + midEnergy) * 0.10) + pulse * 0.04);
 
     if (activeRig.mouthMorphMeshes?.length) {
@@ -4313,7 +4315,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         (vocalEnergy > 0.02 ? Math.min(0.65, vocalEnergy * 1.4) : 0) +
         (rmsEnergy + midEnergy) * 0.25 +
         pulse * 0.22;
-      const mouthAmt = THREE.MathUtils.clamp(wPerform * rapSyllable, 0, 1);
+      const mouthAmt = THREE.MathUtils.clamp(wPerform * soundGate * rapSyllable, 0, 1);
       for (const { mesh, idx } of activeRig.mouthMorphMeshes) {
         mesh.morphTargetInfluences[idx] = mouthAmt;
       }
