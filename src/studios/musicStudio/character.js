@@ -3471,8 +3471,8 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     findJointAny(map.headHeadphones) ||
     buildHeadphones({
       onHead: true,
-      bandRadius: isAC ? 0.165 : 0.148,
-      earX: isAC ? 0.126 : 0.118,
+      bandRadius: isAC ? 0.130 : 0.122,
+      earX: isAC ? 0.114 : 0.106,
       hpMat: sharedMats.hpMat,
       hpPadMat: sharedMats.hpPadMat,
       silverMat: sharedMats.silverMat,
@@ -3485,8 +3485,8 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     neck.add(neckHeadphones);
   }
   if (!headHeadphones.parent) {
-    // Head bone origin is at chin/jaw base (z=1.54); lift +10cm so cups sit over ears and band clears hair/cap
-    headHeadphones.position.set(0, isAC ? 0.115 : 0.105, -0.004);
+    // Sit cups squarely over ears with band hugging top of hair/cap (no floating gap)
+    headHeadphones.position.set(0, isAC ? 0.086 : 0.076, 0.004);
     head.add(headHeadphones);
   }
 
@@ -4194,8 +4194,8 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     const vocalEnergy = telemetry?.vocalLevel || 0;
     const standingIdle = charState.isMoving ? 0 : 1;
 
-    const strideScale = activeRig.isGlb ? 0.34 : 0.52;
-    const kneeFlexScale = activeRig.isGlb ? 0.42 : 0.65;
+    const strideScale = activeRig.isGlb ? 0.28 : 0.52;
+    const kneeFlexScale = activeRig.isGlb ? 0.36 : 0.65;
     const stride = charState.isMoving ? Math.sin(charState.walkCycle) * strideScale : 0;
     const kneeFlexL = charState.isMoving ? Math.max(0, -Math.sin(charState.walkCycle)) * kneeFlexScale : 0.03;
     const kneeFlexR = charState.isMoving ? Math.max(0, Math.sin(charState.walkCycle)) * kneeFlexScale : 0.03;
@@ -4377,12 +4377,19 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       (-beat * 0.18 * m) * wPerform;
 
     if (activeRig.isGlb) {
-      // Relax A-pose arms naturally down toward sides & narrow walking stance
+      // Relax A-pose arms naturally down toward sides & narrow walking stance (esp. AC)
       const armTuck = 0.34 * (wWalk + wPerform * 0.75 + wLounge * 0.5 + wConsole * 0.4);
       leftArm.shoulder.rotation.z -= armTuck;
       rightArm.shoulder.rotation.z += armTuck;
-      leftLeg.hip.rotation.z -= 0.035 * wWalk;
-      rightLeg.hip.rotation.z += 0.035 * wWalk;
+      const legInward = (activeCharId === 'ac' ? 0.085 : 0.065) * wWalk;
+      leftLeg.hip.rotation.z -= legInward;
+      rightLeg.hip.rotation.z += legInward;
+      if (charState.isMoving) {
+        // Subtle natural foot toe-off & hip sway during walk
+        leftLeg.foot.rotation.x += Math.max(0, Math.sin(charState.walkCycle)) * 0.16 * wWalk;
+        rightLeg.foot.rotation.x += Math.max(0, -Math.sin(charState.walkCycle)) * 0.16 * wWalk;
+        pelvis.rotation.y += Math.sin(charState.walkCycle) * 0.045 * wWalk;
+      }
 
       const sy = activeRig.group.scale.y || 1;
       const sz = activeRig.group.scale.z || 1;
