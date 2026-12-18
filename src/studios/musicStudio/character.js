@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   ROOM_BOUNDS,
   CHAR_RADIUS,
@@ -3413,16 +3415,10 @@ registerCharacter({
 let _sharedDracoLoader = null;
 
 async function loadGlbCharacterRig(descriptor, sharedMats) {
-  const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
-    import('three/examples/jsm/loaders/GLTFLoader.js'),
-    import('three/examples/jsm/loaders/DRACOLoader.js'),
-  ]);
   const loader = new GLTFLoader();
   if (!_sharedDracoLoader) {
     _sharedDracoLoader = new DRACOLoader();
-    _sharedDracoLoader.setDecoderPath(
-      descriptor.dracoDecoderPath || 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/'
-    );
+    _sharedDracoLoader.setDecoderPath(descriptor.dracoDecoderPath || '/draco/');
   }
   loader.setDRACOLoader(_sharedDracoLoader);
 
@@ -3734,7 +3730,8 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         if (prevRig && prevRig !== glbRig) {
           disposeRig(prevRig);
         }
-      } catch (_) {
+      } catch (err) {
+        console.warn(`[character.js] GLB load skipped for "${id}", using procedural fallback:`, err);
         missingGlbIds.add(id);
       } finally {
         pendingGlbLoads.delete(id);
