@@ -32,6 +32,7 @@ const STUDIOS = [
       { key: 'cinematic', label: 'Cinematic' },
       { key: 'ar', label: 'A&R Room' },
       { key: 'hvlab', label: 'HV Lab' },
+      { key: 'ride', label: 'Drive' },
     ],
     moods: [
       { key: 'midnight', label: 'Midnight Session', active: true },
@@ -118,8 +119,10 @@ function renderStudioHtml(studio, bundledJs) {
     align-items: center;
     gap: 16px;
     padding: 10px 16px;
-    background: rgba(12, 14, 18, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(12, 14, 18, 0.50);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
   }
   .brand-title {
@@ -182,18 +185,22 @@ function renderStudioHtml(studio, bundledJs) {
   .hint-chip {
     padding: 7px 12px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(12, 14, 18, 0.46);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     font-size: 11px;
-    color: #8b919c;
+    color: #b4bac4;
     letter-spacing: 0.04em;
   }
   .icon-btn {
     padding: 7px 12px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    color: #c9c4bc;
+    background: rgba(12, 14, 18, 0.48);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    color: #dcd7cf;
     font-size: 11px;
     font-weight: 500;
     letter-spacing: 0.06em;
@@ -221,9 +228,11 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 6px;
     padding: 7px 10px;
     border-radius: 12px;
-    background: rgba(12, 14, 18, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    background: rgba(12, 14, 18, 0.48);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
     overflow-x: auto;
   }
   .dock-group {
@@ -274,8 +283,10 @@ function renderStudioHtml(studio, bundledJs) {
     margin: 0 auto 8px auto;
     padding: 8px 14px;
     border-radius: 8px;
-    background: rgba(12, 14, 18, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(12, 14, 18, 0.48);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #ece7df;
     font-size: 12px;
     font-weight: 500;
@@ -315,6 +326,70 @@ function renderStudioHtml(studio, bundledJs) {
   body.ui-hidden #btn-show {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  /* RIDE Mode — pure cinematic cut vibe, only mini scrub / AR quick menu + Return to Studio */
+  .ride-exit-btn {
+    position: fixed;
+    top: max(18px, env(safe-area-inset-top, 0px) + 12px);
+    right: max(20px, env(safe-area-inset-right, 0px) + 14px);
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(12, 14, 18, 0.42);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #f4efe8;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+  }
+  .ride-exit-btn:hover {
+    background: rgba(12, 14, 18, 0.62);
+    border-color: rgba(255, 184, 58, 0.68);
+  }
+  .ride-exit-btn:active { transform: scale(0.96); }
+  body.ride-mode .ride-exit-btn { display: inline-flex; }
+  body.ride-mode .hud-top,
+  body.ride-mode .dock-wrap,
+  body.ride-mode .char-dock,
+  body.ride-mode .compact-bar,
+  body.ride-mode .vjoy,
+  body.ride-mode .world-tags-layer,
+  body.ride-mode .console-panel,
+  body.ride-mode .booth-panel,
+  body.ride-mode .hvlab-panel,
+  body.ride-mode .ar-console-panel,
+  body.ride-mode .minimized-consoles-bar,
+  body.ride-mode #btn-show {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    display: none !important;
+  }
+  body.ride-mode .mini-transport.open {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateX(-50%) translateY(0) !important;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
+  }
+  body.ride-mode .ar-quick-vote.open {
+    display: flex !important;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
+  }
+  body.ride-mode #btn-mini-cinema,
+  body.ride-mode #btn-ar-quick-cinema,
+  body.ride-mode #btn-mini-drive,
+  body.ride-mode #btn-ar-quick-drive {
+    display: none !important;
   }
 
   /* Virtual Joystick (Circular D-Pad) */
@@ -546,7 +621,7 @@ function renderStudioHtml(studio, bundledJs) {
     -webkit-backdrop-filter: none;
     box-shadow: none;
     transition: none;
-    background: rgba(12, 14, 18, 0.94);
+    background: rgba(12, 14, 18, 0.68);
   }
 
   /* Studio 05 Character Action Bar */
@@ -561,9 +636,11 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 5px;
     padding: 6px 10px;
     border-radius: 12px;
-    background: rgba(12, 14, 18, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    background: rgba(12, 14, 18, 0.48);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
     max-width: calc(100vw - 24px);
     overflow-x: auto;
     transition: opacity 0.3s ease, transform 0.3s ease;
@@ -1111,9 +1188,11 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 8px;
     padding: 6px 10px;
     border-radius: 12px;
-    background: rgba(12, 14, 18, 0.88);
-    border: 1px solid rgba(200, 154, 96, 0.38);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    background: rgba(12, 14, 18, 0.40);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(200, 154, 96, 0.34);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
     max-width: calc(100vw - 24px);
     transition: opacity 0.25s ease, transform 0.25s ease;
   }
@@ -1134,11 +1213,12 @@ function renderStudioHtml(studio, bundledJs) {
     min-width: 68px;
     padding: 6px 12px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.07);
     color: #f3e4cf;
     font-size: 12px;
     font-weight: 700;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   }
@@ -1155,7 +1235,7 @@ function renderStudioHtml(studio, bundledJs) {
   .ar-quick-btn.icon.on { border-color: #d4a36a; background: rgba(212, 163, 106, 0.22); }
   .ar-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-  /* Hidden-HUD Mini Transport for non-AR users */
+  /* Hidden-HUD Mini Transport & Scrub Menu */
   .mini-transport {
     position: fixed;
     bottom: max(28px, env(safe-area-inset-bottom, 0px) + 18px);
@@ -1163,17 +1243,47 @@ function renderStudioHtml(studio, bundledJs) {
     transform: translateX(-50%) translateY(12px);
     z-index: 23;
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: 999px;
-    background: rgba(12, 14, 18, 0.88);
-    border: 1px solid rgba(56, 217, 245, 0.28);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 7px 11px 6px;
+    border-radius: 18px;
+    background: rgba(12, 14, 18, 0.40);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
     opacity: 0;
     pointer-events: none;
     max-width: calc(100vw - 24px);
     transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .mini-transport-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mini-scrub {
+    position: relative;
+    height: 10px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .mini-scrub-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    overflow: hidden;
+  }
+  .mini-scrub-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #38d9f5, #ffb83a);
+    transition: width 0.12s linear;
   }
   body.ui-hidden .mini-transport.open {
     opacity: 1;
@@ -1283,8 +1393,10 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 7px;
     padding: 7px 12px;
     border-radius: 999px;
-    background: rgba(12, 15, 22, 0.94);
-    border: 1px solid rgba(56, 217, 245, 0.36);
+    background: rgba(12, 15, 22, 0.44);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(56, 217, 245, 0.34);
     color: #eef3fa;
     font-size: 11px;
     font-weight: 700;
@@ -1336,9 +1448,11 @@ function renderStudioHtml(studio, bundledJs) {
     gap: 6px;
     padding: 6px 8px;
     border-radius: 14px;
-    background: rgba(12, 14, 18, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.6);
+    background: rgba(12, 14, 18, 0.46);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
     max-width: calc(100vw - 16px);
     overflow-x: auto;
     scrollbar-width: none;
@@ -2041,6 +2155,7 @@ function renderStudioHtml(studio, bundledJs) {
   </header>
 
   <button id="btn-show" class="icon-btn" type="button">Show HUD [H]</button>
+  <button id="btn-ride-exit" class="ride-exit-btn" type="button" title="Return to Studio [Esc]">&#8592; Return to Studio</button>
 
   ${studio.id === 'music' ? `
   <div id="char-dock" class="char-dock" aria-label="Character actions and console activation">
@@ -2102,14 +2217,21 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
     <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
+    <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2.2-4.4A2 2 0 0 0 15 6.5H9a2 2 0 0 0-1.8 1.1L5 12v5z"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/><path d="M3 14h2m14 0h2"/></svg></button>
   </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
-    <button id="btn-mini-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
-    <button id="btn-mini-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
-    <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
-    <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
-    <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
+    <div class="mini-transport-row">
+      <button id="btn-mini-prev" class="ar-quick-btn icon" type="button" title="Previous track" aria-label="Previous track">&#9198;</button>
+      <button id="btn-mini-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
+      <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
+      <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
+      <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2.2-4.4A2 2 0 0 0 15 6.5H9a2 2 0 0 0-1.8 1.1L5 12v5z"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/><path d="M3 14h2m14 0h2"/></svg></button>
+      <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
+    </div>
+    <div id="mini-scrub" class="mini-scrub" role="slider" aria-label="Seek track position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="mini-scrub-track"><div id="mini-scrub-fill" class="mini-scrub-fill"></div></div>
+    </div>
   </div>
 
   <div id="minimized-consoles-bar" class="minimized-consoles-bar" aria-label="Minimized consoles"></div>

@@ -3500,13 +3500,18 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     head.add(headHeadphones);
   }
 
-  // Collect any glTF MouthOpen morph targets for singing/rapping animation during perform
+  // Collect glTF morph targets: MouthOpen (perform) and GripLeftHand (DRIVE steering wheel fist grip)
   const mouthMorphMeshes = [];
+  const gripMorphMeshes = [];
   group.traverse((obj) => {
     if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
       const idx = obj.morphTargetDictionary.MouthOpen;
       if (idx !== undefined) {
         mouthMorphMeshes.push({ mesh: obj, idx });
+      }
+      const gripIdx = obj.morphTargetDictionary.GripLeftHand;
+      if (gripIdx !== undefined) {
+        gripMorphMeshes.push({ mesh: obj, idx: gripIdx });
       }
     }
   });
@@ -3585,6 +3590,7 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
       neckHeadphones,
       headHeadphones,
       mouthMorphMeshes,
+      gripMorphMeshes,
       pendantGroup: findJointAny(map.pendantGroup) || null,
       dreadFrontL: null,
       dreadFrontR: null,
@@ -3691,12 +3697,35 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       hvDesk: 0,
       hvCouch: 0,
     },
+    rideActive: false,
+    rideSteer: 0,
+    rideHeadVisible: true,
+    rideSaved: null,
   };
+
+  function applyHeadVisibility() {
+    const h = activeRig?.head;
+    if (h) {
+      if (!h.userData._rideOrigScale) {
+        h.userData._rideOrigScale = h.scale.clone();
+      }
+      if (charState.rideActive && !charState.rideHeadVisible) {
+        h.scale.setScalar(0.0001);
+      } else {
+        h.scale.copy(h.userData._rideOrigScale);
+      }
+    }
+  }
 
   let lastAnimTime = 0;
   let lastTelemetry = null;
 
   function updateHeadphonesVisibility() {
+    if (charState.rideActive) {
+      activeRig.headHeadphones.visible = false;
+      activeRig.neckHeadphones.visible = false;
+      return;
+    }
     const wearing = charState.mode === 'perform' || charState.poseBlend.perform > 0.55;
     activeRig.headHeadphones.visible = wearing;
     activeRig.neckHeadphones.visible = !wearing;
@@ -3722,6 +3751,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     } catch (_) {}
 
     updateHeadphonesVisibility();
+    applyHeadVisibility();
     applyPoses(lastAnimTime, lastTelemetry);
     return activeCharId;
   }
@@ -4044,6 +4074,23 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       targetZ,
       { targetMode: 'walk', currentMode: prevMode }
     );
+    if (charState.rideActive) {
+      charState.blinkTimer -= dt;
+      if (charState.blinkTimer <= 0) {
+        charState.blinkProgress += dt * 7.5;
+        if (charState.blinkProgress >= Math.PI) {
+          charState.blinkProgress = 0;
+          charState.blinkTimer = 2.4 + (time % 2.5);
+        }
+        const blinkAmt = Math.sin(charState.blinkProgress);
+        activeRig.eyelids.forEach((lid) => {
+          lid.rotation.x = THREE.MathUtils.lerp(-0.75, 0.08, blinkAmt);
+        });
+      }
+      applyPoses(time, telemetry);
+      return;
+    }
+
     if (charState.waypoints.length > 0) {
       const last = charState.waypoints[charState.waypoints.length - 1];
       charState.finalRotY = Math.atan2(last.x - root.position.x, last.z - root.position.z);
@@ -4208,6 +4255,128 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         rightLeg.hip, rightLeg.knee, rightLeg.foot,
       ]) {
         if (j) j.rotation.set(0, 0, 0);
+      }
+    }
+
+    if (charState.rideActive) {
+      const m = charState.musicBlend;
+      const phase = charState.musicPhase;
+      const beat = Math.sin(phase);
+      const beatBounce = Math.abs(Math.sin(phase * 0.5));
+      const barSway = Math.sin(phase * 0.25);
+      const pulse = (telemetry?.beatPulse || 0) * m;
+      const steer = charState.rideSteer || 0;
+
+      // Low bucket-seat driving posture (character faces local +Z; rotated Math.PI in car facing -Z)
+      pelvis.position.y = 0.44;
+      pelvis.position.z = -0.02;
+
+      spine.rotation.x = -0.24 + (beat * 0.032 + pulse * 0.018) * m;
+      spine.rotation.y = (barSway * 0.055 * m) + steer * 0.06;
+      spine.rotation.z = (barSway * 0.028 * m) - steer * 0.05;
+
+      head.rotation.x = 0.08 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.11 + pulse * 0.055) * m;
+      head.rotation.y = -steer * 0.22 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.08 * m;
+      head.rotation.z = -barSway * 0.035 * m;
+
+      jawGroup.rotation.x = 0;
+      if (dreadFrontL && dreadFrontR && dreadBack) {
+        const dreadSway = Math.sin(time * 2.0) * 0.015 + barSway * 0.045 * m - steer * 0.08;
+        dreadFrontL.rotation.z = dreadSway;
+        dreadFrontR.rotation.z = -dreadSway;
+        dreadFrontL.rotation.x = 0.10;
+        dreadFrontR.rotation.x = 0.10;
+        dreadBack.rotation.x = 0.14;
+      }
+      if (pendantGroup) {
+        pendantGroup.rotation.z = -barSway * 0.08 * m - steer * 0.08;
+        pendantGroup.rotation.x = (0.04 + pulse * 0.08) * m;
+      }
+
+      // Legs tucked forward cleanly inside the low Camaro footwell (zero floorpan bleed!)
+      leftLeg.hip.rotation.x = -1.68;
+      leftLeg.hip.rotation.z = 0.08;
+      leftLeg.knee.rotation.x = 0.62;
+      leftLeg.foot.rotation.x = -0.22;
+
+      rightLeg.hip.rotation.x = -1.64;
+      rightLeg.hip.rotation.z = -0.07;
+      rightLeg.knee.rotation.x = 0.56;
+      rightLeg.foot.rotation.x = -0.14 - Math.max(0, beat) * 0.06 * m;
+
+      // Real detailed avatar arm & hand with GripLeftHand morph curled firmly around 12-o'clock wheel rim!
+      if (activeRig.gripMorphMeshes?.length) {
+        for (const { mesh, idx } of activeRig.gripMorphMeshes) {
+          mesh.morphTargetInfluences[idx] = 1.0;
+        }
+      }
+      if (activeRig.isGlb) {
+        leftArm.shoulder.rotation.x = -1.08 - beatBounce * 0.010 * m; // +3.5 cm lift so back of hand rides cleanly OVER the red 12-o'clock rim!
+        leftArm.shoulder.rotation.z = -0.34 - steer * 0.22;
+        leftArm.shoulder.rotation.y = 0.20;
+        leftArm.elbow.rotation.x = -0.34;
+        leftArm.elbow.rotation.y = -0.40; // negative Y = pronation (back of hand UP, palm DOWN onto rim!)
+        leftArm.elbow.rotation.z = -0.64; // centers grip cleanly at 12-o'clock red stripe
+        leftArm.hand.rotation.x = 0.22 + beat * 0.02 * m;
+        leftArm.hand.rotation.y = -0.45;  // rolls back of hand flat over top of rim, curled fingers wrapping down front
+        leftArm.hand.rotation.z = 0.14;
+
+        rightArm.shoulder.rotation.x = -0.44 - beatBounce * 0.015 * m;
+        rightArm.shoulder.rotation.z = 0.34;
+        rightArm.shoulder.rotation.y = -0.14;
+        rightArm.elbow.rotation.x = -0.54;
+        rightArm.elbow.rotation.y = 0.22;
+        rightArm.hand.rotation.x = 0.14 - beat * 0.04 * m;
+      } else {
+        leftArm.shoulder.rotation.x = -1.04 - beatBounce * 0.014 * m;
+        leftArm.shoulder.rotation.z = -0.26 - steer * 0.12;
+        leftArm.elbow.rotation.x = -0.34;
+        leftArm.elbow.rotation.y = -0.34;
+        leftArm.hand.rotation.x = 0.34 + beat * 0.03 * m;
+
+        rightArm.shoulder.rotation.x = -0.48 - beatBounce * 0.015 * m;
+        rightArm.shoulder.rotation.z = -0.14;
+        rightArm.elbow.rotation.x = -0.56;
+        rightArm.elbow.rotation.y = 0.24;
+        rightArm.hand.rotation.x = 0.12 - beat * 0.04 * m;
+      }
+
+      if (activeRig.isGlb) {
+        const sy = activeRig.group.scale.y || 1;
+        const sz = activeRig.group.scale.z || 1;
+        if (pelvis.userData.restPos) {
+          const dy = (pelvis.position.y - 0.92) / sy;
+          const dz = pelvis.position.z / sz;
+          pelvis.position.set(
+            pelvis.userData.restPos.x,
+            pelvis.userData.restPos.y + dy,
+            pelvis.userData.restPos.z + dz
+          );
+        }
+        const joints = [
+          pelvis, spine, head,
+          leftArm.shoulder, leftArm.elbow, leftArm.hand,
+          rightArm.shoulder, rightArm.elbow, rightArm.hand,
+          leftLeg.hip, leftLeg.knee, leftLeg.foot,
+          rightLeg.hip, rightLeg.knee, rightLeg.foot,
+        ];
+        const qChar = new THREE.Quaternion();
+        const qLocal = new THREE.Quaternion();
+        for (const j of joints) {
+          if (!j?.userData?.restQuat) continue;
+          qChar.setFromEuler(j.rotation);
+          qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
+          j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+        }
+      }
+      applyHeadVisibility();
+      return;
+    }
+
+    // Reset GripLeftHand morph to 0 whenever outside DRIVE mode so studio standing pose stays open-handed
+    if (activeRig.gripMorphMeshes?.length) {
+      for (const { mesh, idx } of activeRig.gripMorphMeshes) {
+        mesh.morphTargetInfluences[idx] = 0.0;
       }
     }
 
@@ -4493,6 +4662,23 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       charState.musicPhase = (charState.musicPhase + dt * (bpm / 60) * Math.PI * 2) % (Math.PI * 16);
     }
 
+    if (charState.rideActive) {
+      charState.blinkTimer -= dt;
+      if (charState.blinkTimer <= 0) {
+        charState.blinkProgress += dt * 7.5;
+        if (charState.blinkProgress >= Math.PI) {
+          charState.blinkProgress = 0;
+          charState.blinkTimer = 2.4 + (time % 2.5);
+        }
+        const blinkAmt = Math.sin(charState.blinkProgress);
+        activeRig.eyelids.forEach((lid) => {
+          lid.rotation.x = THREE.MathUtils.lerp(-0.75, 0.08, blinkAmt);
+        });
+      }
+      applyPoses(time, telemetry);
+      return;
+    }
+
     if (charState.waypoints.length > 0) {
       const wp = charState.waypoints[0];
       const dx = wp.x - root.position.x;
@@ -4594,6 +4780,57 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     getProfiles: getCharacterProfiles,
     getRigStats: () => getRigStats(activeRig),
     setMode,
+    setRideMode: (active, { steer = 0 } = {}) => {
+      const next = Boolean(active);
+      if (next && !charState.rideActive) {
+        charState.rideSaved = {
+          pos: root.position.clone(),
+          rotY: root.rotation.y,
+          mode: charState.mode,
+          targetMode: charState.targetMode,
+          finalRotY: charState.finalRotY,
+          waypoints: charState.waypoints.slice(),
+          isMoving: charState.isMoving,
+          poseBlend: { ...charState.poseBlend },
+        };
+        charState.rideActive = true;
+        charState.rideSteer = steer;
+        charState.waypoints = [];
+        charState.isMoving = false;
+        activeRig.headHeadphones.visible = false;
+        activeRig.neckHeadphones.visible = false;
+        applyHeadVisibility();
+        applyPoses(lastAnimTime, lastTelemetry);
+      } else if (!next && charState.rideActive) {
+        charState.rideActive = false;
+        charState.rideHeadVisible = true;
+        charState.rideSteer = 0;
+        applyHeadVisibility();
+        if (charState.rideSaved) {
+          root.position.copy(charState.rideSaved.pos);
+          root.rotation.y = charState.rideSaved.rotY;
+          charState.mode = charState.rideSaved.mode;
+          charState.targetMode = charState.rideSaved.targetMode;
+          charState.finalRotY = charState.rideSaved.finalRotY;
+          charState.waypoints = charState.rideSaved.waypoints;
+          charState.isMoving = charState.rideSaved.isMoving;
+          Object.assign(charState.poseBlend, charState.rideSaved.poseBlend);
+          charState.rideSaved = null;
+        }
+        updateHeadphonesVisibility();
+        applyPoses(lastAnimTime, lastTelemetry);
+      } else if (next) {
+        charState.rideSteer = steer;
+      }
+    },
+    setRideSteer: (steer) => {
+      charState.rideSteer = steer || 0;
+    },
+    setHeadVisible: (visible) => {
+      charState.rideHeadVisible = Boolean(visible);
+      applyHeadVisibility();
+    },
+    isRideActive: () => charState.rideActive,
     walkTo,
     moveByDirection,
     update,

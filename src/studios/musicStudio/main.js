@@ -21,6 +21,7 @@ import { createStudioEnvironment, createSkyline } from '../../scene/environment.
 import { createMusicRoom } from './room.js';
 import { createArRoom } from './arRoom.js';
 import { createHvLab } from './hvLab.js';
+import { createRideScene } from './rideScene.js';
 import { setArDoorOpen, ANCHORS, AR_ROOM, HV_LAB } from './studioNav.js';
 import { createConsoleAndGear } from './consoleAndGear.js';
 import { createLoungeSpace } from './lounge.js';
@@ -100,6 +101,12 @@ const CAMERA_PRESETS = {
     pos: [-0.15, 2.02, 4.95],
     target: [0.0, 1.72, 9.80],
     fov: 60,
+  },
+  ride: {
+    label: 'Drive',
+    pos: [1.51, 1.06, 0.24],
+    target: [1.57, 0.78, -6.2],
+    fov: 62,
   },
   door: {
     label: 'A&R Door',
@@ -234,6 +241,7 @@ function init() {
 
   // Post-processing Composer on hardware GPU; direct ACES render on software WebGL
   let composer = null;
+  let renderPass = null;
   let bloomPass = null;
   if (!slowMode) {
     const isWebGL2 = renderer.capabilities.isWebGL2;
@@ -242,7 +250,8 @@ function init() {
       samples: isWebGL2 ? 4 : 0,
     });
     composer = new EffectComposer(renderer, rt);
-    composer.addPass(new RenderPass(scene, camera));
+    renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
       0.28,
@@ -252,6 +261,14 @@ function init() {
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
   }
+
+  // Dedicated lazy-built HV-69 Ride Scene (1969 Pro-Touring Muscle Coupe)
+  let rideScene = null;
+  const rideState = {
+    active: false,
+    prevCamKey: 'wide',
+    prevExposure: 1.12,
+  };
 
   // App state
   const state = {
@@ -439,7 +456,7 @@ function init() {
     if (composer && !slowMode && !lowPowerRender) {
       composer.render();
     } else {
-      renderer.render(scene, camera);
+      renderer.render(rideState.active && rideScene ? rideScene.scene : scene, camera);
     }
     updateWorldTags();
   }
@@ -933,9 +950,67 @@ function init() {
     }
   }
 
+  function enterRideMode() {
+    if (rideState.active) return;
+    if (!rideScene) {
+      rideScene = createRideScene(renderer);
+    }
+    rideState.prevCamKey = state.cameraKey === 'ride' ? 'wide' : state.cameraKey;
+    rideState.prevExposure = renderer.toneMappingExposure;
+    rideState.active = true;
+    state.cameraKey = 'ride';
+    transition.active = false;
+    controls.enabled = false;
+    keysDown.clear();
+    resetJoystick();
+    if (renderPass) renderPass.scene = rideScene.scene;
+    if (bloomPass) {
+      bloomPass.strength = 0.16;
+      bloomPass.threshold = 1.65;
+    }
+    camera.far = 520;
+    camera.updateProjectionMatrix();
+    document.body.classList.add('ride-mode');
+    rideScene.onEnter(character, camera);
+    syncHUD();
+    syncArQuickVote();
+    if (slowMode) {
+      renderer.render(rideScene.scene, camera);
+    }
+  }
+
+  function exitRideMode() {
+    if (!rideState.active) return;
+    rideState.active = false;
+    document.body.classList.remove('ride-mode');
+    if (rideScene) rideScene.onExit(character, scene);
+    if (renderPass) renderPass.scene = scene;
+    if (bloomPass) {
+      bloomPass.strength = 0.28;
+      bloomPass.threshold = 0.82;
+    }
+    camera.far = 140;
+    camera.updateProjectionMatrix();
+    renderer.toneMappingExposure = rideState.prevExposure;
+    controls.enabled = true;
+    state.shadowRefreshUntil = performance.now() * 0.001 + 1.5;
+    setCamera(rideState.prevCamKey || 'wide');
+    syncArQuickVote();
+    if (slowMode) requestRender({ instantLight: true, refreshShadows: true, forceScreens: true });
+  }
+
   function setCamera(key) {
     const preset = CAMERA_PRESETS[key];
     if (!preset) return;
+    if (key === 'ride') {
+      enterRideMode();
+      return;
+    }
+    if (rideState.active) {
+      rideState.prevCamKey = key;
+      exitRideMode();
+      return;
+    }
     state.cameraKey = key;
 
     let destPos = new THREE.Vector3(...preset.pos);
@@ -1243,6 +1318,7 @@ function init() {
   const btnArQuickPlay = document.getElementById('btn-ar-quick-play');
   const btnArQuickNext = document.getElementById('btn-ar-quick-next');
   const btnArQuickCinema = document.getElementById('btn-ar-quick-cinema');
+  const btnArQuickDrive = document.getElementById('btn-ar-quick-drive');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1274,7 +1350,11 @@ function init() {
   const btnMiniPlay = document.getElementById('btn-mini-play');
   const btnMiniNext = document.getElementById('btn-mini-next');
   const btnMiniCinema = document.getElementById('btn-mini-cinema');
+  const btnMiniDrive = document.getElementById('btn-mini-drive');
   const miniTransportTitle = document.getElementById('mini-transport-title');
+  const miniScrubEl = document.getElementById('mini-scrub');
+  const miniScrubFill = document.getElementById('mini-scrub-fill');
+  const btnRideExit = document.getElementById('btn-ride-exit');
   const compactCam = document.getElementById('compact-cam');
   const compactMood = document.getElementById('compact-mood');
   const compactPose = document.getElementById('compact-pose');
@@ -2293,6 +2373,10 @@ function init() {
     const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
     npProgressFill.style.width = `${pct.toFixed(1)}%`;
     npTimeEl.textContent = `${formatClock(cur)} / ${formatClock(dur)}`;
+    if (miniScrubFill) {
+      miniScrubFill.style.width = `${pct.toFixed(1)}%`;
+      if (miniScrubEl) miniScrubEl.setAttribute('aria-valuenow', String(Math.round(pct)));
+    }
     if (hvProgressFill && hvTimeEl) {
       if (ms.source === 'catalog') {
         hvProgressFill.style.width = `${pct.toFixed(1)}%`;
@@ -2814,6 +2898,12 @@ function init() {
       setCamera(state.cameraKey === 'cinematic' ? 'wide' : 'cinematic');
     });
   }
+  if (btnArQuickDrive) {
+    btnArQuickDrive.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      setCamera('ride');
+    });
+  }
   if (btnMiniPrev) btnMiniPrev.addEventListener('click', () => musicEngine.prevTrack());
   if (btnMiniPlay) btnMiniPlay.addEventListener('click', () => musicEngine.togglePlay());
   if (btnMiniNext) btnMiniNext.addEventListener('click', () => musicEngine.nextTrack());
@@ -2822,6 +2912,43 @@ function init() {
       e.currentTarget.blur();
       setCamera(state.cameraKey === 'cinematic' ? 'wide' : 'cinematic');
     });
+  }
+  if (btnMiniDrive) {
+    btnMiniDrive.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      setCamera('ride');
+    });
+  }
+  if (btnRideExit) {
+    btnRideExit.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      exitRideMode();
+    });
+  }
+  if (miniScrubEl) {
+    let scrubbing = false;
+    const seekFromEvent = (ev) => {
+      const rect = miniScrubEl.getBoundingClientRect();
+      if (!rect.width) return;
+      const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+      const ms = musicEngine.getState();
+      const dur = ms.duration || 0;
+      if (dur > 0) {
+        musicEngine.seekTo(frac * dur);
+        if (miniScrubFill) miniScrubFill.style.width = `${(frac * 100).toFixed(1)}%`;
+      }
+    };
+    miniScrubEl.addEventListener('pointerdown', (ev) => {
+      scrubbing = true;
+      miniScrubEl.setPointerCapture?.(ev.pointerId);
+      seekFromEvent(ev);
+    });
+    miniScrubEl.addEventListener('pointermove', (ev) => {
+      if (scrubbing) seekFromEvent(ev);
+    });
+    const endScrub = () => { scrubbing = false; };
+    miniScrubEl.addEventListener('pointerup', endScrub);
+    miniScrubEl.addEventListener('pointercancel', endScrub);
   }
 
   // Dedicated HV Lab Controls (accessible only inside HV Lab)
@@ -3198,6 +3325,24 @@ function init() {
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+    if (e.key === 'Escape' && rideState.active) {
+      e.preventDefault();
+      exitRideMode();
+      return;
+    }
+    if (rideState.active) {
+      if (lower === 'p') {
+        e.preventDefault();
+        btnPlay.click();
+      } else if (e.key === '[') {
+        e.preventDefault();
+        btnPrev.click();
+      } else if (e.key === ']') {
+        e.preventDefault();
+        btnNext.click();
+      }
+      return;
+    }
     if (e.key >= '1' && e.key <= String(keys.length)) {
       setCamera(keys[Number(e.key) - 1]);
     } else if (lower === 'c') {
@@ -3747,6 +3892,23 @@ function init() {
     const now = t0 * 0.001;
     const dt = Math.min(0.05, Math.max(0.001, now - lastTime));
     lastTime = now;
+
+    if (rideState.active && rideScene) {
+      const telemetry = musicEngine.getTelemetry(now);
+      character.update(dt, now, telemetry);
+      rideScene.update(dt, now, camera, character, telemetry, musicEngine.getState());
+      if (telemetry.activated && now - lastUiProgressSync > 0.16) {
+        lastUiProgressSync = now;
+        updateNowPlayingProgress(musicEngine.getState(), telemetry);
+      }
+      if (composer && !lowPowerRender) {
+        composer.render();
+      } else {
+        renderer.render(rideScene.scene, camera);
+      }
+      requestAnimationFrame(animate);
+      return;
+    }
 
     handleKeyboardWalk(dt);
 
