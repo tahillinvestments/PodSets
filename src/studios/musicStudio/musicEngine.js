@@ -209,6 +209,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   const blocked = new Map(); // id -> title
   const globalBlocked = new Map(); // id -> title
   let globalPicks = [];
+  let favoritesReady = false;
+  let candidateCacheReady = false;
   let arSyncToken = '';
   let syncStatus = 'idle'; // 'idle' | 'syncing' | 'synced' | 'error'
   let syncMessage = '';
@@ -299,7 +301,58 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     } catch (_) {}
   }
   function isBlocked(id) {
-    return blocked.has(id) || globalBlocked.has(id);
+    return Boolean(id) && (blocked.has(id) || globalBlocked.has(id));
+  }
+  function pruneBlockedState({ persist = true } = {}) {
+    const prevPicksLen = picks.length;
+    picks = picks.filter((p) => p && p.id && !isBlocked(p.id));
+    const picksChanged = picks.length !== prevPicksLen;
+
+    globalPicks = globalPicks.filter((p) => p && p.id && !isBlocked(p.id));
+    arNewPickIds = arNewPickIds.filter((id) => !isBlocked(id));
+    for (const id of [...picksShuffleRank.keys()]) {
+      if (isBlocked(id)) picksShuffleRank.delete(id);
+    }
+
+    let favoritesChanged = false;
+    if (favoritesReady) {
+      const prevFavLen = favorites.length;
+      favorites = favorites.filter((f) => f && f.id && !isBlocked(f.id));
+      favoritesChanged = favorites.length !== prevFavLen;
+      if (favoritesChanged) persistFavorites();
+    }
+
+    if (candidateCacheReady) {
+      candidateCache.forEach((list, k) => {
+        const filtered = list.filter((x) => x && x.id && !isBlocked(x.id));
+        if (filtered.length !== list.length) candidateCache.set(k, filtered);
+      });
+    }
+
+    let historyChanged = false;
+    if (Array.isArray(state.sessionHistory) && state.sessionHistory.length > 0) {
+      const nextHistory = [];
+      let nextIdx = state.historyIndex;
+      for (let i = 0; i < state.sessionHistory.length; i++) {
+        const item = state.sessionHistory[i];
+        if (item && item.id && !isBlocked(item.id)) {
+          nextHistory.push(item);
+        } else {
+          historyChanged = true;
+          if (i <= state.historyIndex) nextIdx--;
+        }
+      }
+      if (historyChanged) {
+        state.sessionHistory = nextHistory;
+        state.historyIndex = nextHistory.length > 0
+          ? Math.max(0, Math.min(nextHistory.length - 1, nextIdx))
+          : -1;
+        persistSession();
+      }
+    }
+
+    if (picksChanged && persist) persistCuration();
+    return { picksChanged, favoritesChanged, historyChanged };
   }
   function applyGlobalCuration(j) {
     if (!j || typeof j !== 'object') return false;
@@ -312,8 +365,13 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       });
     }
     if (Array.isArray(j.picks)) {
-      globalPicks = j.picks.filter((b) => b && b.id);
-      assignShuffledRanks(globalPicks);
+      globalPicks = j.picks.filter((b) => b && b.id && !isBlocked(b.id));
+    }
+    pruneBlockedState({ persist: true });
+    if (globalPicks.length) assignShuffledRanks(globalPicks);
+    if (!state.activated && !state.isPlaying && state.currentBeat && isBlocked(state.currentBeat.id)) {
+      state.currentBeat = state.sessionHistory[state.historyIndex] || null;
+      state.duration = state.currentBeat?.durationSeconds || 0;
     }
     emitChange();
     return true;
@@ -517,15 +575,25 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       emitChange(); // keeps playing, removes from filter list & unhighlights
       return true;
     }
+    const prevList = getQueueListForContext();
+    const prevQueueIdx = prevList ? prevList.findIndex((x) => x.id === b.id) : -1;
     blocked.set(b.id, b.title || '');
-    picks = picks.filter((p) => p.id !== b.id);
-    globalPicks = globalPicks.filter((p) => p.id !== b.id);
-    arNewPickIds = arNewPickIds.filter((id) => id !== b.id);
-    favorites = favorites.filter((f) => f.id !== b.id);
-    persistFavorites();
+    pruneBlockedState({ persist: false });
     persistCuration();
     scheduleCurationSync();
-    candidateCache.forEach((list, k) => candidateCache.set(k, list.filter((x) => x.id !== b.id)));
+    if (prevQueueIdx >= 0 && (state.queueContext === 'picks' || state.queueContext === 'favorites')) {
+      const updatedList = getQueueListForContext() || [];
+      if (updatedList.length === 0) {
+        state.currentBeat = null;
+        state.isLoading = false;
+        state.isPlaying = false;
+        state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+        emitChange();
+        return true;
+      }
+      playFavorite(updatedList[prevQueueIdx % updatedList.length].id, state.queueContext);
+      return true;
+    }
     nextTrack(); // skip
     return true;
   }
@@ -566,6 +634,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   } catch (_) {}
 
   // Backfill any previously thumbs-upped picks into favorites (skipping blocked).
+  favoritesReady = true;
   {
     let favChanged = false;
     for (const p of picks) {
@@ -575,6 +644,11 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       }
     }
     if (favChanged) persistFavorites();
+  }
+  pruneBlockedState({ persist: true });
+  if (state.currentBeat && isBlocked(state.currentBeat.id)) {
+    state.currentBeat = state.sessionHistory[state.historyIndex] || null;
+    state.duration = state.currentBeat?.durationSeconds || 0;
   }
 
   function persistFavorites() {
@@ -626,7 +700,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     const primaryList = resolvedContext === 'picks' ? getEditorPicks() : favorites;
     const secondaryList = resolvedContext === 'picks' ? favorites : getEditorPicks();
     const fav = primaryList.find((b) => b.id === id) || secondaryList.find((b) => b.id === id);
-    if (!fav) return;
+    if (!fav || isBlocked(fav.id)) return;
     state.queueContext = resolvedContext;
     state.source = 'youmix';
     if (!state.activated) state.activated = true;
@@ -864,6 +938,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   // 2. SIMPLIFIED YOU-MIX INSTRUMENTAL BEATS ENGINE + YOUTUBE IFRAME API
   // ---------------------------------------------------------------------------
   const candidateCache = new Map(); // `${genre}:${bpm}` -> Array<beat>
+  candidateCacheReady = true;
   let ytApiReady = false;
   let ytApiLoading = false;
   let ytPlayer = null;
@@ -1702,14 +1777,15 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         playFavorite(activeList[nextIdx].id, state.queueContext);
         return;
       }
-      if (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
+      while (state.historyIndex >= 0 && state.historyIndex < state.sessionHistory.length - 1) {
         state.historyIndex++;
         const beat = state.sessionHistory[state.historyIndex];
+        if (!beat || isBlocked(beat.id)) continue;
         persistSession();
         applyYouMixBeat(beat, true);
-      } else {
-        loadRandomYouMixBeat(true);
+        return;
       }
+      loadRandomYouMixBeat(true);
     }
   }
 
@@ -1739,12 +1815,17 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         }
         return;
       }
-      if (state.historyIndex > 0 && state.sessionHistory[state.historyIndex - 1]) {
+      let playedPrev = false;
+      while (state.historyIndex > 0) {
         state.historyIndex--;
         const beat = state.sessionHistory[state.historyIndex];
+        if (!beat || isBlocked(beat.id)) continue;
         persistSession();
         applyYouMixBeat(beat, true);
-      } else if (state.currentBeat) {
+        playedPrev = true;
+        break;
+      }
+      if (!playedPrev && state.currentBeat) {
         // Restart current beat if already at index 0
         seekTo(0);
       }

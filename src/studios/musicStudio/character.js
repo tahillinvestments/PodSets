@@ -1802,14 +1802,15 @@ function buildTroyRig(sharedMats) {
     envMapIntensity: 1.55,
   });
   const aviatorLensMat = new THREE.MeshPhysicalMaterial({
-    map: createAviatorLensTexture(),
-    transparent: true,
-    opacity: 0.90,
-    roughness: 0.05,
-    metalness: 0.28,
+    color: 0x050507,
+    transparent: false,
+    opacity: 1.0,
+    depthWrite: true,
+    roughness: 0.10,
+    metalness: 0.45,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.6,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 0.95,
     side: THREE.DoubleSide,
   });
   const nosePadMat = new THREE.MeshPhysicalMaterial({
@@ -3502,6 +3503,22 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     if (obj.isMesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      // Prevent SkinnedMesh rest-pose bounding spheres from frustum-culling seated accessories (e.g. HV_DarkLenses!)
+      obj.frustumCulled = false;
+      if (obj.name && obj.name.includes('DarkLenses') && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          m.transparent = false;
+          m.opacity = 1.0;
+          m.depthWrite = true;
+          m.side = THREE.DoubleSide;
+          if (m.color) m.color.setHex(0x040406);
+          if ('metalness' in m) m.metalness = 0.28;
+          if ('roughness' in m) m.roughness = 0.12;
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.80;
+          m.needsUpdate = true;
+        }
+      }
     }
   });
 
@@ -4437,7 +4454,6 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         }
         const preJoints = [
           pelvis, spine, head,
-          leftArm.shoulder, leftArm.elbow, leftArm.hand,
           rightArm.shoulder, rightArm.elbow, rightArm.hand,
           leftLeg.hip, leftLeg.knee, leftLeg.foot,
           rightLeg.hip, rightLeg.knee, rightLeg.foot,
@@ -4449,6 +4465,21 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
           qChar.setFromEuler(j.rotation);
           qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
           j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+        }
+        // Reset left arm joints cleanly to rest pose before 2-bone IK so stale studio Euler rotations
+        // never twist the shirt sleeve or pinch the elbow!
+        for (const j of [leftArm.shoulder, leftArm.elbow, leftArm.hand]) {
+          if (j?.userData?.restQuat) {
+            j.quaternion.copy(j.userData.restQuat);
+          } else if (j) {
+            j.rotation.set(0, 0, 0);
+          }
+        }
+      } else {
+        // Keep procedural left arm clean before IK as well
+        for (const j of [leftArm.shoulder, leftArm.elbow, leftArm.hand]) {
+          if (j?.userData?.restQuat) j.quaternion.copy(j.userData.restQuat);
+          else if (j) j.rotation.set(0, 0, 0);
         }
       }
 
@@ -4471,9 +4502,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         rimUpW.copy(gInfo.up).normalize();
         rimFwdW.copy(gInfo.forward).normalize();
       } else {
-        // Exact Camaro fallback relative to character root (driverSeatMount at -0.37, 0, 0.16, rotY = PI)
+        // Exact Camaro fallback relative to character root (driverSeatMount at -0.37, 0, 0.245, rotY = PI)
         const wheelRoll = -steer * 0.55;
-        const localHub = new THREE.Vector3(0, 0.74, 0.365);
+        const localHub = new THREE.Vector3(0, 0.725, 0.375);
         const tilt = 0.22; // top rim tilts slightly toward windshield (+Z char)
         const rimR = 0.162;
         const rx = -Math.sin(wheelRoll) * rimR;
@@ -4525,8 +4556,8 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       const d = THREE.MathUtils.clamp(rawDist, Math.abs(L1 - L2) + 0.008, L1 + L2 - 0.006);
       const dirST = toT.normalize();
 
-      // Natural driver elbow pole vector: outward to character's LEFT (+X char), DOWN (-Y char), slightly back (-Z char)
-      const poleW = new THREE.Vector3(0.68, -0.56, -0.22).applyQuaternion(qRootW).normalize();
+      // Natural driver elbow pole vector: gently down & slightly outward/back so sleeve stays smooth (zero candy-wrapper pinch!)
+      const poleW = new THREE.Vector3(0.44, -0.78, -0.20).applyQuaternion(qRootW).normalize();
       const polePerp = poleW.clone().addScaledVector(dirST, -poleW.dot(dirST));
       if (polePerp.lengthSq() < 1e-6) polePerp.set(1, -1, 0).applyQuaternion(qRootW);
       polePerp.normalize();
@@ -4595,14 +4626,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       if (leftArm.hand.parent) {
         const pQW = new THREE.Quaternion();
         leftArm.hand.parent.getWorldQuaternion(pQW);
-        // For GLB, restWorldQuat is in character space when root is at identity; map cleanly via parent world quat!
-        if (activeRig.isGlb && leftArm.hand.userData.invRestWorldQuat) {
-          const qLocalFromRest = leftArm.hand.userData.invRestWorldQuat
-            .clone()
-            .multiply(qCharDelta)
-            .multiply(leftArm.hand.userData.restWorldQuat);
-          leftArm.hand.quaternion.copy(qRestLocalHand).multiply(qLocalFromRest);
-          // Override with world-space target so forearm IK twist never rotates the palm off the rim!
+        if (activeRig.isGlb && leftArm.hand.userData.restWorldQuat) {
           const qHandTargetW = qRootW.clone().multiply(qCharDelta).multiply(leftArm.hand.userData.restWorldQuat);
           leftArm.hand.quaternion.copy(pQW.invert().multiply(qHandTargetW));
         } else {

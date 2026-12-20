@@ -420,15 +420,15 @@ function renderStudioHtml(studio, bundledJs) {
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: rgba(10, 12, 16, 0.34);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.28);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(10, 12, 16, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.24), 0 6px 20px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     transition: border-color 0.2s ease, background 0.2s ease;
   }
   .vjoy.active .vjoy-ring {
-    background: rgba(10, 12, 16, 0.46);
+    background: rgba(10, 12, 16, 0.34);
     border-color: rgba(56, 217, 245, 0.42);
   }
   .vjoy-tick {
@@ -459,9 +459,9 @@ function renderStudioHtml(studio, bundledJs) {
     height: 44px;
     margin: -22px 0 0 -22px;
     border-radius: 50%;
-    background: rgba(236, 231, 223, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    background: rgba(236, 231, 223, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.20);
     pointer-events: none;
     transform: translate3d(0, 0, 0);
     transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
@@ -469,8 +469,8 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .vjoy.active .vjoy-knob {
     transition: background 0.15s ease, border-color 0.15s ease;
-    background: rgba(56, 217, 245, 0.28);
-    border-color: rgba(56, 217, 245, 0.78);
+    background: rgba(56, 217, 245, 0.22);
+    border-color: rgba(56, 217, 245, 0.72);
   }
   .vjoy-hint {
     position: absolute;
@@ -892,9 +892,9 @@ function renderStudioHtml(studio, bundledJs) {
     border-radius: 12px;
     /* No backdrop-filter: blurring the live WebGL canvas every frame starves the GPU/main thread
        and causes audio (YouTube stream) rebuffering, worse the larger the panel is. */
-    background: rgba(11, 13, 18, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    background: rgba(11, 13, 18, 0.99);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
     contain: layout paint;
     z-index: 22;
     overflow: hidden;
@@ -906,8 +906,8 @@ function renderStudioHtml(studio, bundledJs) {
     align-items: center;
     justify-content: space-between;
     padding: 11px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(16, 20, 27, 0.85);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(16, 20, 27, 0.98);
   }
   .cp-title-wrap { display: flex; align-items: center; gap: 8px; }
   .cp-led {
@@ -968,8 +968,8 @@ function renderStudioHtml(studio, bundledJs) {
 
   .cp-now {
     padding: 11px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(8, 10, 14, 0.55);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(8, 10, 14, 0.94);
   }
   .cp-np-top {
     display: flex;
@@ -1566,9 +1566,9 @@ function renderStudioHtml(studio, bundledJs) {
     display: none;
     flex-direction: column;
     border-radius: 12px;
-    background: rgba(11, 13, 18, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    background: rgba(11, 13, 18, 0.99);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
     z-index: 23;
     overflow: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease;
@@ -2217,7 +2217,7 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
     <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
-    <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2.2-4.4A2 2 0 0 0 15 6.5H9a2 2 0 0 0-1.8 1.1L5 12v5z"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/><path d="M3 14h2m14 0h2"/></svg></button>
+    <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
   </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
@@ -2226,7 +2226,7 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-play" class="ar-quick-btn icon" type="button" title="Play" aria-label="Play">&#9654;</button>
       <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
       <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
-      <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2.2-4.4A2 2 0 0 0 15 6.5H9a2 2 0 0 0-1.8 1.1L5 12v5z"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/><path d="M3 14h2m14 0h2"/></svg></button>
+      <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
     </div>
     <div id="mini-scrub" class="mini-scrub" role="slider" aria-label="Seek track position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

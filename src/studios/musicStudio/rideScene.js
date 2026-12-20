@@ -175,7 +175,7 @@ const RIDE_SHOTS = [
       const microX = Math.sin(now * 0.9) * 0.006;
       const microY = Math.sin(now * 1.4) * 0.004;
       const driftX = THREE.MathUtils.lerp(-0.010, 0.014, t) + microX + steer * 0.035;
-      const pos = new THREE.Vector3(-0.33 + driftX, 1.045 + microY, 0.28);
+      const pos = new THREE.Vector3(-0.33 + driftX, 1.045 + microY, 0.365);
       const target = new THREE.Vector3(
         -0.16 + steer * 1.35 + Math.sin(t * Math.PI) * 0.04 + sway * 0.20,
         0.79 + Math.sin(now * 0.65) * 0.009,
@@ -212,12 +212,12 @@ const RIDE_SHOTS = [
       const pos = new THREE.Vector3(
         THREE.MathUtils.lerp(0.56, 0.44, t),
         THREE.MathUtils.lerp(1.00, 1.04, t) + Math.sin(now * 1.1) * 0.005,
-        THREE.MathUtils.lerp(0.28, -0.18, t)
+        THREE.MathUtils.lerp(0.365, -0.095, t)
       );
       const target = new THREE.Vector3(
         -0.42,
         THREE.MathUtils.lerp(0.96, 0.92, t),
-        THREE.MathUtils.lerp(0.04, -0.35, t)
+        THREE.MathUtils.lerp(0.125, -0.265, t)
       );
       return { pos, target };
     },
@@ -318,7 +318,7 @@ const RIDE_SHOTS = [
       const pos = new THREE.Vector3(
         THREE.MathUtils.lerp(-0.18, -0.34, t),
         THREE.MathUtils.lerp(0.96, 1.00, t) + Math.sin(now * 1.2) * 0.004,
-        THREE.MathUtils.lerp(0.14, 0.02, t)
+        THREE.MathUtils.lerp(0.24, 0.12, t)
       );
       const target = new THREE.Vector3(
         -0.36 + steer * 0.35,
@@ -1007,101 +1007,138 @@ function createPanoramicDashDisplay() {
   }
 
   function drawAudioWavePanel(time, telemetry, title, bpm) {
+    // Combined panoramic media module: track info on top, live moving EQ below
     const x0 = 738;
-    const w = 365;
-    const midY = 148;
+    const y0 = 28;
+    const w = 756;
+    const h = 200;
+    const padX = 22;
 
-    // Subtle baseline & scale grid lines
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fillStyle = 'rgba(14, 19, 28, 0.90)';
+    ctx.strokeStyle = 'rgba(195, 212, 232, 0.20)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x0, y0, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    const playing = Boolean(telemetry?.playing);
+    const rms = playing ? telemetry.rms || 0.32 : 0.22;
+
+    // ── Top half: HV emblem + status/BPM + full-width track title ──
+    const badgeX = x0 + padX;
+    const badgeY = y0 + 18;
+    const badgeSize = 58;
+    const artGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeSize, badgeY + badgeSize);
+    artGrad.addColorStop(0, '#1e2736');
+    artGrad.addColorStop(1, '#0d121a');
+    ctx.fillStyle = artGrad;
+    ctx.strokeStyle = '#c8a951';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c8a951';
+    ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('HV', badgeX + badgeSize / 2, badgeY + 37);
+
+    const textX = badgeX + badgeSize + 18;
+    const metaRight = x0 + w - padX;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = playing ? '#38d9f5' : '#8ea2bc';
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    ctx.fillText(playing ? 'STUDIO AUDIO · PLAYING' : 'STUDIO AUDIO · STANDBY', textX, badgeY + 19);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffb83a';
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    ctx.fillText(bpm ? `${bpm} BPM  ·  STEREO HI-RES` : 'HV-69 SOUND SYSTEM', metaRight, badgeY + 19);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f3f6fb';
+    ctx.font = '700 24px "Helvetica Neue", Arial, sans-serif';
+    const rawTitle = String(title || '∞ Beats — Night Highway').trim();
+    const maxTitleW = w - padX * 2 - badgeSize - 18;
+    let displayTitle = rawTitle;
+    if (ctx.measureText(displayTitle).width > maxTitleW) {
+      while (displayTitle.length > 4 && ctx.measureText(displayTitle + '…').width > maxTitleW) {
+        displayTitle = displayTitle.slice(0, -1);
+      }
+      displayTitle = displayTitle.trimEnd() + '…';
+    }
+    ctx.fillText(displayTitle, textX, badgeY + 50);
+
+    // Hairline divider separating track info from live EQ visualizer
+    const eqTop = y0 + 94;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
-    for (const gy of [-48, -16, 16, 46]) {
+    ctx.beginPath();
+    ctx.moveTo(x0 + padX, eqTop);
+    ctx.lineTo(x0 + w - padX, eqTop);
+    ctx.stroke();
+
+    // ── Bottom half: full-width moving EQ wave ribbons + crisp bar spectrum ──
+    const eqX = x0 + padX;
+    const eqW = w - padX * 2;
+    const eqBaseY = y0 + h - 18;
+    const eqMaxH = eqBaseY - (eqTop + 10);
+
+    // Subtle horizontal reference grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (const frac of [0.33, 0.66]) {
+      const gy = eqBaseY - eqMaxH * frac;
       ctx.beginPath();
-      ctx.moveTo(x0, midY + gy);
-      ctx.lineTo(x0 + w, midY + gy);
+      ctx.moveTo(eqX, gy);
+      ctx.lineTo(eqX + eqW, gy);
       ctx.stroke();
     }
 
-    // Refined restrained audio spectrum ribbons (live audio-driven)
-    const playing = Boolean(telemetry?.playing);
-    const rms = playing ? telemetry.rms || 0.32 : 0.24;
+    // Layered smooth audio spectrum ribbons across the full module width
     const layers = [
-      { col: 'rgba(58, 122, 255, 0.34)', stroke: '#6aa8ff', phase: 0.0, amp: 66 },
-      { col: 'rgba(56, 217, 245, 0.28)', stroke: '#4ce4ff', phase: 1.4, amp: 78 },
-      { col: 'rgba(255, 184, 58, 0.20)', stroke: '#ffc24c', phase: 2.8, amp: 40 },
+      { col: 'rgba(58, 122, 255, 0.28)', stroke: '#6aa8ff', phase: 0.0, amp: 52 },
+      { col: 'rgba(56, 217, 245, 0.24)', stroke: '#4ce4ff', phase: 1.4, amp: 60 },
+      { col: 'rgba(255, 184, 58, 0.16)', stroke: '#ffc24c', phase: 2.8, amp: 34 },
     ];
     for (const lay of layers) {
       ctx.beginPath();
-      ctx.moveTo(x0, midY + 46);
-      const pts = 32;
+      ctx.moveTo(eqX, eqBaseY);
+      const pts = 48;
       for (let i = 0; i <= pts; i++) {
         const frac = i / pts;
-        const px = x0 + frac * w;
+        const px = eqX + frac * eqW;
         const env = Math.sin(frac * Math.PI);
         const bandIdx = Math.min(23, Math.floor(frac * 24));
         const band = playing && telemetry?.bands24
           ? telemetry.bands24[bandIdx] || 0
           : 0.16 * Math.sin(frac * 9.0 + time * 1.4) + 0.16;
         const wave =
-          Math.sin(frac * 7.5 + time * 2.2 + lay.phase) * 0.42 +
-          Math.cos(frac * 13.0 - time * 1.6 + lay.phase) * 0.24;
-        const h = env * (20 + (rms * 0.6 + band * 0.8) * lay.amp) * (0.72 + 0.28 * wave);
-        ctx.lineTo(px, midY + 46 - Math.max(4, h));
+          Math.sin(frac * 8.0 + time * 2.2 + lay.phase) * 0.40 +
+          Math.cos(frac * 14.0 - time * 1.6 + lay.phase) * 0.22;
+        const rh = env * (12 + (rms * 0.55 + band * 0.78) * lay.amp) * (0.72 + 0.28 * wave);
+        ctx.lineTo(px, eqBaseY - Math.max(3, Math.min(eqMaxH, rh)));
       }
-      ctx.lineTo(x0 + w, midY + 46);
+      ctx.lineTo(eqX + eqW, eqBaseY);
       ctx.closePath();
       ctx.fillStyle = lay.col;
       ctx.fill();
       ctx.strokeStyle = lay.stroke;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.75;
       ctx.stroke();
     }
 
-    // Minimalist glass Now-Playing card on right side
-    const cx0 = 1126;
-    const cw = 368;
-    const cy0 = 32;
-    const ch = 192;
-    ctx.fillStyle = 'rgba(14, 19, 28, 0.88)';
-    ctx.strokeStyle = 'rgba(195, 212, 232, 0.18)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, cx0, cy0, cw, ch, 14);
-    ctx.fill();
-    ctx.stroke();
-
-    // Brushed metallic emblem tile
-    const artGrad = ctx.createLinearGradient(cx0 + 20, cy0 + 20, cx0 + 80, cy0 + 80);
-    artGrad.addColorStop(0, '#1e2736');
-    artGrad.addColorStop(1, '#0d121a');
-    ctx.fillStyle = artGrad;
-    ctx.strokeStyle = '#c8a951';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, cx0 + 20, cy0 + 22, 60, 60, 10);
-    ctx.fill();
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#c8a951';
-    ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('HV', cx0 + 50, cy0 + 60);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = playing ? '#38d9f5' : '#8ea2bc';
-    ctx.font = '700 12px ui-monospace, Menlo, monospace';
-    ctx.fillText(playing ? 'STUDIO AUDIO · PLAYING' : 'STUDIO AUDIO · STANDBY', cx0 + 96, cy0 + 44);
-    ctx.fillStyle = '#ffb83a';
-    ctx.font = '700 13px ui-monospace, Menlo, monospace';
-    ctx.fillText(bpm ? `${bpm} BPM  ·  STEREO HI-RES` : 'HV-69 SOUND SYSTEM', cx0 + 96, cy0 + 68);
-
-    ctx.fillStyle = '#f3f6fb';
-    ctx.font = '700 24px "Helvetica Neue", Arial, sans-serif';
-    const clean = (title || '∞ Beats — Night Highway').slice(0, 26);
-    ctx.fillText(clean, cx0 + 20, cy0 + 122);
-
-    // Subtle crisp EQ bars
-    for (let i = 0; i < 20; i++) {
-      const bv = playing && telemetry?.bands24 ? telemetry.bands24[(i * 2) % 24] || 0.14 : 0.10 + 0.06 * Math.sin(time * 2 + i);
-      const bh = Math.max(4, Math.min(32, bv * 32));
-      ctx.fillStyle = i % 4 === 0 ? '#ffb83a' : '#38d9f5';
-      roundRect(ctx, cx0 + 20 + i * 16.5, cy0 + 174 - bh, 10, bh, 2.5);
+    // Crisp full-width segmented EQ bars along the baseline
+    const barCount = 40;
+    const step = eqW / barCount;
+    const barW = Math.max(6, step - 6);
+    for (let i = 0; i < barCount; i++) {
+      const bandIdx = Math.floor((i / barCount) * 24) % 24;
+      const bv = playing && telemetry?.bands24
+        ? telemetry.bands24[bandIdx] || 0.10
+        : 0.10 + 0.06 * Math.sin(time * 2.1 + i * 0.45);
+      const bh = Math.max(4, Math.min(eqMaxH * 0.72, bv * (eqMaxH * 0.72)));
+      ctx.fillStyle = i % 5 === 0 ? '#ffb83a' : '#38d9f5';
+      roundRect(ctx, eqX + i * step + 1, eqBaseY - bh, barW, bh, 2.5);
       ctx.fill();
     }
   }
@@ -2667,7 +2704,7 @@ export function createRideScene(renderer) {
         nextGroup.add(carObj.dashGlowLight);
 
         const nextMount = new THREE.Group();
-        nextMount.position.set(-0.37, 0.0, 0.16);
+        nextMount.position.set(-0.37, 0.0, 0.245);
         nextMount.rotation.y = Math.PI;
         nextGroup.add(nextMount);
 
@@ -2992,7 +3029,7 @@ export function createRideScene(renderer) {
     if (now - state.lastDashUpdate > 0.08) {
       state.lastDashUpdate = now;
       const mph = speed * 2.237;
-      const rpmK = 3.1 + Math.sin(now * 0.15) * 0.45 + beatPulse * 0.25;
+      const rpmK = 3.1 + Math.sin(now * 0.15) * 0.42 + Math.sin(now * 0.37) * 0.14 + Math.sin(now * 0.83) * 0.05;
       const title =
         musicState?.source === 'catalog'
           ? musicState.catalogTrack?.title || 'HV Lab'
