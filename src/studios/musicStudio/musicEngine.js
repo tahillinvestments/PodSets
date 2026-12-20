@@ -530,6 +530,33 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     return [...arAdded, ...shuffled];
   }
 
+  function advanceAfterTrackRemoval(prevQueueIdx, { removedCurrentAtZero = false } = {}) {
+    if (state.queueContext === 'picks' || state.queueContext === 'favorites') {
+      const updatedList = getQueueListForContext() || [];
+      if (updatedList.length === 0) {
+        state.currentBeat = null;
+        state.isLoading = false;
+        state.isPlaying = false;
+        state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
+        emitChange();
+        return;
+      }
+      if (prevQueueIdx >= 0) {
+        playFavorite(updatedList[prevQueueIdx % updatedList.length].id, state.queueContext);
+        return;
+      }
+    } else if (removedCurrentAtZero && state.sessionHistory.length > 0) {
+      const head = state.sessionHistory[0];
+      if (head && !isBlocked(head.id)) {
+        state.historyIndex = 0;
+        persistSession();
+        applyYouMixBeat(head, true);
+        return;
+      }
+    }
+    nextTrack();
+  }
+
   function arThumbsUp() {
     const b = state.currentBeat;
     if (!b || state.source !== 'youmix') return false;
@@ -537,6 +564,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       !isBlocked(b.id) &&
       (picks.some((p) => p.id === b.id) || globalPicks.some((p) => p.id === b.id));
     if (isCurrentlyPick) {
+      const prevList = getQueueListForContext();
+      const prevQueueIdx = prevList ? prevList.findIndex((x) => x.id === b.id) : -1;
       picks = picks.filter((p) => p.id !== b.id);
       globalPicks = globalPicks.filter((p) => p.id !== b.id);
       arNewPickIds = arNewPickIds.filter((id) => id !== b.id);
@@ -544,7 +573,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       persistFavorites();
       persistCuration();
       scheduleCurationSync();
-      emitChange(); // keeps playing, unhighlights
+      advanceAfterTrackRemoval(prevQueueIdx);
       return true;
     }
     if (blocked.has(b.id)) blocked.delete(b.id);
@@ -577,24 +606,15 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     }
     const prevList = getQueueListForContext();
     const prevQueueIdx = prevList ? prevList.findIndex((x) => x.id === b.id) : -1;
+    const removedCurrentAtZero =
+      state.queueContext === 'youmix' &&
+      state.historyIndex === 0 &&
+      state.sessionHistory[0]?.id === b.id;
     blocked.set(b.id, b.title || '');
     pruneBlockedState({ persist: false });
     persistCuration();
     scheduleCurationSync();
-    if (prevQueueIdx >= 0 && (state.queueContext === 'picks' || state.queueContext === 'favorites')) {
-      const updatedList = getQueueListForContext() || [];
-      if (updatedList.length === 0) {
-        state.currentBeat = null;
-        state.isLoading = false;
-        state.isPlaying = false;
-        state.error = state.queueContext === 'favorites' ? 'No favorites saved yet' : "No Editor's Picks available";
-        emitChange();
-        return true;
-      }
-      playFavorite(updatedList[prevQueueIdx % updatedList.length].id, state.queueContext);
-      return true;
-    }
-    nextTrack(); // skip
+    advanceAfterTrackRemoval(prevQueueIdx, { removedCurrentAtZero });
     return true;
   }
   function removePick(id) {
