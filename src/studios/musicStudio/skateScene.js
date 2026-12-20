@@ -2326,6 +2326,36 @@ export function createSkateScene(renderer) {
   dracoLoader.setDecoderPath('./draco/');
   gltfLoader.setDRACOLoader(dracoLoader);
 
+  function buildNpcShoeFreeIndex(mesh, cutHeight = 0.132) {
+    const geo = mesh?.geometry;
+    const pos = geo?.attributes?.position;
+    if (!geo || !pos) return null;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (maxY - minY < 1.2) return null;
+    const cutoff = minY + cutHeight;
+    const idxAttr = geo.index;
+    const count = idxAttr ? idxAttr.count : pos.count;
+    const kept = [];
+    for (let i = 0; i < count; i += 3) {
+      const a = idxAttr ? idxAttr.getX(i) : i;
+      const b = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+      const c = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+      if (pos.getY(a) < cutoff && pos.getY(b) < cutoff && pos.getY(c) < cutoff) {
+        continue;
+      }
+      kept.push(a, b, c);
+    }
+    if (kept.length === 0 || kept.length === count) return null;
+    const arr = pos.count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept);
+    return new THREE.BufferAttribute(arr, 1);
+  }
+
   function upgradeNpcSkaterToGlb(targetSk, glbCfg) {
     gltfLoader.load(
       glbCfg.url,
@@ -2337,6 +2367,9 @@ export function createSkateScene(renderer) {
             obj.castShadow = true;
             obj.receiveShadow = true;
             obj.frustumCulled = false;
+            // Trim original GLB sneakers below ankle cuff so they NEVER poke out of the quad skates!
+            const trimmedIdx = buildNpcShoeFreeIndex(obj, 0.132);
+            if (trimmedIdx) obj.geometry.setIndex(trimmedIdx);
           }
         });
 
