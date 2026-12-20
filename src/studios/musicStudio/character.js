@@ -4389,16 +4389,16 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         pendantGroup.rotation.x = (0.04 + pulse * 0.085) * m;
       }
 
-      // Legs tucked forward cleanly inside the low Camaro footwell (zero floorpan bleed!)
-      leftLeg.hip.rotation.x = -1.68;
+      // Legs angled naturally toward pedals, raised cleanly above Cabin_Floor (y>=0.225) so heels never bleed under the rocker panel!
+      leftLeg.hip.rotation.x = -1.72;
       leftLeg.hip.rotation.z = 0.08;
-      leftLeg.knee.rotation.x = 0.62;
-      leftLeg.foot.rotation.x = -0.22;
+      leftLeg.knee.rotation.x = 0.18;
+      leftLeg.foot.rotation.x = 0.0;
 
-      rightLeg.hip.rotation.x = -1.64;
+      rightLeg.hip.rotation.x = -1.68;
       rightLeg.hip.rotation.z = -0.07;
-      rightLeg.knee.rotation.x = 0.56;
-      rightLeg.foot.rotation.x = -0.14 - Math.max(0, beat) * 0.06 * m;
+      rightLeg.knee.rotation.x = 0.16;
+      rightLeg.foot.rotation.x = 0.02 - Math.max(0, beat) * 0.04 * m;
 
       // Curl fingers cleanly into a natural C-wrap steering wheel grip (GLB morph + procedural fingers!)
       if (activeRig.gripMorphMeshes?.length) {

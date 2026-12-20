@@ -950,6 +950,29 @@ function init() {
     }
   }
 
+  let rideIdleTimer = null;
+  function clearRideIdleTimer() {
+    if (rideIdleTimer !== null) {
+      clearTimeout(rideIdleTimer);
+      rideIdleTimer = null;
+    }
+  }
+  function wakeRideQuickMenu() {
+    if (!rideState.active) return;
+    document.body.classList.remove('ride-ui-idle');
+    clearRideIdleTimer();
+    rideIdleTimer = setTimeout(() => {
+      if (rideState.active) {
+        document.body.classList.add('ride-ui-idle');
+      }
+    }, 8000);
+  }
+  function onRideUserActivity() {
+    if (!rideState.active) return;
+    wakeRideQuickMenu();
+  }
+  const RIDE_WAKE_EVENTS = ['pointerdown', 'touchstart', 'pointermove', 'keydown'];
+
   function enterRideMode() {
     if (rideState.active) return;
     if (!rideScene) {
@@ -971,6 +994,10 @@ function init() {
     camera.far = 520;
     camera.updateProjectionMatrix();
     document.body.classList.add('ride-mode');
+    for (const ev of RIDE_WAKE_EVENTS) {
+      window.addEventListener(ev, onRideUserActivity, { passive: true });
+    }
+    wakeRideQuickMenu();
     rideScene.onEnter(character, camera);
     syncHUD();
     syncArQuickVote();
@@ -982,6 +1009,11 @@ function init() {
   function exitRideMode() {
     if (!rideState.active) return;
     rideState.active = false;
+    clearRideIdleTimer();
+    document.body.classList.remove('ride-ui-idle');
+    for (const ev of RIDE_WAKE_EVENTS) {
+      window.removeEventListener(ev, onRideUserActivity);
+    }
     document.body.classList.remove('ride-mode');
     if (rideScene) rideScene.onExit(character, scene);
     if (renderPass) renderPass.scene = scene;

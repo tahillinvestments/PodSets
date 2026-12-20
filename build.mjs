@@ -380,10 +380,33 @@ function renderStudioHtml(studio, bundledJs) {
     pointer-events: auto !important;
     transform: translateX(-50%) translateY(0) !important;
     bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
+    transition: opacity 0.24s ease, transform 0.24s ease !important;
   }
   body.ride-mode .ar-quick-vote.open {
     display: flex !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateX(-50%) translateY(0) !important;
     bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
+    transition: opacity 0.24s ease, transform 0.24s ease !important;
+  }
+  body.ride-mode .ride-exit-btn {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 0.24s ease, background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+  }
+  /* Auto-fade quick menu & exit pill after 8s idle in Drive mode; tap/move wakes them back up */
+  body.ride-mode.ride-ui-idle .mini-transport.open,
+  body.ride-mode.ride-ui-idle .ar-quick-vote.open {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateX(-50%) translateY(8px) !important;
+    transition: opacity 0.65s ease, transform 0.65s ease !important;
+  }
+  body.ride-mode.ride-ui-idle .ride-exit-btn {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 0.65s ease !important;
   }
   body.ride-mode #btn-mini-cinema,
   body.ride-mode #btn-ar-quick-cinema,
