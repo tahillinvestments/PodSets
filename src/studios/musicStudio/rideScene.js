@@ -829,7 +829,7 @@ function createHeadUnitScreen() {
   return { tex, update };
 }
 
-// Edge-to-Edge Pill-Shaped Panoramic OLED Dashboard Display (1536x256, reference-inspired!)
+// Edge-to-Edge Pill-Shaped Panoramic OLED Dashboard Display (1536x256, luxury restomod cluster)
 function createPanoramicDashDisplay() {
   const c = document.createElement('canvas');
   c.width = 1536;
@@ -840,157 +840,194 @@ function createPanoramicDashDisplay() {
   tex.anisotropy = 8;
   tex.flipY = false;
 
-  function drawSegmentedRing(cx, cy, r, frac, valueStr, unitStr, subStr, colorA, colorB) {
-    // Outer faint halo ring
-    ctx.strokeStyle = 'rgba(56, 217, 245, 0.14)';
-    ctx.lineWidth = 14;
+  function drawSegmentedRing(cx, cy, r, frac, valueStr, unitStr, subStr, colorA, colorB, isTach = false) {
+    // Deep recessed dial face gradient
+    const dialBg = ctx.createRadialGradient(cx, cy - 8, 8, cx, cy, r + 14);
+    dialBg.addColorStop(0, 'rgba(18, 28, 46, 0.72)');
+    dialBg.addColorStop(0.75, 'rgba(6, 10, 18, 0.90)');
+    dialBg.addColorStop(1, 'rgba(2, 4, 8, 0.98)');
+    ctx.fillStyle = dialBg;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.arc(cx, cy, r + 12, 0, Math.PI * 2);
+    ctx.fill();
 
-    // 32 radial tick segments around ring
-    const segs = 32;
-    const startA = Math.PI * 0.72;
-    const sweepA = Math.PI * 1.56;
-    const filled = Math.round(THREE.MathUtils.clamp(frac, 0.05, 1) * segs);
-    for (let i = 0; i < segs; i++) {
-      const a0 = startA + (i / segs) * sweepA;
-      const a1 = a0 + (sweepA / segs) * 0.72;
-      const active = i <= filled;
-      ctx.strokeStyle = active
-        ? i > segs * 0.78
-          ? '#ff9f38'
-          : i > segs * 0.45
-          ? colorB
-          : colorA
-        : 'rgba(120, 155, 195, 0.18)';
-      ctx.lineWidth = active ? 11 : 7;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, a0, a1);
-      ctx.stroke();
-    }
-
-    // Inner thin precision ring
-    ctx.strokeStyle = 'rgba(200, 238, 255, 0.22)';
+    // Brushed outer metallic hairline bezel
+    ctx.strokeStyle = 'rgba(195, 212, 232, 0.24)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 16, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r + 11, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Fine precision radial ticks (40 ticks, redline zone on tach 6.5k-8k RPM)
+    const startA = Math.PI * 0.74;
+    const sweepA = Math.PI * 1.52;
+    const ticks = 40;
+    const clampedFrac = THREE.MathUtils.clamp(frac, 0, 1);
+    for (let i = 0; i <= ticks; i++) {
+      const f = i / ticks;
+      const a = startA + f * sweepA;
+      const major = i % 5 === 0;
+      const inRed = isTach && f >= 0.80;
+      const active = f <= clampedFrac;
+      const r0 = major ? r - 14 : r - 8;
+      const r1 = r + 1;
+      ctx.strokeStyle = inRed
+        ? active ? '#ff3b30' : 'rgba(255, 68, 56, 0.45)'
+        : active
+        ? f > 0.65 ? colorB : colorA
+        : 'rgba(140, 165, 195, 0.22)';
+      ctx.lineWidth = major ? 3.5 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+
+      // Major dial numbers (clean motorsport typography)
+      if (major && i < ticks + 1) {
+        const rn = r - 26;
+        const label = isTach ? String(i / 5) : String(Math.round((f * 140) / 10) * 10);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = inRed ? '#ff6a5e' : 'rgba(210, 224, 240, 0.62)';
+        ctx.font = '700 10px ui-monospace, Menlo, monospace';
+        ctx.fillText(label, cx + Math.cos(a) * rn, cy + Math.sin(a) * rn);
+      }
+    }
+
+    // Smooth luminous active sweep arc
+    ctx.strokeStyle = isTach && clampedFrac > 0.80 ? '#ff3b30' : colorA;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, startA, startA + sweepA * Math.max(0.02, clampedFrac));
+    ctx.stroke();
+
+    // Precision needle sweeping cleanly around rim
+    const na = startA + sweepA * clampedFrac;
+    ctx.strokeStyle = '#ff4b3e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(na) * (r - 20), cy + Math.sin(na) * (r - 20));
+    ctx.lineTo(cx + Math.cos(na) * (r + 2), cy + Math.sin(na) * (r + 2));
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+
     // Crisp digital readout
+    ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5f8fc';
-    ctx.font = '800 54px ui-monospace, Menlo, monospace';
-    ctx.fillText(valueStr, cx, cy + 14);
-    ctx.fillStyle = colorA;
-    ctx.font = '700 16px ui-monospace, Menlo, monospace';
-    ctx.fillText(unitStr, cx, cy + 38);
+    ctx.font = '800 44px ui-monospace, Menlo, monospace';
+    ctx.fillText(valueStr, cx, cy + 12);
+    ctx.fillStyle = isTach ? '#ffb83a' : colorA;
+    ctx.font = '700 13px ui-monospace, Menlo, monospace';
+    ctx.fillText(unitStr, cx, cy + 32);
     if (subStr) {
-      ctx.fillStyle = 'rgba(180, 204, 228, 0.70)';
-      ctx.font = '700 13px ui-monospace, Menlo, monospace';
-      ctx.fillText(subStr, cx, cy - 34);
+      ctx.fillStyle = 'rgba(180, 204, 228, 0.68)';
+      ctx.font = '700 11px ui-monospace, Menlo, monospace';
+      ctx.fillText(subStr, cx, cy - 26);
     }
   }
 
-  function drawHeroCarCenter(cx, cy, todLabel, clockText, steer) {
-    // Glowing perspective highway lane lines behind car
-    const laneG = ctx.createLinearGradient(cx, cy - 80, cx, cy + 92);
+  function drawMicroGauge(x, y, w, label, frac, color) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(165, 186, 212, 0.72)';
+    ctx.font = '700 10px ui-monospace, Menlo, monospace';
+    ctx.fillText(label, x, y - 5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    roundRect(ctx, x, y, w, 5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = color;
+    roundRect(ctx, x, y, w * THREE.MathUtils.clamp(frac, 0.08, 1), 5, 2.5);
+    ctx.fill();
+  }
+
+  function drawCenterTelemetry(cx, cy, todLabel, clockText, steer) {
+    // Subtle perspective highway lane guide lines
+    const laneG = ctx.createLinearGradient(cx, cy - 60, cx, cy + 70);
     laneG.addColorStop(0, 'rgba(56, 217, 245, 0.02)');
-    laneG.addColorStop(0.5, 'rgba(56, 217, 245, 0.42)');
-    laneG.addColorStop(1, 'rgba(56, 217, 245, 0.85)');
+    laneG.addColorStop(0.6, 'rgba(56, 217, 245, 0.34)');
+    laneG.addColorStop(1, 'rgba(56, 217, 245, 0.72)');
     ctx.strokeStyle = laneG;
-    ctx.lineWidth = 3;
-    const shift = (steer || 0) * 18;
+    ctx.lineWidth = 2;
+    const shift = (steer || 0) * 16;
     ctx.beginPath();
-    ctx.moveTo(cx - 26 + shift, cy - 60);
-    ctx.lineTo(cx - 88, cy + 92);
-    ctx.moveTo(cx + 26 + shift, cy - 60);
-    ctx.lineTo(cx + 88, cy + 92);
+    ctx.moveTo(cx - 22 + shift, cy - 42);
+    ctx.lineTo(cx - 70, cy + 56);
+    ctx.moveTo(cx + 22 + shift, cy - 42);
+    ctx.lineTo(cx + 70, cy + 56);
     ctx.stroke();
 
-    // Top clock & time-of-day badge
+    // Top clock & time-of-day badge + subtle automotive telltales
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffb83a';
-    ctx.font = '700 14px ui-monospace, Menlo, monospace';
-    ctx.fillText(`${todLabel} · ${clockText}`, cx, 36);
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    ctx.fillText(`${todLabel} · ${clockText}`, cx, 34);
 
-    // Stylized front-facing golden-amber HV-69 Camaro silhouette (homage to reference yellow car!)
-    const carY = cy + 16;
-    const bodyGrad = ctx.createLinearGradient(cx, carY - 38, cx, carY + 34);
-    bodyGrad.addColorStop(0, '#ffd464');
-    bodyGrad.addColorStop(0.52, '#e39b28');
-    bodyGrad.addColorStop(1, '#7a450c');
+    // Subtle status telltales row (low-beam headlights, cruise set, traction)
+    ctx.fillStyle = '#34d399';
+    ctx.font = '700 11px ui-monospace, Menlo, monospace';
+    ctx.fillText('LIGHTS ON   ·   CRUISE   ·   SPORT', cx, 56);
 
-    // Roof & windshield
-    ctx.fillStyle = '#1b2434';
+    // Refined minimalist HV-69 top-down / rear silhouette wireframe
+    const carY = cy + 8;
+    ctx.strokeStyle = 'rgba(255, 194, 86, 0.85)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(cx - 34, carY - 12);
-    ctx.lineTo(cx - 24, carY - 36);
-    ctx.lineTo(cx + 24, carY - 36);
-    ctx.lineTo(cx + 34, carY - 12);
+    ctx.moveTo(cx - 38, carY + 18);
+    ctx.lineTo(cx - 36, carY - 8);
+    ctx.lineTo(cx - 24, carY - 24);
+    ctx.lineTo(cx + 24, carY - 24);
+    ctx.lineTo(cx + 36, carY - 8);
+    ctx.lineTo(cx + 38, carY + 18);
     ctx.closePath();
+    ctx.fillStyle = 'rgba(25, 32, 46, 0.88)';
     ctx.fill();
+    ctx.stroke();
 
-    // Sculpted muscle fenders + hood
-    ctx.fillStyle = bodyGrad;
+    // Twin warm amber headlight halos on icon
+    ctx.strokeStyle = '#ffdf8c';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(cx - 52, carY + 18);
-    ctx.lineTo(cx - 48, carY - 6);
-    ctx.lineTo(cx - 32, carY - 14);
-    ctx.lineTo(cx + 32, carY - 14);
-    ctx.lineTo(cx + 48, carY - 6);
-    ctx.lineTo(cx + 52, carY + 18);
-    ctx.closePath();
-    ctx.fill();
-
-    // Dark recessed Camaro grille
-    ctx.fillStyle = '#090b10';
-    roundRect(ctx, cx - 42, carY - 3, 84, 15, 4);
-    ctx.fill();
-
-    // Twin glowing amber LED halo headlights!
-    ctx.strokeStyle = '#fff0a8';
-    ctx.shadowColor = '#ffb83a';
-    ctx.shadowBlur = 12;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(cx - 32, carY + 4, 6.5, 0, Math.PI * 2);
+    ctx.arc(cx - 24, carY + 4, 5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(cx + 32, carY + 4, 6.5, 0, Math.PI * 2);
+    ctx.arc(cx + 24, carY + 4, 5, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
-    // Tires & subtle ground glow
-    ctx.fillStyle = '#08090c';
-    ctx.fillRect(cx - 48, carY + 16, 15, 11);
-    ctx.fillRect(cx + 33, carY + 16, 15, 11);
+    // Realistic micro vehicle vitals (TEMP / OIL / FUEL)
+    drawMicroGauge(cx - 82, 186, 48, 'TEMP', 0.52, '#38d9f5');
+    drawMicroGauge(cx - 24, 186, 48, 'OIL', 0.72, '#34d399');
+    drawMicroGauge(cx + 34, 186, 48, 'FUEL', 0.68, '#ffb83a');
 
-    ctx.fillStyle = 'rgba(205, 224, 245, 0.72)';
-    ctx.font = '700 13px ui-monospace, Menlo, monospace';
-    ctx.fillText('HV-69 · DRIVE', cx, cy + 88);
+    // Crisp digital odometer & drive mode
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(210, 224, 240, 0.76)';
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    ctx.fillText('ODO 004,269 MI  ·  4TH', cx, 222);
   }
 
   function drawAudioWavePanel(time, telemetry, title, bpm) {
-    const x0 = 740;
+    const x0 = 738;
     const w = 365;
     const midY = 148;
 
-    // Subtle glowing horizon line
-    ctx.strokeStyle = 'rgba(56, 217, 245, 0.22)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x0, midY + 46);
-    ctx.lineTo(x0 + w, midY + 46);
-    ctx.stroke();
+    // Subtle baseline & scale grid lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.lineWidth = 1;
+    for (const gy of [-48, -16, 16, 46]) {
+      ctx.beginPath();
+      ctx.moveTo(x0, midY + gy);
+      ctx.lineTo(x0 + w, midY + gy);
+      ctx.stroke();
+    }
 
-    // Flowing 3-layer luminous cyan / cobalt / amber wave ribbons (reference aesthetic, bold & live audio-driven!)
+    // Refined restrained audio spectrum ribbons (live audio-driven)
     const playing = Boolean(telemetry?.playing);
-    const rms = playing ? telemetry.rms || 0.35 : 0.32;
+    const rms = playing ? telemetry.rms || 0.32 : 0.24;
     const layers = [
-      { col: 'rgba(58, 122, 255, 0.48)', stroke: '#6aa8ff', phase: 0.0, amp: 76 },
-      { col: 'rgba(56, 217, 245, 0.38)', stroke: '#4ce4ff', phase: 1.4, amp: 92 },
-      { col: 'rgba(255, 184, 58, 0.26)', stroke: '#ffc24c', phase: 2.8, amp: 48 },
+      { col: 'rgba(58, 122, 255, 0.34)', stroke: '#6aa8ff', phase: 0.0, amp: 66 },
+      { col: 'rgba(56, 217, 245, 0.28)', stroke: '#4ce4ff', phase: 1.4, amp: 78 },
+      { col: 'rgba(255, 184, 58, 0.20)', stroke: '#ffc24c', phase: 2.8, amp: 40 },
     ];
     for (const lay of layers) {
       ctx.beginPath();
@@ -1001,111 +1038,110 @@ function createPanoramicDashDisplay() {
         const px = x0 + frac * w;
         const env = Math.sin(frac * Math.PI);
         const bandIdx = Math.min(23, Math.floor(frac * 24));
-        const band = playing && telemetry?.bands24 ? telemetry.bands24[bandIdx] || 0 : 0.22 * Math.sin(frac * 9.0 + time * 1.4) + 0.22;
+        const band = playing && telemetry?.bands24
+          ? telemetry.bands24[bandIdx] || 0
+          : 0.16 * Math.sin(frac * 9.0 + time * 1.4) + 0.16;
         const wave =
-          Math.sin(frac * 7.5 + time * 2.2 + lay.phase) * 0.45 +
-          Math.cos(frac * 13.0 - time * 1.6 + lay.phase) * 0.25;
-        const h = env * (26 + (rms * 0.65 + band * 0.85) * lay.amp) * (0.68 + 0.32 * wave);
-        ctx.lineTo(px, midY + 46 - Math.max(6, h));
+          Math.sin(frac * 7.5 + time * 2.2 + lay.phase) * 0.42 +
+          Math.cos(frac * 13.0 - time * 1.6 + lay.phase) * 0.24;
+        const h = env * (20 + (rms * 0.6 + band * 0.8) * lay.amp) * (0.72 + 0.28 * wave);
+        ctx.lineTo(px, midY + 46 - Math.max(4, h));
       }
       ctx.lineTo(x0 + w, midY + 46);
       ctx.closePath();
       ctx.fillStyle = lay.col;
       ctx.fill();
       ctx.strokeStyle = lay.stroke;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
 
-    // Minimalist Now-Playing Media Card tucked cleanly inside right panoramic view
+    // Minimalist glass Now-Playing card on right side
     const cx0 = 1126;
-    const cw = 252;
-    const cy0 = 30;
-    const ch = 196;
-    ctx.fillStyle = 'rgba(18, 24, 36, 0.82)';
-    ctx.strokeStyle = 'rgba(56, 217, 245, 0.30)';
-    ctx.lineWidth = 2;
-    roundRect(ctx, cx0, cy0, cw, ch, 16);
+    const cw = 368;
+    const cy0 = 32;
+    const ch = 192;
+    ctx.fillStyle = 'rgba(14, 19, 28, 0.88)';
+    ctx.strokeStyle = 'rgba(195, 212, 232, 0.18)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, cx0, cy0, cw, ch, 14);
     ctx.fill();
     ctx.stroke();
 
-    // Mini glowing album art badge
-    const artGrad = ctx.createLinearGradient(cx0 + 18, cy0 + 18, cx0 + 78, cy0 + 78);
-    artGrad.addColorStop(0, '#38d9f5');
-    artGrad.addColorStop(1, '#ffb83a');
+    // Brushed metallic emblem tile
+    const artGrad = ctx.createLinearGradient(cx0 + 20, cy0 + 20, cx0 + 80, cy0 + 80);
+    artGrad.addColorStop(0, '#1e2736');
+    artGrad.addColorStop(1, '#0d121a');
     ctx.fillStyle = artGrad;
-    roundRect(ctx, cx0 + 18, cy0 + 20, 56, 56, 10);
+    ctx.strokeStyle = '#c8a951';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, cx0 + 20, cy0 + 22, 60, 60, 10);
     ctx.fill();
+    ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#081018';
-    ctx.font = '900 22px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('HV', cx0 + 46, cy0 + 56);
+    ctx.fillStyle = '#c8a951';
+    ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillText('HV', cx0 + 50, cy0 + 60);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = playing ? '#38d9f5' : '#8ea2bc';
-    ctx.font = '700 13px ui-monospace, Menlo, monospace';
-    ctx.fillText(playing ? 'NOW PLAYING' : 'STANDBY', cx0 + 88, cy0 + 42);
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    ctx.fillText(playing ? 'STUDIO AUDIO · PLAYING' : 'STUDIO AUDIO · STANDBY', cx0 + 96, cy0 + 44);
     ctx.fillStyle = '#ffb83a';
-    ctx.font = '700 14px ui-monospace, Menlo, monospace';
-    ctx.fillText(bpm ? `${bpm} BPM` : 'STUDIO FEED', cx0 + 88, cy0 + 66);
+    ctx.font = '700 13px ui-monospace, Menlo, monospace';
+    ctx.fillText(bpm ? `${bpm} BPM  ·  STEREO HI-RES` : 'HV-69 SOUND SYSTEM', cx0 + 96, cy0 + 68);
 
     ctx.fillStyle = '#f3f6fb';
-    ctx.font = '700 22px "Helvetica Neue", Arial, sans-serif';
-    const clean = (title || '∞ Beats').slice(0, 18);
-    ctx.fillText(clean, cx0 + 18, cy0 + 118);
+    ctx.font = '700 24px "Helvetica Neue", Arial, sans-serif';
+    const clean = (title || '∞ Beats — Night Highway').slice(0, 26);
+    ctx.fillText(clean, cx0 + 20, cy0 + 122);
 
-    // Mini EQ bars at bottom of media card
-    for (let i = 0; i < 14; i++) {
-      const bv = playing && telemetry?.bands24 ? telemetry.bands24[(i * 2) % 24] || 0.15 : 0.12 + 0.08 * Math.sin(time * 2 + i);
-      const bh = Math.max(5, Math.min(34, bv * 34));
-      ctx.fillStyle = i % 3 === 0 ? '#ffb83a' : '#38d9f5';
-      roundRect(ctx, cx0 + 18 + i * 15.5, cy0 + 178 - bh, 10, bh, 3);
+    // Subtle crisp EQ bars
+    for (let i = 0; i < 20; i++) {
+      const bv = playing && telemetry?.bands24 ? telemetry.bands24[(i * 2) % 24] || 0.14 : 0.10 + 0.06 * Math.sin(time * 2 + i);
+      const bh = Math.max(4, Math.min(32, bv * 32));
+      ctx.fillStyle = i % 4 === 0 ? '#ffb83a' : '#38d9f5';
+      roundRect(ctx, cx0 + 20 + i * 16.5, cy0 + 174 - bh, 10, bh, 2.5);
       ctx.fill();
     }
   }
 
   function update(time, mph, rpmK, clockText, todLabel, title, bpm, steer, telemetry) {
-    // Deep gloss obsidian panoramic background
+    // Deep anti-reflective obsidian OLED background
     const bg = ctx.createLinearGradient(0, 0, c.width, 0);
-    bg.addColorStop(0, '#04070e');
-    bg.addColorStop(0.45, '#070d1a');
-    bg.addColorStop(1, '#04070e');
+    bg.addColorStop(0, '#03060c');
+    bg.addColorStop(0.45, '#070c16');
+    bg.addColorStop(1, '#03060c');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Subtle top & bottom glass edge gleam
-    ctx.fillStyle = 'rgba(56, 217, 245, 0.18)';
-    ctx.fillRect(40, 4, c.width - 80, 2);
-    ctx.fillRect(40, c.height - 6, c.width - 80, 2);
+    // Subtle glass top/bottom metallic hairline edge
+    ctx.fillStyle = 'rgba(180, 204, 232, 0.16)';
+    ctx.fillRect(28, 4, c.width - 56, 2);
+    ctx.fillRect(28, c.height - 6, c.width - 56, 2);
 
-    // Left Driver Cluster: Speedo Ring + Golden HV-69 Car + RPM/Power Ring
-    drawSegmentedRing(165, 130, 82, mph / 140, String(Math.round(mph)), 'MPH', '4TH GEAR', '#38d9f5', '#58a6ff');
-    drawHeroCarCenter(348, 128, todLabel, clockText, steer);
-    drawSegmentedRing(530, 130, 82, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', 'BOOST', '#34d399', '#38d9f5');
+    // Left Driver Cluster: Speedo Dial + Center Telemetry + Tachometer Dial (with redline!)
+    drawSegmentedRing(156, 130, 82, mph / 140, String(Math.round(mph)), 'MPH', 'DRIVE', '#38d9f5', '#58a6ff', false);
+    drawCenterTelemetry(362, 122, todLabel, clockText, steer);
+    drawSegmentedRing(564, 130, 82, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', 'V8 · SPORT', '#34d399', '#ffb83a', true);
 
-    // Subtle vertical divider & icons between driver cluster and panoramic media zone
+    // Hairline divider separating driver binnacle from panoramic media zone
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(656, 36);
-    ctx.lineTo(656, c.height - 36);
+    ctx.moveTo(690, 28);
+    ctx.lineTo(690, c.height - 28);
     ctx.stroke();
 
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(130, 175, 220, 0.72)';
-    ctx.font = '700 20px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('♪', 702, 74);
-    ctx.fillStyle = '#38d9f5';
-    ctx.font = '700 13px ui-monospace, Menlo, monospace';
-    ctx.fillText('VIBE', 702, 132);
-    ctx.fillStyle = '#ffb83a';
-    ctx.fillText('DRIVE', 702, 152);
-    ctx.fillStyle = 'rgba(130, 175, 220, 0.55)';
-    ctx.font = '700 18px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('◎', 702, 206);
-
-    // Right Panoramic Audio Wave + Now-Playing Media Card
     drawAudioWavePanel(time, telemetry, title, bpm);
+
+    // Subtle OLED glass anti-glare vignette
+    const vig = ctx.createLinearGradient(0, 0, 0, c.height);
+    vig.addColorStop(0, 'rgba(255,255,255,0.035)');
+    vig.addColorStop(0.25, 'rgba(255,255,255,0.0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, c.width, c.height);
 
     tex.needsUpdate = true;
   }
@@ -2532,6 +2568,7 @@ export function createRideScene(renderer) {
           frontR: 0.345, rearR: 0.356, isGlb: true,
         };
         let steeringWheelNode = null;
+        let topStripeNode = null;
 
         root.traverse((node) => {
           if (node.name === 'Wheel_FL') wheelRefs.fl = node;
@@ -2539,6 +2576,7 @@ export function createRideScene(renderer) {
           else if (node.name === 'Wheel_RL') wheelRefs.rl = node;
           else if (node.name === 'Wheel_RR') wheelRefs.rr = node;
           else if (node.name === 'SteeringWheel') steeringWheelNode = node;
+          else if (node.name === 'SW_TopStripe') topStripeNode = node;
 
           if (!node.isMesh) return;
           node.castShadow = !node.name.includes('Glass') && !node.name.includes('Halo') && !node.name.includes('Screen');
@@ -2547,10 +2585,10 @@ export function createRideScene(renderer) {
           if (node.name === 'HV69_Body') {
             const mat = node.material;
             if (mat) {
-              mat.envMapIntensity = 1.25;
+              mat.envMapIntensity = 1.35;
               if ('clearcoat' in mat) {
-                mat.clearcoat = 0.85;
-                mat.clearcoatRoughness = 0.14;
+                mat.clearcoat = 0.94;
+                mat.clearcoatRoughness = 0.05;
               }
               mat.needsUpdate = true;
             }
@@ -2647,6 +2685,7 @@ export function createRideScene(renderer) {
           group: nextGroup,
           driverSeatMount: nextMount,
           steeringWheel: steeringWheelNode || { rotation: new THREE.Euler() },
+          swTopStripe: topStripeNode || null,
           wheels: wheelRefs,
           mats: {
             ...carObj.mats,
@@ -2695,6 +2734,35 @@ export function createRideScene(renderer) {
   const vSunB = new THREE.Vector3();
   const camPosScratch = new THREE.Vector3();
   const camTargetScratch = new THREE.Vector3();
+  const gripPosScratch = new THREE.Vector3();
+  const gripRightScratch = new THREE.Vector3();
+  const gripUpScratch = new THREE.Vector3();
+  const gripFwdScratch = new THREE.Vector3();
+  const swWorldQuatScratch = new THREE.Quaternion();
+  const gripInfoScratch = {
+    pos: gripPosScratch,
+    right: gripRightScratch,
+    up: gripUpScratch,
+    forward: gripFwdScratch,
+  };
+
+  function computeLiveGripInfo() {
+    const sw = carObj.steeringWheel;
+    if (!sw || typeof sw.getWorldQuaternion !== 'function') return null;
+    carObj.group.updateMatrixWorld(true);
+    sw.getWorldQuaternion(swWorldQuatScratch);
+    // In glTF Y-up space, SteeringWheel local axes: +X = right (passenger), +Y = 12-o'clock up, -Z = forward toward windshield
+    gripRightScratch.set(1, 0, 0).applyQuaternion(swWorldQuatScratch).normalize();
+    gripUpScratch.set(0, 1, 0).applyQuaternion(swWorldQuatScratch).normalize();
+    gripFwdScratch.set(0, 0, -1).applyQuaternion(swWorldQuatScratch).normalize();
+    if (carObj.swTopStripe && typeof carObj.swTopStripe.getWorldPosition === 'function') {
+      carObj.swTopStripe.getWorldPosition(gripPosScratch);
+    } else {
+      sw.getWorldPosition(gripPosScratch);
+      gripPosScratch.addScaledVector(gripUpScratch, 0.162);
+    }
+    return gripInfoScratch;
+  }
 
   function applyTimeOfDay(idxA, idxB, blend, now) {
     const a = TIME_OF_DAY_CYCLE[idxA];
@@ -2842,10 +2910,10 @@ export function createRideScene(renderer) {
     carObj.group.rotation.z = -steer * 0.045;
     carObj.group.rotation.y = steer * 0.03;
 
-    // Update character real detailed arm steering + subtle beat nod (synced smoothly with highway steer!)
-    character.setRideSteer(steer);
-    character.setHeadVisible(!state.currentShot.hideHead);
+    // Update character real detailed arm steering + subtle beat nod (locked to live 12-o'clock steering wheel rim!)
     carObj.steeringWheel.rotation.z = -steer * 0.55;
+    character.setRideSteer(steer, computeLiveGripInfo());
+    character.setHeadVisible(!state.currentShot.hideHead);
 
     // Scroll road textures, lamps, posts, trees & atmospheric motes smoothly toward +Z
     const speed = state.speed + Math.sin(now * 0.15) * 2.8;

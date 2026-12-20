@@ -1185,10 +1185,29 @@ function buildACRig(sharedMats) {
     palm.position.y = -0.03;
     hand.add(palm);
 
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.038, 0.017), skinMat);
-    thumb.position.set(-side * 0.020, -0.018, 0.022);
-    thumb.rotation.z = side * 0.35;
+    // Articulated C-wrap fingers pivot (curls toward palm / -side*X around steering wheel rim!)
+    const fingers = new THREE.Group();
+    fingers.position.set(0, -0.058, 0);
+    hand.add(fingers);
+    for (let f = 0; f < 4; f++) {
+      const fz = -0.019 + f * 0.0126;
+      const fLen = f === 1 ? 0.046 : f === 3 ? 0.036 : 0.042;
+      const fSeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.013, fLen * 0.56, 0.0105), skinMat);
+      fSeg1.position.set(0, -fLen * 0.28, fz);
+      fingers.add(fSeg1);
+      const fTip = new THREE.Mesh(new THREE.BoxGeometry(0.0115, fLen * 0.52, 0.0095), skinMat);
+      fTip.position.set(-side * 0.008, -fLen * 0.68, fz);
+      fTip.rotation.z = -side * 0.72;
+      fingers.add(fTip);
+    }
+
+    const thumb = new THREE.Group();
+    thumb.position.set(-side * 0.016, -0.016, 0.022);
     hand.add(thumb);
+    const thumbMesh = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.038, 0.016), skinMat);
+    thumbMesh.position.set(-side * 0.005, -0.016, 0.003);
+    thumbMesh.rotation.z = side * 0.28;
+    thumb.add(thumbMesh);
 
     if (side === 1) {
       const watch = new THREE.Group();
@@ -1217,7 +1236,7 @@ function buildACRig(sharedMats) {
       elbow.add(watch);
     }
 
-    return { shoulder, elbow, hand };
+    return { shoulder, elbow, hand, fingers, thumb };
   }
 
   const leftArm = buildArm(1);
@@ -2161,10 +2180,28 @@ function buildTroyRig(sharedMats) {
     palm.position.y = -0.03;
     hand.add(palm);
 
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.038, 0.017), skinMat);
-    thumb.position.set(-side * 0.020, -0.018, 0.022);
-    thumb.rotation.z = side * 0.35;
+    const fingers = new THREE.Group();
+    fingers.position.set(0, -0.058, 0);
+    hand.add(fingers);
+    for (let f = 0; f < 4; f++) {
+      const fz = -0.019 + f * 0.0126;
+      const fLen = f === 1 ? 0.046 : f === 3 ? 0.036 : 0.042;
+      const fSeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.013, fLen * 0.56, 0.0105), skinMat);
+      fSeg1.position.set(0, -fLen * 0.28, fz);
+      fingers.add(fSeg1);
+      const fTip = new THREE.Mesh(new THREE.BoxGeometry(0.0115, fLen * 0.52, 0.0095), skinMat);
+      fTip.position.set(-side * 0.008, -fLen * 0.68, fz);
+      fTip.rotation.z = -side * 0.72;
+      fingers.add(fTip);
+    }
+
+    const thumb = new THREE.Group();
+    thumb.position.set(-side * 0.016, -0.016, 0.022);
     hand.add(thumb);
+    const thumbMesh = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.038, 0.016), skinMat);
+    thumbMesh.position.set(-side * 0.005, -0.016, 0.003);
+    thumbMesh.rotation.z = side * 0.28;
+    thumb.add(thumbMesh);
 
     if (side === 1) {
       // Luxury Stainless Watch on LEFT wrist
@@ -2214,7 +2251,7 @@ function buildTroyRig(sharedMats) {
       hand.add(ring);
     }
 
-    return { shoulder, elbow, hand };
+    return { shoulder, elbow, hand, fingers, thumb };
   }
 
   const leftArm = buildArm(1);
@@ -3286,7 +3323,33 @@ function buildCustomRig(config, sharedMats) {
     palm.castShadow = true;
     hand.add(palm);
 
-    return { shoulder, elbow, hand };
+    const fingers = new THREE.Group();
+    fingers.position.set(0, -0.066, 0);
+    hand.add(fingers);
+    const fW = isFemale ? 0.010 : 0.012;
+    const fThick = isFemale ? 0.010 : 0.012;
+    const fBaseLen = isFemale ? 0.042 : 0.046;
+    for (let f = 0; f < 4; f++) {
+      const fz = (isFemale ? -0.019 : -0.022) + f * (isFemale ? 0.0126 : 0.0146);
+      const fLen = f === 1 ? fBaseLen : f === 3 ? fBaseLen * 0.78 : fBaseLen * 0.92;
+      const fSeg1 = new THREE.Mesh(new THREE.BoxGeometry(fThick, fLen * 0.56, fW), skinMat);
+      fSeg1.position.set(0, -fLen * 0.28, fz);
+      fingers.add(fSeg1);
+      const fTip = new THREE.Mesh(new THREE.BoxGeometry(fThick * 0.88, fLen * 0.52, fW * 0.88), skinMat);
+      fTip.position.set(-side * 0.008, -fLen * 0.68, fz);
+      fTip.rotation.z = -side * 0.72;
+      fingers.add(fTip);
+    }
+
+    const thumb = new THREE.Group();
+    thumb.position.set(-side * (isFemale ? 0.011 : 0.014), -0.018, isFemale ? 0.024 : 0.028);
+    hand.add(thumb);
+    const thumbMesh = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.036, 0.013), skinMat);
+    thumbMesh.position.set(-side * 0.004, -0.015, 0.002);
+    thumbMesh.rotation.z = side * 0.28;
+    thumb.add(thumbMesh);
+
+    return { shoulder, elbow, hand, fingers, thumb };
   }
 
   const leftArm = buildArm(1);
@@ -3555,6 +3618,19 @@ async function loadGlbCharacterRig(descriptor, sharedMats) {
     if (hb) hb.scale.multiply(new THREE.Vector3(0.84, 0.86, 0.84));
   }
 
+  // Store exact PCA-measured rest hand axes (character space in Three.js Y-up: +X left, +Y up, +Z front)
+  // so 2-bone steering-wheel IK aligns hv.glb, ac.glb, and procedural rigs identically onto the 12-o'clock rim!
+  if (lHand) {
+    const restLongChar = isAC
+      ? new THREE.Vector3(0.124, -0.992, 0.029).normalize()
+      : new THREE.Vector3(0.184, -0.920, 0.345).normalize();
+    const restPalmChar = isAC
+      ? new THREE.Vector3(-0.844, -0.121, -0.523).normalize()
+      : new THREE.Vector3(-0.913, -0.290, -0.287).normalize();
+    lHand.userData.restLongChar = restLongChar;
+    lHand.userData.restPalmChar = restPalmChar;
+  }
+
   return validateRigContract(
     {
       id: descriptor.id,
@@ -3699,6 +3775,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     },
     rideActive: false,
     rideSteer: 0,
+    rideGripInfo: null,
     rideHeadVisible: true,
     rideSaved: null,
   };
@@ -4268,20 +4345,22 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       const steer = charState.rideSteer || 0;
 
       // Low bucket-seat driving posture (character faces local +Z; rotated Math.PI in car facing -Z)
-      pelvis.position.y = 0.44;
+      // Seated deep in the bucket cushion so head & cap have clean headroom below the headliner!
+      pelvis.position.y = 0.36;
       pelvis.position.z = -0.02;
 
-      spine.rotation.x = -0.24 + (beat * 0.032 + pulse * 0.018) * m;
-      spine.rotation.y = (barSway * 0.055 * m) + steer * 0.06;
-      spine.rotation.z = (barSway * 0.028 * m) - steer * 0.05;
+      // Expressive head & upper-body music rocking (arm/hand stay stabilized on wheel via 2-bone IK below!)
+      spine.rotation.x = -0.22 + (beat * 0.042 + pulse * 0.022) * m;
+      spine.rotation.y = (barSway * 0.068 * m) + steer * 0.05;
+      spine.rotation.z = (barSway * 0.034 * m) - steer * 0.04;
 
-      head.rotation.x = 0.08 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.11 + pulse * 0.055) * m;
-      head.rotation.y = -steer * 0.22 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.08 * m;
-      head.rotation.z = -barSway * 0.035 * m;
+      head.rotation.x = 0.07 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.12 + pulse * 0.06) * m;
+      head.rotation.y = -steer * 0.20 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.09 * m;
+      head.rotation.z = -barSway * 0.04 * m;
 
       jawGroup.rotation.x = 0;
       if (dreadFrontL && dreadFrontR && dreadBack) {
-        const dreadSway = Math.sin(time * 2.0) * 0.015 + barSway * 0.045 * m - steer * 0.08;
+        const dreadSway = Math.sin(time * 2.0) * 0.015 + barSway * 0.05 * m - steer * 0.08;
         dreadFrontL.rotation.z = dreadSway;
         dreadFrontR.rotation.z = -dreadSway;
         dreadFrontL.rotation.x = 0.10;
@@ -4289,8 +4368,8 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         dreadBack.rotation.x = 0.14;
       }
       if (pendantGroup) {
-        pendantGroup.rotation.z = -barSway * 0.08 * m - steer * 0.08;
-        pendantGroup.rotation.x = (0.04 + pulse * 0.08) * m;
+        pendantGroup.rotation.z = -barSway * 0.085 * m - steer * 0.08;
+        pendantGroup.rotation.x = (0.04 + pulse * 0.085) * m;
       }
 
       // Legs tucked forward cleanly inside the low Camaro footwell (zero floorpan bleed!)
@@ -4304,43 +4383,46 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       rightLeg.knee.rotation.x = 0.56;
       rightLeg.foot.rotation.x = -0.14 - Math.max(0, beat) * 0.06 * m;
 
-      // Real detailed avatar arm & hand with GripLeftHand morph curled firmly around 12-o'clock wheel rim!
+      // Curl fingers cleanly into a natural C-wrap steering wheel grip (GLB morph + procedural fingers!)
       if (activeRig.gripMorphMeshes?.length) {
         for (const { mesh, idx } of activeRig.gripMorphMeshes) {
           mesh.morphTargetInfluences[idx] = 1.0;
         }
       }
-      if (activeRig.isGlb) {
-        leftArm.shoulder.rotation.x = -1.08 - beatBounce * 0.010 * m; // +3.5 cm lift so back of hand rides cleanly OVER the red 12-o'clock rim!
-        leftArm.shoulder.rotation.z = -0.34 - steer * 0.22;
-        leftArm.shoulder.rotation.y = 0.20;
-        leftArm.elbow.rotation.x = -0.34;
-        leftArm.elbow.rotation.y = -0.40; // negative Y = pronation (back of hand UP, palm DOWN onto rim!)
-        leftArm.elbow.rotation.z = -0.64; // centers grip cleanly at 12-o'clock red stripe
-        leftArm.hand.rotation.x = 0.22 + beat * 0.02 * m;
-        leftArm.hand.rotation.y = -0.45;  // rolls back of hand flat over top of rim, curled fingers wrapping down front
-        leftArm.hand.rotation.z = 0.14;
-
-        rightArm.shoulder.rotation.x = -0.44 - beatBounce * 0.015 * m;
-        rightArm.shoulder.rotation.z = 0.34;
-        rightArm.shoulder.rotation.y = -0.14;
-        rightArm.elbow.rotation.x = -0.54;
-        rightArm.elbow.rotation.y = 0.22;
-        rightArm.hand.rotation.x = 0.14 - beat * 0.04 * m;
-      } else {
-        leftArm.shoulder.rotation.x = -1.04 - beatBounce * 0.014 * m;
-        leftArm.shoulder.rotation.z = -0.26 - steer * 0.12;
-        leftArm.elbow.rotation.x = -0.34;
-        leftArm.elbow.rotation.y = -0.34;
-        leftArm.hand.rotation.x = 0.34 + beat * 0.03 * m;
-
-        rightArm.shoulder.rotation.x = -0.48 - beatBounce * 0.015 * m;
-        rightArm.shoulder.rotation.z = -0.14;
-        rightArm.elbow.rotation.x = -0.56;
-        rightArm.elbow.rotation.y = 0.24;
-        rightArm.hand.rotation.x = 0.12 - beat * 0.04 * m;
+      if (leftArm.fingers) {
+        leftArm.fingers.rotation.z = -1.18;
+      }
+      if (leftArm.thumb) {
+        leftArm.thumb.rotation.z = -0.58;
+        leftArm.thumb.rotation.x = 0.28;
+      }
+      if (rightArm.fingers) {
+        rightArm.fingers.rotation.z = 0.28;
+      }
+      if (rightArm.thumb) {
+        rightArm.thumb.rotation.z = 0.16;
+        rightArm.thumb.rotation.x = 0;
       }
 
+      // LOWERED, relaxed right cruising arm (unified posture across every user, counter-damped from torso rock!)
+      const rightSpineComp = -spine.rotation.x * 0.45;
+      if (activeRig.isGlb) {
+        rightArm.shoulder.rotation.x = -0.14 - beatBounce * 0.012 * m + rightSpineComp;
+        rightArm.shoulder.rotation.z = 0.36;
+        rightArm.shoulder.rotation.y = -0.08;
+        rightArm.elbow.rotation.x = -0.28 - beatBounce * 0.010 * m;
+        rightArm.elbow.rotation.y = 0.16;
+        rightArm.hand.rotation.x = 0.06 - beat * 0.025 * m;
+      } else {
+        rightArm.shoulder.rotation.x = -0.16 - beatBounce * 0.012 * m + rightSpineComp;
+        rightArm.shoulder.rotation.z = -0.12;
+        rightArm.shoulder.rotation.y = 0;
+        rightArm.elbow.rotation.x = -0.30 - beatBounce * 0.010 * m;
+        rightArm.elbow.rotation.y = 0.16;
+        rightArm.hand.rotation.x = 0.06 - beat * 0.025 * m;
+      }
+
+      // First apply torso, head, legs, and right arm (including GLB restQuat frame conversion!)
       if (activeRig.isGlb) {
         const sy = activeRig.group.scale.y || 1;
         const sz = activeRig.group.scale.z || 1;
@@ -4353,7 +4435,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
             pelvis.userData.restPos.z + dz
           );
         }
-        const joints = [
+        const preJoints = [
           pelvis, spine, head,
           leftArm.shoulder, leftArm.elbow, leftArm.hand,
           rightArm.shoulder, rightArm.elbow, rightArm.hand,
@@ -4362,22 +4444,192 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         ];
         const qChar = new THREE.Quaternion();
         const qLocal = new THREE.Quaternion();
-        for (const j of joints) {
+        for (const j of preJoints) {
           if (!j?.userData?.restQuat) continue;
           qChar.setFromEuler(j.rotation);
           qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
           j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
         }
       }
+
+      // ── UNIFIED 2-BONE ANALYTICAL LEFT-ARM IK LOCKED TO 12-O'CLOCK STEERING WHEEL RIM ──
+      // Works identically for HV GLB, AC GLB, custom avatars, and procedural fallbacks!
+      // Keeps left hand anchored smoothly on the wheel with tiny 5mm organic music give while body rocks.
+      root.updateMatrixWorld(true);
+      const qRootW = new THREE.Quaternion();
+      root.getWorldQuaternion(qRootW);
+
+      const gInfo = charState.rideGripInfo;
+      const rimPosW = new THREE.Vector3();
+      const rimRightW = new THREE.Vector3(); // passenger side (+X car = -X char)
+      const rimUpW = new THREE.Vector3();    // radial outward (12-o'clock UP)
+      const rimFwdW = new THREE.Vector3();   // car forward (+Z char)
+
+      if (gInfo && gInfo.pos) {
+        rimPosW.copy(gInfo.pos);
+        rimRightW.copy(gInfo.right).normalize();
+        rimUpW.copy(gInfo.up).normalize();
+        rimFwdW.copy(gInfo.forward).normalize();
+      } else {
+        // Exact Camaro fallback relative to character root (driverSeatMount at -0.37, 0, 0.16, rotY = PI)
+        const wheelRoll = -steer * 0.55;
+        const localHub = new THREE.Vector3(0, 0.74, 0.365);
+        const tilt = 0.22; // top rim tilts slightly toward windshield (+Z char)
+        const rimR = 0.162;
+        const rx = -Math.sin(wheelRoll) * rimR;
+        const ry = Math.cos(wheelRoll) * rimR;
+        rimPosW.set(localHub.x + rx, localHub.y + ry * Math.cos(tilt), localHub.z + ry * Math.sin(tilt));
+        rimPosW.applyMatrix4(root.matrixWorld);
+
+        rimRightW.set(-Math.cos(wheelRoll), -Math.sin(wheelRoll) * Math.cos(tilt), -Math.sin(wheelRoll) * Math.sin(tilt)).applyQuaternion(qRootW).normalize();
+        rimUpW.set(-Math.sin(wheelRoll), Math.cos(wheelRoll) * Math.cos(tilt), Math.cos(wheelRoll) * Math.sin(tilt)).applyQuaternion(qRootW).normalize();
+        rimFwdW.set(0, -Math.sin(tilt), Math.cos(tilt)).applyQuaternion(qRootW).normalize();
+      }
+
+      // Subtle damped micro-compliance so the wheel arm feels alive & connected (NOT frozen, NOT floating!)
+      const giveSide = barSway * 0.006 * m;
+      const giveUp = beatBounce * 0.005 * m;
+      rimPosW.addScaledVector(rimRightW, giveSide).addScaledVector(rimUpW, giveUp);
+
+      // Desired left-hand orientation draped OVER the top of the 12-o'clock rim:
+      // - Fingers point forward & slightly down around the front edge of the rim
+      // - Palm faces down onto the rim (back of hand faces UP & slightly back toward driver)
+      const targetLongW = new THREE.Vector3()
+        .addScaledVector(rimFwdW, 0.86)
+        .addScaledVector(rimUpW, -0.50)
+        .normalize();
+      const targetPalmW = new THREE.Vector3()
+        .addScaledVector(rimUpW, -0.86)
+        .addScaledVector(rimFwdW, -0.50)
+        .normalize();
+
+      // Measure actual shoulder -> elbow -> hand world lengths from active rig!
+      const pS = new THREE.Vector3();
+      const pE0 = new THREE.Vector3();
+      const pH0 = new THREE.Vector3();
+      leftArm.shoulder.getWorldPosition(pS);
+      leftArm.elbow.getWorldPosition(pE0);
+      leftArm.hand.getWorldPosition(pH0);
+      const L1 = Math.max(0.14, pS.distanceTo(pE0));
+      const L2 = Math.max(0.14, pE0.distanceTo(pH0));
+
+      // Position WRIST ~7.2 cm back along targetLongW so the distal palm/knuckles rest right on the 12-o'clock stripe!
+      const palmReach = activeRig.isGlb ? 0.072 : 0.058;
+      const pTargetWrist = rimPosW
+        .clone()
+        .addScaledVector(targetLongW, -palmReach)
+        .addScaledVector(rimUpW, 0.016);
+
+      const toT = pTargetWrist.clone().sub(pS);
+      const rawDist = toT.length();
+      const d = THREE.MathUtils.clamp(rawDist, Math.abs(L1 - L2) + 0.008, L1 + L2 - 0.006);
+      const dirST = toT.normalize();
+
+      // Natural driver elbow pole vector: outward to character's LEFT (+X char), DOWN (-Y char), slightly back (-Z char)
+      const poleW = new THREE.Vector3(0.68, -0.56, -0.22).applyQuaternion(qRootW).normalize();
+      const polePerp = poleW.clone().addScaledVector(dirST, -poleW.dot(dirST));
+      if (polePerp.lengthSq() < 1e-6) polePerp.set(1, -1, 0).applyQuaternion(qRootW);
+      polePerp.normalize();
+
+      // Law of cosines for exact elbow bend angle
+      const cosAlpha = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+      const sinAlpha = Math.sqrt(Math.max(0, 1 - cosAlpha * cosAlpha));
+      const upperDir = dirST.clone().multiplyScalar(cosAlpha).addScaledVector(polePerp, sinAlpha).normalize();
+      const pE_target = pS.clone().addScaledVector(upperDir, L1);
+      const foreDir = pTargetWrist.clone().sub(pE_target).normalize();
+
+      // World-space shortest-arc alignment helper (immune to bone roll differences across rigs!)
+      const alignBoneWorld = (bone, child, desiredDirW) => {
+        const bPos = new THREE.Vector3();
+        const cPos = new THREE.Vector3();
+        bone.getWorldPosition(bPos);
+        child.getWorldPosition(cPos);
+        const curDir = cPos.sub(bPos);
+        if (curDir.lengthSq() < 1e-8) return;
+        curDir.normalize();
+        const curQ = new THREE.Quaternion();
+        bone.getWorldQuaternion(curQ);
+        const qDelta = new THREE.Quaternion().setFromUnitVectors(curDir, desiredDirW);
+        const nextQ = qDelta.multiply(curQ);
+        if (bone.parent) {
+          const pQ = new THREE.Quaternion();
+          bone.parent.getWorldQuaternion(pQ);
+          bone.quaternion.copy(pQ.invert().multiply(nextQ));
+        } else {
+          bone.quaternion.copy(nextQ);
+        }
+        bone.updateMatrixWorld(true);
+      };
+
+      alignBoneWorld(leftArm.shoulder, leftArm.elbow, upperDir);
+      alignBoneWorld(leftArm.elbow, leftArm.hand, foreDir);
+
+      // Align left hand basis cleanly onto the steering wheel rim (identical across GLB & procedural rigs!)
+      const buildBasisMat = (vLong, vPalm) => {
+        const l = vLong.clone().normalize();
+        const p = vPalm.clone().addScaledVector(l, -vPalm.dot(l)).normalize();
+        const w = new THREE.Vector3().crossVectors(l, p).normalize();
+        return new THREE.Matrix4().makeBasis(w, l, p);
+      };
+      const restLongChar = leftArm.hand.userData.restLongChar || new THREE.Vector3(0, -1, 0);
+      const restPalmChar = leftArm.hand.userData.restPalmChar || new THREE.Vector3(-1, 0, 0);
+      const qRestLocalHand = leftArm.hand.userData.restQuat
+        ? leftArm.hand.userData.restQuat.clone()
+        : new THREE.Quaternion();
+      const qHandRestW = leftArm.hand.userData.restWorldQuat
+        ? leftArm.hand.userData.restWorldQuat.clone()
+        : new THREE.Quaternion();
+
+      // Convert character-space rest hand basis to world quaternion via rest matrices
+      const mTargetW = buildBasisMat(targetLongW, targetPalmW);
+      const qTargetW = new THREE.Quaternion().setFromRotationMatrix(mTargetW);
+      const mRestChar = buildBasisMat(restLongChar, restPalmChar);
+      const qRestChar = new THREE.Quaternion().setFromRotationMatrix(mRestChar);
+      // Desired character-space delta quaternion applied on top of rest hand quaternion
+      const qCharW = qTargetW.clone().multiply(qRestChar.clone().invert());
+      const nextHandW = qCharW.multiply(qRootW).multiply(qHandRestW);
+      // Wait: simplify accurately — transform target basis into bone's rest-relative local frame:
+      // qRootInv * qTargetW * qRestCharInv * qHandRestW -> char-space delta -> parent-relative quat
+      const qCharDelta = qRootW.clone().invert().multiply(qTargetW).multiply(qRestChar.clone().invert());
+      const nextHandWExact = qRootW.clone().multiply(qCharDelta).multiply(qHandRestW);
+      if (leftArm.hand.parent) {
+        const pQW = new THREE.Quaternion();
+        leftArm.hand.parent.getWorldQuaternion(pQW);
+        // For GLB, restWorldQuat is in character space when root is at identity; map cleanly via parent world quat!
+        if (activeRig.isGlb && leftArm.hand.userData.invRestWorldQuat) {
+          const qLocalFromRest = leftArm.hand.userData.invRestWorldQuat
+            .clone()
+            .multiply(qCharDelta)
+            .multiply(leftArm.hand.userData.restWorldQuat);
+          leftArm.hand.quaternion.copy(qRestLocalHand).multiply(qLocalFromRest);
+          // Override with world-space target so forearm IK twist never rotates the palm off the rim!
+          const qHandTargetW = qRootW.clone().multiply(qCharDelta).multiply(leftArm.hand.userData.restWorldQuat);
+          leftArm.hand.quaternion.copy(pQW.invert().multiply(qHandTargetW));
+        } else {
+          leftArm.hand.quaternion.copy(pQW.invert().multiply(nextHandWExact));
+        }
+      }
+      leftArm.hand.updateMatrixWorld(true);
+
       applyHeadVisibility();
       return;
     }
 
-    // Reset GripLeftHand morph to 0 whenever outside DRIVE mode so studio standing pose stays open-handed
+    // Reset GripLeftHand morph & procedural finger curl whenever outside DRIVE mode so studio standing pose stays relaxed
     if (activeRig.gripMorphMeshes?.length) {
       for (const { mesh, idx } of activeRig.gripMorphMeshes) {
         mesh.morphTargetInfluences[idx] = 0.0;
       }
+    }
+    if (leftArm.fingers) leftArm.fingers.rotation.z = 0;
+    if (leftArm.thumb) {
+      leftArm.thumb.rotation.z = 0;
+      leftArm.thumb.rotation.x = 0;
+    }
+    if (rightArm.fingers) rightArm.fingers.rotation.z = 0;
+    if (rightArm.thumb) {
+      rightArm.thumb.rotation.z = 0;
+      rightArm.thumb.rotation.x = 0;
     }
 
     const wLounge = charState.poseBlend.lounge + charState.poseBlend.hvCouch;
@@ -4823,8 +5075,24 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         charState.rideSteer = steer;
       }
     },
-    setRideSteer: (steer) => {
+    setRideSteer: (steer, gripInfo = null) => {
       charState.rideSteer = steer || 0;
+      if (gripInfo) {
+        if (!charState.rideGripInfo) {
+          charState.rideGripInfo = {
+            pos: new THREE.Vector3(),
+            right: new THREE.Vector3(),
+            up: new THREE.Vector3(),
+            forward: new THREE.Vector3(),
+          };
+        }
+        charState.rideGripInfo.pos.copy(gripInfo.pos);
+        charState.rideGripInfo.right.copy(gripInfo.right);
+        charState.rideGripInfo.up.copy(gripInfo.up);
+        charState.rideGripInfo.forward.copy(gripInfo.forward);
+      } else {
+        charState.rideGripInfo = null;
+      }
     },
     setHeadVisible: (visible) => {
       charState.rideHeadVisible = Boolean(visible);
