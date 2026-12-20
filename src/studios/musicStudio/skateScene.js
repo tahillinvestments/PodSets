@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
 // =============================================================================
 // SKATE MODE — Urban Cinematic American Roller Skating Rink
@@ -2321,11 +2322,14 @@ export function createSkateScene(renderer) {
   ];
 
   const gltfLoader = new GLTFLoader();
-  CREW_GLB_CONFIGS.forEach((glbCfg, idx) => {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('./draco/');
+  gltfLoader.setDRACOLoader(dracoLoader);
+
+  function upgradeNpcSkaterToGlb(targetSk, glbCfg) {
     gltfLoader.load(
       glbCfg.url,
       (gltf) => {
-        const targetSk = crewSkaters[idx];
         if (!targetSk || !gltf?.scene) return;
         const model = gltf.scene;
         model.traverse((obj) => {
@@ -2434,6 +2438,10 @@ export function createSkateScene(renderer) {
       undefined,
       (err) => console.warn(`[skateScene] Optional ${glbCfg.url} skipped:`, err)
     );
+  }
+
+  CREW_GLB_CONFIGS.forEach((glbCfg, idx) => {
+    upgradeNpcSkaterToGlb(crewSkaters[idx], glbCfg);
   });
 
   // 7 slower inner-rink casual skaters with varied urban outfits & independent phases
@@ -2475,6 +2483,20 @@ export function createSkateScene(renderer) {
       pose: {},
       sample: {},
     };
+  });
+
+  // Upgrade ALL 7 inner-rink casual skaters seamlessly to their Meshy-generated rigged GLB models!
+  const INNER_GLB_CONFIGS = [
+    { url: './models/skater_inner_slate.glb',    boot: 0x385a82, accent: 0x7dd3fc, wheelRim: '#60a5fa' },
+    { url: './models/skater_inner_burgundy.glb', boot: 0x8a3048, accent: 0xfbbf24, wheelRim: '#fbbf24' },
+    { url: './models/skater_inner_emerald.glb',  boot: 0x2d6654, accent: 0x34d399, wheelRim: '#34d399' },
+    { url: './models/skater_inner_plum.glb',     boot: 0x6b3e78, accent: 0xf0abfc, wheelRim: '#e879f9' },
+    { url: './models/skater_inner_amber.glb',    boot: 0xb06e35, accent: 0xffd26b, wheelRim: '#ffd26b' },
+    { url: './models/skater_inner_navy.glb',     boot: 0x2a455e, accent: 0x38d9f5, wheelRim: '#38d9f5' },
+    { url: './models/skater_inner_crimson.glb',  boot: 0x7d323e, accent: 0xfda4af, wheelRim: '#fb7185' },
+  ];
+  INNER_GLB_CONFIGS.forEach((glbCfg, idx) => {
+    upgradeNpcSkaterToGlb(innerSkaters[idx], glbCfg);
   });
 
   // =============================================================================
