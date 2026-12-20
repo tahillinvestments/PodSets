@@ -1001,6 +1001,7 @@ function init() {
     rideScene.onEnter(character, camera);
     syncHUD();
     syncArQuickVote();
+    syncRideLightButtons();
     if (slowMode) {
       renderer.render(rideScene.scene, camera);
     }
@@ -1351,6 +1352,7 @@ function init() {
   const btnArQuickNext = document.getElementById('btn-ar-quick-next');
   const btnArQuickCinema = document.getElementById('btn-ar-quick-cinema');
   const btnArQuickDrive = document.getElementById('btn-ar-quick-drive');
+  const btnArQuickLights = document.getElementById('btn-ar-quick-lights');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1383,6 +1385,7 @@ function init() {
   const btnMiniNext = document.getElementById('btn-mini-next');
   const btnMiniCinema = document.getElementById('btn-mini-cinema');
   const btnMiniDrive = document.getElementById('btn-mini-drive');
+  const btnMiniLights = document.getElementById('btn-mini-lights');
   const miniTransportTitle = document.getElementById('mini-transport-title');
   const miniScrubEl = document.getElementById('mini-scrub');
   const miniScrubFill = document.getElementById('mini-scrub-fill');
@@ -2951,6 +2954,35 @@ function init() {
       setCamera('ride');
     });
   }
+  function syncRideLightButtons(theme) {
+    const t = theme || (rideScene && rideScene.getInteriorTheme ? rideScene.getInteriorTheme() : { label: 'Red / Dark', swatch: '#e63946' });
+    document.documentElement.style.setProperty('--ride-light-swatch', t.swatch);
+    for (const btn of [btnArQuickLights, btnMiniLights]) {
+      if (!btn) continue;
+      btn.title = `Interior Lighting: ${t.label} [L]`;
+      btn.setAttribute('aria-label', `Interior lighting scheme: ${t.label}. Click to cycle.`);
+      const lbl = btn.querySelector('.ride-light-label');
+      if (lbl) lbl.textContent = t.label;
+    }
+  }
+  function cycleRideInteriorLights() {
+    if (!rideScene || !rideScene.cycleInteriorTheme) return;
+    const next = rideScene.cycleInteriorTheme();
+    syncRideLightButtons(next);
+    wakeRideQuickMenu();
+  }
+  if (btnArQuickLights) {
+    btnArQuickLights.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      cycleRideInteriorLights();
+    });
+  }
+  if (btnMiniLights) {
+    btnMiniLights.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      cycleRideInteriorLights();
+    });
+  }
   if (btnRideExit) {
     btnRideExit.addEventListener('click', (e) => {
       e.currentTarget.blur();
@@ -3372,6 +3404,9 @@ function init() {
       } else if (e.key === ']') {
         e.preventDefault();
         btnNext.click();
+      } else if (lower === 'l') {
+        e.preventDefault();
+        cycleRideInteriorLights();
       }
       return;
     }

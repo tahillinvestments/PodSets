@@ -161,6 +161,150 @@ const TIME_OF_DAY_CYCLE = [
   },
 ];
 
+// Five dash & interior ambient lighting color schemes (defaults to index 0: Red / Dark)
+const INTERIOR_LIGHT_THEMES = [
+  {
+    key: 'crimson',
+    label: 'Red / Dark',
+    swatch: '#e63946',
+    dashLed: '#ff2b38',
+    dashLedEmissive: '#d91424',
+    cabinLight: '#a81924',
+    dashGlowLight: '#ff2432',
+    primary: '#ff3b3f',
+    secondary: '#c81e2b',
+    accent: '#ff9a8b',
+    gold: '#ff5b57',
+    telltale: '#ff6b6b',
+    bgTint: 'rgba(28, 6, 10, 0.90)',
+    border: 'rgba(255, 59, 63, 0.30)',
+    dialBgTop: 'rgba(34, 10, 14, 0.78)',
+    dialBgBottom: 'rgba(10, 3, 6, 0.92)',
+    eqLow: '#ff1f38',
+    eqMid: '#ff5a36',
+    eqHigh: '#ffb4a2',
+    peak: '#fff0ee',
+    bassGlow: 'rgba(255, 32, 52, ',
+    ribbonA: ['rgba(220, 28, 46, 0.34)', '#ff4252'],
+    ribbonB: ['rgba(255, 92, 64, 0.24)', '#ff7854'],
+    ribbonC: ['rgba(255, 196, 180, 0.14)', '#ffc4b8'],
+    stitchColor: '#d4262e',
+    stitchEmissive: '#5c060a',
+  },
+  {
+    key: 'amber',
+    label: 'Amber',
+    swatch: '#ffb83a',
+    dashLed: '#ffb83a',
+    dashLedEmissive: '#ff941a',
+    cabinLight: '#ffaa48',
+    dashGlowLight: '#ffb84d',
+    primary: '#ffb83a',
+    secondary: '#f59e0b',
+    accent: '#ffe09e',
+    gold: '#c8a951',
+    telltale: '#ffd26b',
+    bgTint: 'rgba(22, 16, 10, 0.90)',
+    border: 'rgba(255, 184, 58, 0.30)',
+    dialBgTop: 'rgba(32, 22, 10, 0.76)',
+    dialBgBottom: 'rgba(10, 7, 4, 0.92)',
+    eqLow: '#ff6b1a',
+    eqMid: '#ffb83a',
+    eqHigh: '#ffe599',
+    peak: '#fff9e6',
+    bassGlow: 'rgba(255, 174, 42, ',
+    ribbonA: ['rgba(255, 140, 26, 0.32)', '#ffa83a'],
+    ribbonB: ['rgba(255, 196, 72, 0.24)', '#ffd26b'],
+    ribbonC: ['rgba(200, 169, 81, 0.16)', '#f5df9c'],
+    stitchColor: '#c88424',
+    stitchEmissive: '#4a2804',
+  },
+  {
+    key: 'ice',
+    label: 'Ice Cyan',
+    swatch: '#38d9f5',
+    dashLed: '#38d9f5',
+    dashLedEmissive: '#14b8e6',
+    cabinLight: '#2896c8',
+    dashGlowLight: '#38d9f5',
+    primary: '#38d9f5',
+    secondary: '#3b82f6',
+    accent: '#a5f3fc',
+    gold: '#60a5fa',
+    telltale: '#38d9f5',
+    bgTint: 'rgba(8, 18, 28, 0.90)',
+    border: 'rgba(56, 217, 245, 0.30)',
+    dialBgTop: 'rgba(12, 28, 46, 0.76)',
+    dialBgBottom: 'rgba(4, 9, 16, 0.92)',
+    eqLow: '#2563eb',
+    eqMid: '#38d9f5',
+    eqHigh: '#a5f3fc',
+    peak: '#ffffff',
+    bassGlow: 'rgba(56, 217, 245, ',
+    ribbonA: ['rgba(37, 99, 235, 0.32)', '#60a5fa'],
+    ribbonB: ['rgba(56, 217, 245, 0.26)', '#5ce6ff'],
+    ribbonC: ['rgba(165, 243, 252, 0.14)', '#b8f7ff'],
+    stitchColor: '#1e8eb0',
+    stitchEmissive: '#063448',
+  },
+  {
+    key: 'emerald',
+    label: 'Emerald',
+    swatch: '#10b981',
+    dashLed: '#10b981',
+    dashLedEmissive: '#059669',
+    cabinLight: '#0f7657',
+    dashGlowLight: '#10b981',
+    primary: '#10b981',
+    secondary: '#34d399',
+    accent: '#a7f3d0',
+    gold: '#fbbf24',
+    telltale: '#34d399',
+    bgTint: 'rgba(6, 20, 16, 0.90)',
+    border: 'rgba(16, 185, 129, 0.30)',
+    dialBgTop: 'rgba(8, 30, 22, 0.76)',
+    dialBgBottom: 'rgba(3, 10, 8, 0.92)',
+    eqLow: '#059669',
+    eqMid: '#10b981',
+    eqHigh: '#6ee7b7',
+    peak: '#ecfdf5',
+    bassGlow: 'rgba(16, 185, 129, ',
+    ribbonA: ['rgba(5, 150, 105, 0.32)', '#34d399'],
+    ribbonB: ['rgba(16, 185, 129, 0.24)', '#6ee7b7'],
+    ribbonC: ['rgba(251, 191, 36, 0.14)', '#fde68a'],
+    stitchColor: '#0e9166',
+    stitchEmissive: '#033826',
+  },
+  {
+    key: 'platinum',
+    label: 'Platinum',
+    swatch: '#e2e8f0',
+    dashLed: '#e2e8f0',
+    dashLedEmissive: '#94a3b8',
+    cabinLight: '#94a3b8',
+    dashGlowLight: '#cbd5e1',
+    primary: '#e2e8f0',
+    secondary: '#94a3b8',
+    accent: '#ffffff',
+    gold: '#cbd5e1',
+    telltale: '#f1f5f9',
+    bgTint: 'rgba(14, 16, 22, 0.92)',
+    border: 'rgba(226, 232, 240, 0.28)',
+    dialBgTop: 'rgba(24, 28, 36, 0.78)',
+    dialBgBottom: 'rgba(8, 10, 14, 0.94)',
+    eqLow: '#64748b',
+    eqMid: '#cbd5e1',
+    eqHigh: '#f8fafc',
+    peak: '#ffffff',
+    bassGlow: 'rgba(226, 232, 240, ',
+    ribbonA: ['rgba(148, 163, 184, 0.28)', '#cbd5e1'],
+    ribbonB: ['rgba(226, 232, 240, 0.20)', '#f1f5f9'],
+    ribbonC: ['rgba(255, 255, 255, 0.12)', '#ffffff'],
+    stitchColor: '#9aa4b2',
+    stitchEmissive: '#242933',
+  },
+];
+
 // Curated music-video cinematic shot list.
 // Shot 0 is ALWAYS first-person driver's seat POV and RIDE always opens on it.
 const RIDE_SHOTS = [
@@ -715,20 +859,20 @@ function createGaugeCluster() {
     ctx.fillText(unitStr, cx, cy + 52);
   }
 
-  function update(mph, rpmK, clockText, todLabel, beatLevel) {
+  function update(mph, rpmK, clockText, todLabel, beatLevel, theme = INTERIOR_LIGHT_THEMES[0]) {
     ctx.fillStyle = '#06080c';
     ctx.fillRect(0, 0, c.width, c.height);
 
     // Subtle brushed top hairline
-    ctx.fillStyle = 'rgba(255, 184, 58, 0.25)';
+    ctx.fillStyle = theme.border;
     ctx.fillRect(28, 6, c.width - 56, 2);
 
-    drawGauge(136, 92, 66, mph / 140, String(Math.round(mph)), 'MPH', '#ffb83a');
-    drawGauge(376, 92, 66, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', '#e63946');
+    drawGauge(136, 92, 66, mph / 140, String(Math.round(mph)), 'MPH', theme.primary);
+    drawGauge(376, 92, 66, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', theme.secondary);
 
     // Center readout
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffb83a';
+    ctx.fillStyle = theme.primary;
     ctx.font = '700 14px ui-monospace, Menlo, monospace';
     ctx.fillText(todLabel, c.width / 2, 58);
     ctx.fillStyle = '#eef2f6';
@@ -744,7 +888,7 @@ function createGaugeCluster() {
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     roundRect(ctx, c.width / 2 - bw / 2, 126, bw, bh, 3);
     ctx.fill();
-    ctx.fillStyle = '#38d9f5';
+    ctx.fillStyle = theme.accent;
     roundRect(ctx, c.width / 2 - bw / 2, 126, bw * THREE.MathUtils.clamp(beatLevel, 0.08, 1), bh, 3);
     ctx.fill();
 
@@ -754,7 +898,7 @@ function createGaugeCluster() {
   return { tex, update };
 }
 
-// Live center infotainment screen showing track + EQ
+// Live center infotainment screen showing track + reactive segmented EQ
 function createHeadUnitScreen() {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -763,16 +907,33 @@ function createHeadUnitScreen() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  const bars = 24;
+  const barLevels = new Float32Array(bars);
+  const barPeaks = new Float32Array(bars);
 
-  function update(time, title, bpm, todLabel, telemetry) {
+  function update(time, title, bpm, todLabel, telemetry, theme = INTERIOR_LIGHT_THEMES[0]) {
+    const playing = Boolean(telemetry?.playing);
+    const beat = playing ? telemetry?.beatPulse || 0 : 0;
+    const sub = playing ? telemetry?.sub || 0 : 0;
+
     const g = ctx.createLinearGradient(0, 0, 0, c.height);
-    g.addColorStop(0, '#0c1018');
-    g.addColorStop(1, '#06070b');
+    g.addColorStop(0, '#0c0e14');
+    g.addColorStop(1, '#050609');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Subtle amber/cyan hairline header
-    ctx.strokeStyle = 'rgba(255, 184, 58, 0.35)';
+    // Beat-reactive ambient bass bloom behind EQ
+    if (beat > 0.02 || sub > 0.05) {
+      const bloom = ctx.createRadialGradient(c.width * 0.5, 224, 16, c.width * 0.5, 200, 260);
+      const alpha = Math.min(0.42, 0.08 + beat * 0.24 + sub * 0.14);
+      bloom.addColorStop(0, `${theme.bassGlow}${alpha.toFixed(3)})`);
+      bloom.addColorStop(1, `${theme.bassGlow}0)`);
+      ctx.fillStyle = bloom;
+      ctx.fillRect(0, 90, c.width, c.height - 90);
+    }
+
+    // Hairline header
+    ctx.strokeStyle = theme.border;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(20, 48);
@@ -780,7 +941,7 @@ function createHeadUnitScreen() {
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffb83a';
+    ctx.fillStyle = theme.primary;
     ctx.font = '800 18px ui-monospace, Menlo, monospace';
     ctx.fillText('HV-69  DRIVE', 24, 34);
 
@@ -794,33 +955,58 @@ function createHeadUnitScreen() {
     ctx.fillStyle = '#f4f0e8';
     ctx.font = '700 28px "Helvetica Neue", Arial, sans-serif';
     const clean = (title || '∞ Beats — Night Highway').slice(0, 30);
-    ctx.fillText(clean, 24, 98);
+    ctx.fillText(clean, 24, 94);
 
-    ctx.fillStyle = telemetry?.playing ? '#38d9f5' : '#8590a2';
-    ctx.font = '700 15px ui-monospace, Menlo, monospace';
-    ctx.fillText(telemetry?.playing ? 'PLAYING · STUDIO FEED' : 'CRUISING · STANDBY', 24, 126);
+    ctx.fillStyle = playing ? theme.accent : '#8590a2';
+    ctx.font = '700 14px ui-monospace, Menlo, monospace';
+    ctx.fillText(playing ? 'PLAYING · LIVE EQ' : 'CRUISING · STANDBY', 24, 120);
 
-    // Live 24-bar EQ spectrum
-    const bars = 24;
+    // Live 24-bar segmented LED EQ spectrum with peak-hold caps
     const x0 = 24;
     const areaW = c.width - 48;
-    const gap = 5;
+    const gap = 4;
     const bw = (areaW - gap * (bars - 1)) / bars;
-    const baseY = 228;
-    const maxH = 74;
+    const baseY = 230;
+    const maxH = 92;
+    const segCount = 12;
+    const segGap = 2;
+    const segH = (maxH - segGap * (segCount - 1)) / segCount;
+
+    const barGrad = ctx.createLinearGradient(0, baseY - maxH, 0, baseY);
+    barGrad.addColorStop(0, theme.eqHigh);
+    barGrad.addColorStop(0.45, theme.eqMid);
+    barGrad.addColorStop(1, theme.eqLow);
 
     for (let i = 0; i < bars; i++) {
-      let v = 0.08 + 0.12 * Math.abs(Math.sin(time * 2.2 + i * 0.45));
-      if (telemetry?.playing && telemetry.bands24) {
-        v = Math.max(v, telemetry.bands24[i] || 0);
+      let target = 0.08 + 0.11 * Math.abs(Math.sin(time * 2.4 + i * 0.45));
+      if (playing && telemetry?.bands24) {
+        const raw = telemetry.bands24[i] || 0;
+        const punch = Math.pow(Math.max(0, raw), 0.76) * (1.0 + beat * 0.48);
+        const bassWeight = i < 6 ? 1.15 : i > 17 ? 1.12 : 1.0;
+        target = Math.max(0.06, Math.min(1.0, punch * bassWeight));
       }
-      const h = Math.max(5, Math.min(maxH, v * maxH));
-      const barGrad = ctx.createLinearGradient(0, baseY - h, 0, baseY);
-      barGrad.addColorStop(0, i % 3 === 0 ? '#ffb83a' : '#38d9f5');
-      barGrad.addColorStop(1, 'rgba(20, 40, 62, 0.5)');
-      ctx.fillStyle = barGrad;
-      roundRect(ctx, x0 + i * (bw + gap), baseY - h, bw, h, 3);
-      ctx.fill();
+      // Snappy attack, smooth release
+      const prev = barLevels[i];
+      const lvl = target > prev ? prev * 0.22 + target * 0.78 : prev * 0.68 + target * 0.32;
+      barLevels[i] = lvl;
+      if (lvl >= barPeaks[i]) {
+        barPeaks[i] = lvl;
+      } else {
+        barPeaks[i] = Math.max(lvl, barPeaks[i] - 0.028);
+      }
+
+      const activeSegs = Math.max(1, Math.round(lvl * segCount));
+      const bx = x0 + i * (bw + gap);
+      for (let s = 0; s < segCount; s++) {
+        const sy = baseY - (s + 1) * segH - s * segGap;
+        ctx.fillStyle = s < activeSegs ? barGrad : 'rgba(255, 255, 255, 0.045)';
+        ctx.fillRect(bx, sy, bw, segH);
+      }
+      // Glowing peak-hold cap
+      const peakSeg = Math.min(segCount - 1, Math.max(0, Math.round(barPeaks[i] * segCount) - 1));
+      const py = baseY - (peakSeg + 1) * segH - peakSeg * segGap;
+      ctx.fillStyle = theme.peak;
+      ctx.fillRect(bx, py, bw, Math.max(2, segH * 0.55));
     }
 
     tex.needsUpdate = true;
@@ -840,11 +1026,15 @@ function createPanoramicDashDisplay() {
   tex.anisotropy = 8;
   tex.flipY = false;
 
-  function drawSegmentedRing(cx, cy, r, frac, valueStr, unitStr, subStr, colorA, colorB, isTach = false) {
+  const panoBars = 48;
+  const panoLevels = new Float32Array(panoBars);
+  const panoPeaks = new Float32Array(panoBars);
+
+  function drawSegmentedRing(cx, cy, r, frac, valueStr, unitStr, subStr, colorA, colorB, isTach = false, theme = INTERIOR_LIGHT_THEMES[0]) {
     // Deep recessed dial face gradient
     const dialBg = ctx.createRadialGradient(cx, cy - 8, 8, cx, cy, r + 14);
-    dialBg.addColorStop(0, 'rgba(18, 28, 46, 0.72)');
-    dialBg.addColorStop(0.75, 'rgba(6, 10, 18, 0.90)');
+    dialBg.addColorStop(0, theme.dialBgTop);
+    dialBg.addColorStop(0.75, theme.dialBgBottom);
     dialBg.addColorStop(1, 'rgba(2, 4, 8, 0.98)');
     ctx.fillStyle = dialBg;
     ctx.beginPath();
@@ -918,11 +1108,11 @@ function createPanoramicDashDisplay() {
     ctx.fillStyle = '#f5f8fc';
     ctx.font = '800 44px ui-monospace, Menlo, monospace';
     ctx.fillText(valueStr, cx, cy + 12);
-    ctx.fillStyle = isTach ? '#ffb83a' : colorA;
+    ctx.fillStyle = isTach ? theme.gold : colorA;
     ctx.font = '700 13px ui-monospace, Menlo, monospace';
     ctx.fillText(unitStr, cx, cy + 32);
     if (subStr) {
-      ctx.fillStyle = 'rgba(180, 204, 228, 0.68)';
+      ctx.fillStyle = 'rgba(195, 206, 222, 0.68)';
       ctx.font = '700 11px ui-monospace, Menlo, monospace';
       ctx.fillText(subStr, cx, cy - 26);
     }
@@ -930,7 +1120,7 @@ function createPanoramicDashDisplay() {
 
   function drawMicroGauge(x, y, w, label, frac, color) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(165, 186, 212, 0.72)';
+    ctx.fillStyle = 'rgba(180, 194, 212, 0.72)';
     ctx.font = '700 10px ui-monospace, Menlo, monospace';
     ctx.fillText(label, x, y - 5);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
@@ -941,12 +1131,12 @@ function createPanoramicDashDisplay() {
     ctx.fill();
   }
 
-  function drawCenterTelemetry(cx, cy, todLabel, clockText, steer) {
+  function drawCenterTelemetry(cx, cy, todLabel, clockText, steer, theme = INTERIOR_LIGHT_THEMES[0]) {
     // Subtle perspective highway lane guide lines
     const laneG = ctx.createLinearGradient(cx, cy - 60, cx, cy + 70);
-    laneG.addColorStop(0, 'rgba(56, 217, 245, 0.02)');
-    laneG.addColorStop(0.6, 'rgba(56, 217, 245, 0.34)');
-    laneG.addColorStop(1, 'rgba(56, 217, 245, 0.72)');
+    laneG.addColorStop(0, `${theme.bassGlow}0.02)`);
+    laneG.addColorStop(0.6, `${theme.bassGlow}0.38)`);
+    laneG.addColorStop(1, `${theme.bassGlow}0.78)`);
     ctx.strokeStyle = laneG;
     ctx.lineWidth = 2;
     const shift = (steer || 0) * 16;
@@ -959,18 +1149,18 @@ function createPanoramicDashDisplay() {
 
     // Top clock & time-of-day badge + subtle automotive telltales
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffb83a';
+    ctx.fillStyle = theme.primary;
     ctx.font = '700 12px ui-monospace, Menlo, monospace';
     ctx.fillText(`${todLabel} · ${clockText}`, cx, 34);
 
     // Subtle status telltales row (low-beam headlights, cruise set, traction)
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = theme.telltale;
     ctx.font = '700 11px ui-monospace, Menlo, monospace';
     ctx.fillText('LIGHTS ON   ·   CRUISE   ·   SPORT', cx, 56);
 
     // Refined minimalist HV-69 top-down / rear silhouette wireframe
     const carY = cy + 8;
-    ctx.strokeStyle = 'rgba(255, 194, 86, 0.85)';
+    ctx.strokeStyle = theme.primary;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cx - 38, carY + 18);
@@ -980,12 +1170,12 @@ function createPanoramicDashDisplay() {
     ctx.lineTo(cx + 36, carY - 8);
     ctx.lineTo(cx + 38, carY + 18);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(25, 32, 46, 0.88)';
+    ctx.fillStyle = 'rgba(18, 20, 26, 0.90)';
     ctx.fill();
     ctx.stroke();
 
-    // Twin warm amber headlight halos on icon
-    ctx.strokeStyle = '#ffdf8c';
+    // Twin headlight halos on icon
+    ctx.strokeStyle = theme.accent;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(cx - 24, carY + 4, 5, 0, Math.PI * 2);
@@ -995,9 +1185,9 @@ function createPanoramicDashDisplay() {
     ctx.stroke();
 
     // Realistic micro vehicle vitals (TEMP / OIL / FUEL)
-    drawMicroGauge(cx - 82, 186, 48, 'TEMP', 0.52, '#38d9f5');
-    drawMicroGauge(cx - 24, 186, 48, 'OIL', 0.72, '#34d399');
-    drawMicroGauge(cx + 34, 186, 48, 'FUEL', 0.68, '#ffb83a');
+    drawMicroGauge(cx - 82, 186, 48, 'TEMP', 0.52, theme.accent);
+    drawMicroGauge(cx - 24, 186, 48, 'OIL', 0.72, theme.secondary);
+    drawMicroGauge(cx + 34, 186, 48, 'FUEL', 0.68, theme.primary);
 
     // Crisp digital odometer & drive mode
     ctx.textAlign = 'center';
@@ -1006,56 +1196,74 @@ function createPanoramicDashDisplay() {
     ctx.fillText('ODO 004,269 MI  ·  4TH', cx, 222);
   }
 
-  function drawAudioWavePanel(time, telemetry, title, bpm) {
-    // Combined panoramic media module: track info on top, live moving EQ below
+  function drawAudioWavePanel(time, telemetry, title, bpm, theme = INTERIOR_LIGHT_THEMES[0]) {
+    // Combined panoramic media module: track info on top, high-energy reactive EQ below
     const x0 = 738;
-    const y0 = 28;
-    const w = 756;
-    const h = 200;
+    const y0 = 24;
+    const w = 758;
+    const h = 208;
     const padX = 22;
 
-    ctx.fillStyle = 'rgba(14, 19, 28, 0.90)';
-    ctx.strokeStyle = 'rgba(195, 212, 232, 0.20)';
-    ctx.lineWidth = 1.5;
+    const playing = Boolean(telemetry?.playing);
+    const rms = playing ? telemetry.rms || 0.28 : 0.16;
+    const beat = playing ? telemetry.beatPulse || 0 : 0;
+    const sub = playing ? telemetry.sub || 0 : 0;
+    const energy = Math.min(1, rms * 0.6 + beat * 0.75 + sub * 0.45);
+
+    ctx.fillStyle = theme.bgTint;
+    ctx.strokeStyle = playing && beat > 0.35 ? theme.primary : theme.border;
+    ctx.lineWidth = playing ? 1.5 + beat * 1.4 : 1.5;
     roundRect(ctx, x0, y0, w, h, 14);
     ctx.fill();
     ctx.stroke();
 
-    const playing = Boolean(telemetry?.playing);
-    const rms = playing ? telemetry.rms || 0.32 : 0.22;
+    // Bass-reactive radial bloom pulsing behind the EQ spectrum
+    const glowCx = x0 + w * 0.5;
+    const glowCy = y0 + h - 42;
+    const glowR = 240 + energy * 180;
+    const bassGlow = ctx.createRadialGradient(glowCx, glowCy, 12, glowCx, glowCy, glowR);
+    const glowAlpha = playing ? Math.min(0.46, 0.08 + beat * 0.24 + sub * 0.18) : 0.06;
+    bassGlow.addColorStop(0, `${theme.bassGlow}${glowAlpha.toFixed(3)})`);
+    bassGlow.addColorStop(0.55, `${theme.bassGlow}${(glowAlpha * 0.32).toFixed(3)})`);
+    bassGlow.addColorStop(1, `${theme.bassGlow}0)`);
+    ctx.save();
+    roundRect(ctx, x0, y0, w, h, 14);
+    ctx.clip();
+    ctx.fillStyle = bassGlow;
+    ctx.fillRect(x0, y0, w, h);
 
-    // ── Top half: HV emblem + status/BPM + full-width track title ──
+    // ── Top half: pulsing HV emblem + status/BPM + full-width track title ──
     const badgeX = x0 + padX;
-    const badgeY = y0 + 18;
-    const badgeSize = 58;
+    const badgeY = y0 + 16;
+    const badgeSize = 56;
     const artGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeSize, badgeY + badgeSize);
-    artGrad.addColorStop(0, '#1e2736');
-    artGrad.addColorStop(1, '#0d121a');
+    artGrad.addColorStop(0, 'rgba(34, 38, 46, 0.96)');
+    artGrad.addColorStop(1, 'rgba(10, 12, 16, 0.98)');
     ctx.fillStyle = artGrad;
-    ctx.strokeStyle = '#c8a951';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = playing && beat > 0.28 ? theme.peak : theme.primary;
+    ctx.lineWidth = playing ? 1.5 + beat * 1.8 : 1.5;
     roundRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 10);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#c8a951';
+    ctx.fillStyle = theme.primary;
     ctx.font = '800 22px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('HV', badgeX + badgeSize / 2, badgeY + 37);
+    ctx.fillText('HV', badgeX + badgeSize / 2, badgeY + 36);
 
     const textX = badgeX + badgeSize + 18;
     const metaRight = x0 + w - padX;
     ctx.textAlign = 'left';
-    ctx.fillStyle = playing ? '#38d9f5' : '#8ea2bc';
+    ctx.fillStyle = playing ? theme.accent : '#8ea2bc';
     ctx.font = '700 12px ui-monospace, Menlo, monospace';
-    ctx.fillText(playing ? 'STUDIO AUDIO · PLAYING' : 'STUDIO AUDIO · STANDBY', textX, badgeY + 19);
+    ctx.fillText(playing ? 'LIVE AUDIO · REACTIVE EQ' : 'STUDIO AUDIO · STANDBY', textX, badgeY + 19);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffb83a';
+    ctx.fillStyle = theme.primary;
     ctx.font = '700 12px ui-monospace, Menlo, monospace';
-    ctx.fillText(bpm ? `${bpm} BPM  ·  STEREO HI-RES` : 'HV-69 SOUND SYSTEM', metaRight, badgeY + 19);
+    ctx.fillText(bpm ? `${bpm} BPM  ·  ${theme.label.toUpperCase()}` : `HV-69  ·  ${theme.label.toUpperCase()}`, metaRight, badgeY + 19);
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f3f6fb';
+    ctx.fillStyle = '#f5f7fa';
     ctx.font = '700 24px "Helvetica Neue", Arial, sans-serif';
     const rawTitle = String(title || '∞ Beats — Night Highway').trim();
     const maxTitleW = w - padX * 2 - badgeSize - 18;
@@ -1066,27 +1274,28 @@ function createPanoramicDashDisplay() {
       }
       displayTitle = displayTitle.trimEnd() + '…';
     }
-    ctx.fillText(displayTitle, textX, badgeY + 50);
+    ctx.fillText(displayTitle, textX, badgeY + 48);
 
-    // Hairline divider separating track info from live EQ visualizer
-    const eqTop = y0 + 94;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
+    // Beat-reactive hairline divider separating track info from EQ visualizer
+    const eqTop = y0 + 82;
+    ctx.strokeStyle = playing ? theme.border : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = playing ? 1 + beat * 1.2 : 1;
     ctx.beginPath();
     ctx.moveTo(x0 + padX, eqTop);
     ctx.lineTo(x0 + w - padX, eqTop);
     ctx.stroke();
 
-    // ── Bottom half: full-width moving EQ wave ribbons + crisp bar spectrum ──
+    // ── Bottom half: mirrored floor reflection + sweeping wave ribbons + 48-bar LED matrix EQ ──
     const eqX = x0 + padX;
     const eqW = w - padX * 2;
-    const eqBaseY = y0 + h - 18;
-    const eqMaxH = eqBaseY - (eqTop + 10);
+    const eqBaseY = y0 + h - 22;
+    const eqMaxH = eqBaseY - (eqTop + 8);
+    const reflMaxH = 16;
 
-    // Subtle horizontal reference grid
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    // Subtle horizontal reference lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 1;
-    for (const frac of [0.33, 0.66]) {
+    for (const frac of [0.33, 0.66, 1.0]) {
       const gy = eqBaseY - eqMaxH * frac;
       ctx.beginPath();
       ctx.moveTo(eqX, gy);
@@ -1094,11 +1303,11 @@ function createPanoramicDashDisplay() {
       ctx.stroke();
     }
 
-    // Layered smooth audio spectrum ribbons across the full module width
+    // Layered audio-reactive wave ribbons behind bars
     const layers = [
-      { col: 'rgba(58, 122, 255, 0.28)', stroke: '#6aa8ff', phase: 0.0, amp: 52 },
-      { col: 'rgba(56, 217, 245, 0.24)', stroke: '#4ce4ff', phase: 1.4, amp: 60 },
-      { col: 'rgba(255, 184, 58, 0.16)', stroke: '#ffc24c', phase: 2.8, amp: 34 },
+      { col: theme.ribbonA[0], stroke: theme.ribbonA[1], phase: 0.0, amp: 0.72 },
+      { col: theme.ribbonB[0], stroke: theme.ribbonB[1], phase: 1.5, amp: 0.90 },
+      { col: theme.ribbonC[0], stroke: theme.ribbonC[1], phase: 2.9, amp: 0.56 },
     ];
     for (const lay of layers) {
       ctx.beginPath();
@@ -1107,15 +1316,15 @@ function createPanoramicDashDisplay() {
       for (let i = 0; i <= pts; i++) {
         const frac = i / pts;
         const px = eqX + frac * eqW;
-        const env = Math.sin(frac * Math.PI);
+        const env = 0.25 + 0.75 * Math.sin(frac * Math.PI);
         const bandIdx = Math.min(23, Math.floor(frac * 24));
         const band = playing && telemetry?.bands24
-          ? telemetry.bands24[bandIdx] || 0
-          : 0.16 * Math.sin(frac * 9.0 + time * 1.4) + 0.16;
+          ? Math.pow(Math.max(0, telemetry.bands24[bandIdx] || 0), 0.78) * (1 + beat * 0.35)
+          : 0.14 * Math.sin(frac * 9.0 + time * 1.6) + 0.15;
         const wave =
-          Math.sin(frac * 8.0 + time * 2.2 + lay.phase) * 0.40 +
-          Math.cos(frac * 14.0 - time * 1.6 + lay.phase) * 0.22;
-        const rh = env * (12 + (rms * 0.55 + band * 0.78) * lay.amp) * (0.72 + 0.28 * wave);
+          Math.sin(frac * 10.0 + time * 3.0 + lay.phase) * 0.32 +
+          Math.cos(frac * 16.0 - time * 2.1 + lay.phase) * 0.18;
+        const rh = env * (8 + (rms * 0.42 + band * 0.92) * eqMaxH * lay.amp) * (0.78 + 0.22 * wave);
         ctx.lineTo(px, eqBaseY - Math.max(3, Math.min(eqMaxH, rh)));
       }
       ctx.lineTo(eqX + eqW, eqBaseY);
@@ -1123,54 +1332,106 @@ function createPanoramicDashDisplay() {
       ctx.fillStyle = lay.col;
       ctx.fill();
       ctx.strokeStyle = lay.stroke;
-      ctx.lineWidth = 1.75;
+      ctx.lineWidth = 1.6 + beat * 0.8;
       ctx.stroke();
     }
 
-    // Crisp full-width segmented EQ bars along the baseline
-    const barCount = 40;
-    const step = eqW / barCount;
-    const barW = Math.max(6, step - 6);
-    for (let i = 0; i < barCount; i++) {
-      const bandIdx = Math.floor((i / barCount) * 24) % 24;
-      const bv = playing && telemetry?.bands24
-        ? telemetry.bands24[bandIdx] || 0.10
-        : 0.10 + 0.06 * Math.sin(time * 2.1 + i * 0.45);
-      const bh = Math.max(4, Math.min(eqMaxH * 0.72, bv * (eqMaxH * 0.72)));
-      ctx.fillStyle = i % 5 === 0 ? '#ffb83a' : '#38d9f5';
-      roundRect(ctx, eqX + i * step + 1, eqBaseY - bh, barW, bh, 2.5);
-      ctx.fill();
+    // 48-bar high-density segmented LED matrix EQ with peak-hold caps & bass-boosted dynamic curve
+    const step = eqW / panoBars;
+    const barW = Math.max(6, step - 4.5);
+    const segCount = 14;
+    const segGap = 2;
+    const segH = (eqMaxH - segGap * (segCount - 1)) / segCount;
+
+    const ledGrad = ctx.createLinearGradient(0, eqBaseY - eqMaxH, 0, eqBaseY);
+    ledGrad.addColorStop(0, theme.eqHigh);
+    ledGrad.addColorStop(0.45, theme.eqMid);
+    ledGrad.addColorStop(1, theme.eqLow);
+
+    for (let i = 0; i < panoBars; i++) {
+      // Symmetrical bass-forward curve or full left-to-right spectrum blend
+      const frac = i / (panoBars - 1);
+      const bandIdx = Math.min(23, Math.floor(frac * 24));
+      const mirrorIdx = Math.min(23, Math.floor(Math.abs(frac - 0.5) * 2 * 23));
+      let target = 0.08 + 0.10 * Math.abs(Math.sin(time * 2.3 + i * 0.34));
+      if (playing && telemetry?.bands24) {
+        const direct = telemetry.bands24[bandIdx] || 0;
+        const mirror = telemetry.bands24[mirrorIdx] || 0;
+        const raw = direct * 0.65 + mirror * 0.35;
+        const bassBoost = Math.abs(frac - 0.5) < 0.22 ? 1.18 + sub * 0.35 : 1.05;
+        const punch = Math.pow(Math.max(0, raw), 0.72) * (1.0 + beat * 0.52) * bassBoost;
+        target = Math.max(0.06, Math.min(1.0, punch));
+      }
+
+      const prev = panoLevels[i];
+      const lvl = target > prev ? prev * 0.18 + target * 0.82 : prev * 0.64 + target * 0.36;
+      panoLevels[i] = lvl;
+
+      if (lvl >= panoPeaks[i]) {
+        panoPeaks[i] = lvl;
+      } else {
+        panoPeaks[i] = Math.max(lvl, panoPeaks[i] - 0.032);
+      }
+
+      const bx = eqX + i * step + 1.5;
+      const activeSegs = Math.max(1, Math.round(lvl * segCount));
+      for (let s = 0; s < segCount; s++) {
+        const sy = eqBaseY - (s + 1) * segH - s * segGap;
+        if (s < activeSegs) {
+          ctx.fillStyle = ledGrad;
+          ctx.fillRect(bx, sy, barW, segH);
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+          ctx.fillRect(bx, sy, barW, segH);
+        }
+      }
+
+      // Bright peak-hold cap
+      const peakIdx = Math.min(segCount - 1, Math.max(0, Math.round(panoPeaks[i] * segCount) - 1));
+      const peakY = eqBaseY - (peakIdx + 1) * segH - peakIdx * segGap;
+      ctx.fillStyle = theme.peak;
+      ctx.fillRect(bx, peakY, barW, Math.max(2.5, segH * 0.55));
+
+      // Subtle mirrored OLED reflection below baseline
+      const reflH = Math.max(2, lvl * reflMaxH);
+      ctx.fillStyle = `${theme.bassGlow}${(0.16 + lvl * 0.24).toFixed(3)})`;
+      ctx.fillRect(bx, eqBaseY + 3, barW, reflH);
     }
+
+    // Crisp glowing baseline
+    ctx.fillStyle = theme.primary;
+    ctx.fillRect(eqX, eqBaseY + 1, eqW, playing ? 1.5 + beat * 1.2 : 1);
+    ctx.restore();
   }
 
-  function update(time, mph, rpmK, clockText, todLabel, title, bpm, steer, telemetry) {
+  function update(time, mph, rpmK, clockText, todLabel, title, bpm, steer, telemetry, theme = INTERIOR_LIGHT_THEMES[0]) {
     // Deep anti-reflective obsidian OLED background
     const bg = ctx.createLinearGradient(0, 0, c.width, 0);
-    bg.addColorStop(0, '#03060c');
-    bg.addColorStop(0.45, '#070c16');
-    bg.addColorStop(1, '#03060c');
+    bg.addColorStop(0, '#040305');
+    bg.addColorStop(0.45, '#09070c');
+    bg.addColorStop(1, '#040305');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Subtle glass top/bottom metallic hairline edge
-    ctx.fillStyle = 'rgba(180, 204, 232, 0.16)';
+    // Subtle glass top/bottom metallic hairline edge tinted to active lighting scheme
+    ctx.fillStyle = theme.border;
     ctx.fillRect(28, 4, c.width - 56, 2);
     ctx.fillRect(28, c.height - 6, c.width - 56, 2);
 
     // Left Driver Cluster: Speedo Dial + Center Telemetry + Tachometer Dial (with redline!)
-    drawSegmentedRing(156, 130, 82, mph / 140, String(Math.round(mph)), 'MPH', 'DRIVE', '#38d9f5', '#58a6ff', false);
-    drawCenterTelemetry(362, 122, todLabel, clockText, steer);
-    drawSegmentedRing(564, 130, 82, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', 'V8 · SPORT', '#34d399', '#ffb83a', true);
+    drawSegmentedRing(156, 130, 82, mph / 140, String(Math.round(mph)), 'MPH', 'DRIVE', theme.primary, theme.secondary, false, theme);
+    drawCenterTelemetry(362, 122, todLabel, clockText, steer, theme);
+    drawSegmentedRing(564, 130, 82, rpmK / 8.0, rpmK.toFixed(1), 'RPM ×1K', 'V8 · SPORT', theme.accent, theme.primary, true, theme);
 
     // Hairline divider separating driver binnacle from panoramic media zone
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.strokeStyle = theme.border;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(690, 28);
     ctx.lineTo(690, c.height - 28);
     ctx.stroke();
 
-    drawAudioWavePanel(time, telemetry, title, bpm);
+    drawAudioWavePanel(time, telemetry, title, bpm, theme);
 
     // Subtle OLED glass anti-glare vignette
     const vig = ctx.createLinearGradient(0, 0, 0, c.height);
@@ -1412,8 +1673,8 @@ function buildCamaroHV69() {
   });
 
   const dashLedMat = new THREE.MeshStandardMaterial({
-    color: '#ffb83a',
-    emissive: '#ff9e24',
+    color: INTERIOR_LIGHT_THEMES[0].dashLed,
+    emissive: INTERIOR_LIGHT_THEMES[0].dashLedEmissive,
     emissiveIntensity: 1.6,
     roughness: 0.2,
   });
@@ -1992,12 +2253,12 @@ function buildCamaroHV69() {
   hornRing.position.z = 0.023;
   steeringWheel.add(hornRing);
 
-  // Subtle cabin ambient glow lights (tight radius so nothing bleeds under the floorpan!)
-  const cabinLight = new THREE.PointLight('#ffaa48', 0.65, 1.65, 2.0);
+  // Subtle cabin ambient glow lights (default to Red / Dark to match the car; tight radius so nothing bleeds under the floorpan!)
+  const cabinLight = new THREE.PointLight(INTERIOR_LIGHT_THEMES[0].cabinLight, 0.72, 1.85, 1.9);
   cabinLight.position.set(-0.22, 1.04, -0.14);
   car.add(cabinLight);
 
-  const dashGlowLight = new THREE.PointLight('#ffb84d', 0.24, 0.95, 2.2);
+  const dashGlowLight = new THREE.PointLight(INTERIOR_LIGHT_THEMES[0].dashGlowLight, 0.34, 1.15, 2.0);
   dashGlowLight.position.set(-0.08, 0.82, -0.24);
   car.add(dashGlowLight);
 
@@ -2044,6 +2305,7 @@ function buildCamaroHV69() {
       fogHaloMat,
       tailRedMat,
       dashLedMat,
+      stitchRedMat,
       roadHeadlightPoolMat: roadHeadlightPool.material,
     },
     headlightBeams,
@@ -2761,7 +3023,35 @@ export function createRideScene(renderer) {
     speed: 31.0, // m/s (~69 mph cruising vibe)
     lastDashUpdate: 0,
     currentShot: RIDE_SHOTS[0],
+    lightThemeIndex: 0, // Default to Red / Dark (crimson) to match the car
+    todCabinGlow: 0.95,
   };
+
+  function getInteriorTheme() {
+    return INTERIOR_LIGHT_THEMES[state.lightThemeIndex];
+  }
+
+  function applyInteriorTheme(index) {
+    state.lightThemeIndex = ((index % INTERIOR_LIGHT_THEMES.length) + INTERIOR_LIGHT_THEMES.length) % INTERIOR_LIGHT_THEMES.length;
+    const theme = INTERIOR_LIGHT_THEMES[state.lightThemeIndex];
+    carObj.mats.dashLedMat.color.set(theme.dashLed);
+    carObj.mats.dashLedMat.emissive.set(theme.dashLedEmissive);
+    if (carObj.mats.stitchRedMat) {
+      carObj.mats.stitchRedMat.color.set(theme.stitchColor);
+      carObj.mats.stitchRedMat.emissive.set(theme.stitchEmissive);
+    }
+    carObj.cabinLight.color.set(theme.cabinLight);
+    carObj.dashGlowLight.color.set(theme.dashGlowLight);
+    state.lastDashUpdate = 0; // force immediate canvas redraw
+    return theme;
+  }
+
+  function cycleInteriorTheme() {
+    return applyInteriorTheme(state.lightThemeIndex + 1);
+  }
+
+  // Apply default Red / Dark theme immediately
+  applyInteriorTheme(0);
 
   // Color scratch helpers (zero GC per frame)
   const cA = new THREE.Color();
@@ -2850,7 +3140,7 @@ export function createRideScene(renderer) {
     lampPoolMat.opacity = lampG * 0.34;
 
     cityGlowMat.emissiveIntensity = lerpNum('cityGlow') * 1.85;
-    carObj.cabinLight.intensity = lerpNum('cabinGlow') * 1.1;
+    state.todCabinGlow = lerpNum('cabinGlow');
 
     renderer.toneMappingExposure = lerpNum('exposure');
     refreshEnvReflections(false, now);
@@ -3005,11 +3295,14 @@ export function createRideScene(renderer) {
       ws.fr.group.rotation.y = steer * 0.18;
     }
 
-    // Beat-reactive cabin LED glow
+    // Dynamic beat-reactive cabin & dash LED lighting
     const beatPulse = telemetry?.playing ? telemetry.beatPulse || 0 : 0;
     const rms = telemetry?.playing ? telemetry.rms || 0 : 0;
-    carObj.mats.dashLedMat.emissiveIntensity = 1.1 + beatPulse * 1.4 + rms * 0.6;
-    carObj.dashGlowLight.intensity = 0.18 + beatPulse * 0.38;
+    const sub = telemetry?.playing ? telemetry.sub || 0 : 0;
+    const activeTheme = getInteriorTheme();
+    carObj.mats.dashLedMat.emissiveIntensity = 0.85 + beatPulse * 2.1 + sub * 1.1 + rms * 0.75;
+    carObj.dashGlowLight.intensity = 0.16 + beatPulse * 0.68 + sub * 0.28 + rms * 0.18;
+    carObj.cabinLight.intensity = state.todCabinGlow * (0.92 + beatPulse * 0.42 + sub * 0.20);
 
     // Time-of-day cycle with smooth crossfade
     state.todElapsed += dt;
@@ -3025,8 +3318,8 @@ export function createRideScene(renderer) {
         : 0;
     const activeTod = applyTimeOfDay(state.todIndex, nextIdx, blend, now);
 
-    // Update live dashboard canvases (~12 Hz for buttery smooth low-cost display)
-    if (now - state.lastDashUpdate > 0.08) {
+    // Update live dashboard canvases (~28 Hz for crisp, punchy, music-locked EQ)
+    if (now - state.lastDashUpdate > 0.036) {
       state.lastDashUpdate = now;
       const mph = speed * 2.237;
       const rpmK = 3.1 + Math.sin(now * 0.15) * 0.42 + Math.sin(now * 0.37) * 0.14 + Math.sin(now * 0.83) * 0.05;
@@ -3038,9 +3331,9 @@ export function createRideScene(renderer) {
         musicState?.source === 'catalog'
           ? musicState.catalogTrack?.bpm || 0
           : musicState?.currentBeat?.bpm || 0;
-      carObj.gaugeCluster.update(mph, rpmK, activeTod.clock, activeTod.label, rms + beatPulse * 0.5);
-      carObj.headUnit.update(now, title, bpm, activeTod.label, telemetry);
-      panoramicDash.update(now, mph, rpmK, activeTod.clock, activeTod.label, title, bpm, steer, telemetry);
+      carObj.gaugeCluster.update(mph, rpmK, activeTod.clock, activeTod.label, rms + beatPulse * 0.65, activeTheme);
+      carObj.headUnit.update(now, title, bpm, activeTod.label, telemetry, activeTheme);
+      panoramicDash.update(now, mph, rpmK, activeTod.clock, activeTod.label, title, bpm, steer, telemetry, activeTheme);
     }
 
     // Advance Cinematic Cut Director (pure cut mode, anchored in car world space!)
@@ -3066,5 +3359,8 @@ export function createRideScene(renderer) {
     update,
     getShotId: () => state.currentShot.id,
     getTimeOfDay: () => TIME_OF_DAY_CYCLE[state.todIndex].label,
+    getInteriorTheme,
+    cycleInteriorTheme,
+    setInteriorTheme: applyInteriorTheme,
   };
 }

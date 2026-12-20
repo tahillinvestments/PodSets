@@ -414,6 +414,45 @@ function renderStudioHtml(studio, bundledJs) {
   body.ride-mode #btn-ar-quick-drive {
     display: none !important;
   }
+  #btn-mini-lights,
+  #btn-ar-quick-lights {
+    display: none;
+  }
+  body.ride-mode #btn-mini-lights,
+  body.ride-mode #btn-ar-quick-lights {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 10px;
+    min-width: 36px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(14, 16, 22, 0.72);
+    color: #f4efe8;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+  }
+  body.ride-mode #btn-mini-lights:hover,
+  body.ride-mode #btn-ar-quick-lights:hover {
+    border-color: var(--ride-light-swatch, #e63946);
+    background: rgba(24, 26, 34, 0.88);
+  }
+  body.ride-mode #btn-mini-lights:active,
+  body.ride-mode #btn-ar-quick-lights:active {
+    transform: scale(0.95);
+  }
+  .ride-light-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ride-light-swatch, #e63946);
+    box-shadow: 0 0 8px var(--ride-light-swatch, #e63946);
+    flex-shrink: 0;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
 
   /* Virtual Joystick (Circular D-Pad) */
   .vjoy {
@@ -2241,6 +2280,7 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
     <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
     <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
+    <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Red / Dark [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Red / Dark</span></button>
   </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
@@ -2250,6 +2290,7 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
       <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
       <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
+      <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Red / Dark [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Red / Dark</span></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
     </div>
     <div id="mini-scrub" class="mini-scrub" role="slider" aria-label="Seek track position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
