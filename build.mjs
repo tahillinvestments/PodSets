@@ -33,6 +33,7 @@ const STUDIOS = [
       { key: 'ar', label: 'A&R Room' },
       { key: 'hvlab', label: 'HV Lab' },
       { key: 'ride', label: 'Drive' },
+      { key: 'skate', label: 'Skate' },
     ],
     moods: [
       { key: 'midnight', label: 'Midnight Session', active: true },
@@ -358,7 +359,8 @@ function renderStudioHtml(studio, bundledJs) {
     border-color: rgba(255, 184, 58, 0.68);
   }
   .ride-exit-btn:active { transform: scale(0.96); }
-  body.ride-mode .ride-exit-btn { display: inline-flex; }
+  body.ride-mode .ride-exit-btn,
+  body.skate-mode .ride-exit-btn { display: inline-flex; }
   body.ride-mode .hud-top,
   body.ride-mode .dock-wrap,
   body.ride-mode .char-dock,
@@ -370,19 +372,33 @@ function renderStudioHtml(studio, bundledJs) {
   body.ride-mode .hvlab-panel,
   body.ride-mode .ar-console-panel,
   body.ride-mode .minimized-consoles-bar,
-  body.ride-mode #btn-show {
+  body.ride-mode #btn-show,
+  body.skate-mode .hud-top,
+  body.skate-mode .dock-wrap,
+  body.skate-mode .char-dock,
+  body.skate-mode .compact-bar,
+  body.skate-mode .vjoy,
+  body.skate-mode .world-tags-layer,
+  body.skate-mode .console-panel,
+  body.skate-mode .booth-panel,
+  body.skate-mode .hvlab-panel,
+  body.skate-mode .ar-console-panel,
+  body.skate-mode .minimized-consoles-bar,
+  body.skate-mode #btn-show {
     opacity: 0 !important;
     pointer-events: none !important;
     display: none !important;
   }
-  body.ride-mode .mini-transport.open {
+  body.ride-mode .mini-transport.open,
+  body.skate-mode .mini-transport.open {
     opacity: 1 !important;
     pointer-events: auto !important;
     transform: translateX(-50%) translateY(0) !important;
     bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
     transition: opacity 0.24s ease, transform 0.24s ease !important;
   }
-  body.ride-mode .ar-quick-vote.open {
+  body.ride-mode .ar-quick-vote.open,
+  body.skate-mode .ar-quick-vote.open {
     display: flex !important;
     opacity: 1 !important;
     pointer-events: auto !important;
@@ -390,20 +406,24 @@ function renderStudioHtml(studio, bundledJs) {
     bottom: max(12px, env(safe-area-inset-bottom, 0px) + 10px) !important;
     transition: opacity 0.24s ease, transform 0.24s ease !important;
   }
-  body.ride-mode .ride-exit-btn {
+  body.ride-mode .ride-exit-btn,
+  body.skate-mode .ride-exit-btn {
     opacity: 1;
     pointer-events: auto;
     transition: opacity 0.24s ease, background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
   }
-  /* Auto-fade quick menu & exit pill after 8s idle in Drive mode; tap/move wakes them back up */
+  /* Auto-fade quick menu & exit pill after 8s idle in Drive / Skate mode; tap/move wakes them back up */
   body.ride-mode.ride-ui-idle .mini-transport.open,
-  body.ride-mode.ride-ui-idle .ar-quick-vote.open {
+  body.ride-mode.ride-ui-idle .ar-quick-vote.open,
+  body.skate-mode.skate-ui-idle .mini-transport.open,
+  body.skate-mode.skate-ui-idle .ar-quick-vote.open {
     opacity: 0 !important;
     pointer-events: none !important;
     transform: translateX(-50%) translateY(8px) !important;
     transition: opacity 0.65s ease, transform 0.65s ease !important;
   }
-  body.ride-mode.ride-ui-idle .ride-exit-btn {
+  body.ride-mode.ride-ui-idle .ride-exit-btn,
+  body.skate-mode.skate-ui-idle .ride-exit-btn {
     opacity: 0 !important;
     pointer-events: none !important;
     transition: opacity 0.65s ease !important;
@@ -411,21 +431,59 @@ function renderStudioHtml(studio, bundledJs) {
   body.ride-mode #btn-mini-cinema,
   body.ride-mode #btn-ar-quick-cinema,
   body.ride-mode #btn-mini-drive,
-  body.ride-mode #btn-ar-quick-drive {
+  body.ride-mode #btn-ar-quick-drive,
+  body.skate-mode #btn-mini-cinema,
+  body.skate-mode #btn-ar-quick-cinema,
+  body.skate-mode #btn-mini-skate,
+  body.skate-mode #btn-ar-quick-skate {
     display: none !important;
   }
   #btn-mini-lights,
-  #btn-ar-quick-lights {
+  #btn-ar-quick-lights,
+  #btn-mini-step-speed,
+  #btn-ar-quick-step-speed {
     display: none;
   }
+  body.skate-mode #btn-mini-step-speed,
+  body.skate-mode #btn-ar-quick-step-speed {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 9px;
+    min-width: 34px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(14, 16, 22, 0.72);
+    color: #f4efe8;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+  }
+  body.skate-mode #btn-mini-step-speed:hover,
+  body.skate-mode #btn-ar-quick-step-speed:hover {
+    border-color: var(--ride-light-swatch, #38d9f5);
+    background: rgba(24, 26, 34, 0.88);
+  }
+  body.skate-mode #btn-mini-step-speed:active,
+  body.skate-mode #btn-ar-quick-step-speed:active {
+    transform: scale(0.95);
+  }
   body.ride-mode #btn-mini-lights,
-  body.ride-mode #btn-ar-quick-lights {
+  body.ride-mode #btn-ar-quick-lights,
+  body.skate-mode #btn-mini-lights,
+  body.skate-mode #btn-ar-quick-lights {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 0 10px;
+    padding: 0 11px;
     min-width: 36px;
+    white-space: nowrap;
+    flex-shrink: 0;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.22);
     background: rgba(14, 16, 22, 0.72);
@@ -436,20 +494,24 @@ function renderStudioHtml(studio, bundledJs) {
     transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
   }
   body.ride-mode #btn-mini-lights:hover,
-  body.ride-mode #btn-ar-quick-lights:hover {
-    border-color: var(--ride-light-swatch, #e63946);
+  body.ride-mode #btn-ar-quick-lights:hover,
+  body.skate-mode #btn-mini-lights:hover,
+  body.skate-mode #btn-ar-quick-lights:hover {
+    border-color: var(--ride-light-swatch, #e2e8f0);
     background: rgba(24, 26, 34, 0.88);
   }
   body.ride-mode #btn-mini-lights:active,
-  body.ride-mode #btn-ar-quick-lights:active {
+  body.ride-mode #btn-ar-quick-lights:active,
+  body.skate-mode #btn-mini-lights:active,
+  body.skate-mode #btn-ar-quick-lights:active {
     transform: scale(0.95);
   }
   .ride-light-dot {
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: var(--ride-light-swatch, #e63946);
-    box-shadow: 0 0 8px var(--ride-light-swatch, #e63946);
+    background: var(--ride-light-swatch, #e2e8f0);
+    box-shadow: 0 0 8px var(--ride-light-swatch, #e2e8f0);
     flex-shrink: 0;
     transition: background 0.2s ease, box-shadow 0.2s ease;
   }
@@ -1862,15 +1924,14 @@ function renderStudioHtml(studio, bundledJs) {
 
   #yt-beats-host {
     position: fixed;
-    bottom: 0;
-    right: 0;
+    bottom: -1200px;
+    left: -1200px;
     width: 200px;
     height: 200px;
-    opacity: 0.01;
+    opacity: 0.001;
     pointer-events: none;
     overflow: hidden;
-    /* Keep above #canvas-wrap (z-index: auto) so desktop Chromium doesn't occlusion-throttle
-       the YouTube iframe behind the full-screen WebGL canvas; below all HUD layers (20+). */
+    /* Keep 200x200 off-screen so YouTube audio keeps playing smoothly without ever showing a dark box. */
     z-index: 1;
   }
 
@@ -2280,7 +2341,9 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-next" class="ar-quick-btn icon next" type="button" title="Next track without rating" aria-label="Next track">&#9197;</button>
     <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
     <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
-    <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Red / Dark [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Red / Dark</span></button>
+    <button id="btn-ar-quick-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
+    <button id="btn-ar-quick-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
+    <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
   </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
@@ -2290,7 +2353,9 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-next" class="ar-quick-btn icon" type="button" title="Next track" aria-label="Next track">&#9197;</button>
       <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
       <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
-      <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Red / Dark [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Red / Dark</span></button>
+      <button id="btn-mini-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
+      <button id="btn-mini-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
+      <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
     </div>
     <div id="mini-scrub" class="mini-scrub" role="slider" aria-label="Seek track position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

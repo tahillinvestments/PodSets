@@ -161,7 +161,7 @@ const TIME_OF_DAY_CYCLE = [
   },
 ];
 
-// Five dash & interior ambient lighting color schemes (defaults to index 0: Red / Dark)
+// Five dash & interior ambient lighting color schemes (defaults to index 4: Platinum)
 const INTERIOR_LIGHT_THEMES = [
   {
     key: 'crimson',
@@ -3023,7 +3023,7 @@ export function createRideScene(renderer) {
     speed: 31.0, // m/s (~69 mph cruising vibe)
     lastDashUpdate: 0,
     currentShot: RIDE_SHOTS[0],
-    lightThemeIndex: 0, // Default to Red / Dark (crimson) to match the car
+    lightThemeIndex: 4, // Default to Platinum
     todCabinGlow: 0.95,
   };
 
@@ -3050,8 +3050,8 @@ export function createRideScene(renderer) {
     return applyInteriorTheme(state.lightThemeIndex + 1);
   }
 
-  // Apply default Red / Dark theme immediately
-  applyInteriorTheme(0);
+  // Apply default Platinum theme immediately
+  applyInteriorTheme(4);
 
   // Color scratch helpers (zero GC per frame)
   const cA = new THREE.Color();

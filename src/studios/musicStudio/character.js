@@ -3795,7 +3795,359 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     rideGripInfo: null,
     rideHeadVisible: true,
     rideSaved: null,
+    skateActive: false,
+    skatePose: null,
+    skateSaved: null,
   };
+
+  function getCharacterSkatePalette(rig) {
+    // Derive roller skate color base from the active avatar's outfit/preset so
+    // every user wears dedicated high-top quad skates matched to their fit!
+    if (rig?.config?.colorPreset) {
+      const preset = getOutfitColorPreset(rig.config.colorPreset);
+      if (preset) {
+        return {
+          boot: preset.primary || '#1c1f28',
+          collar: preset.accent || '#e2e8f0',
+          sole: '#e6e8ec',
+          laces: preset.accent || '#f4f6f9',
+          stripe: preset.accent || '#cbd5e1',
+          heel: '#181a22',
+        };
+      }
+    }
+    const id = String(rig?.id || activeCharId || 'troy').toLowerCase();
+    if (id === 'ac') {
+      // AC's urban navy/charcoal jacket fit -> slate-navy suede skate + iced silver trim
+      return {
+        boot: '#1d2432',
+        collar: '#d8e0eb',
+        sole: '#e8ecf2',
+        laces: '#f1f5f9',
+        stripe: '#b8c6d8',
+        heel: '#141924',
+      };
+    }
+    // HV (Troy) black leather jacket & cargo fit -> rich matte obsidian leather boot + crisp off-white sole, laces & silver trim
+    return {
+      boot: '#181920',
+      collar: '#e8eaee',
+      sole: '#eaecef',
+      laces: '#f4f6f8',
+      stripe: '#c8cdd6',
+      heel: '#121318',
+    };
+  }
+
+  function createAttachableQuadSkate(accentHex = '#26e6ff', palette = null) {
+    const pal = palette || {
+      boot: '#181920',
+      collar: '#e8eaee',
+      sole: '#eaecef',
+      laces: '#f4f6f8',
+      stripe: '#c8cdd6',
+      heel: '#121318',
+    };
+    const skate = new THREE.Group();
+    skate.name = 'attachable_quad_skate';
+
+    const bootMat = new THREE.MeshStandardMaterial({
+      color: pal.boot,
+      roughness: 0.42,
+      metalness: 0.14,
+    });
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: pal.collar,
+      roughness: 0.56,
+      metalness: 0.08,
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: pal.stripe,
+      roughness: 0.38,
+      metalness: 0.25,
+    });
+    const soleMat = new THREE.MeshStandardMaterial({
+      color: pal.sole,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+    const heelMat = new THREE.MeshStandardMaterial({
+      color: pal.heel,
+      roughness: 0.52,
+      metalness: 0.12,
+    });
+    const laceMat = new THREE.MeshStandardMaterial({
+      color: pal.laces,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+    const plateMat = new THREE.MeshStandardMaterial({
+      color: 0x20242f,
+      metalness: 0.78,
+      roughness: 0.24,
+    });
+    const truckMat = new THREE.MeshStandardMaterial({
+      color: 0xd8dee8,
+      metalness: 0.92,
+      roughness: 0.18,
+    });
+    const urethaneMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1e28,
+      metalness: 0.12,
+      roughness: 0.40,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 0.95,
+      metalness: 0.25,
+      roughness: 0.22,
+    });
+    const stopMat = new THREE.MeshStandardMaterial({
+      color: 0x252a34,
+      roughness: 0.86,
+      metalness: 0.04,
+    });
+
+    // ── SLEEK CREW-MATCHED HIGH-TOP QUAD ROLLER SKATE BOOT ──
+    // Matches the exact proportions of the crew skaters' buildQuadSkateMesh in skateScene.js,
+    // colored dynamically from each user's active outfit base!
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.015, 0.268), soleMat);
+    sole.position.set(0, 0.008, 0.044);
+    sole.castShadow = true;
+    skate.add(sole);
+
+    // Subtle stacked heel lift
+    const heelBlock = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.014, 0.088), heelMat);
+    heelBlock.position.set(0, 0.012, -0.044);
+    skate.add(heelBlock);
+
+    // Sleek boot mid + rounded toe vamp (exact match to crew silhouette)
+    const bootUpper = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.064, 0.190), bootMat);
+    bootUpper.position.set(0, 0.048, 0.022);
+    bootUpper.castShadow = true;
+    skate.add(bootUpper);
+
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 14, 10), bootMat);
+    toeCap.scale.set(1.0, 0.62, 1.15);
+    toeCap.position.set(0, 0.040, 0.122);
+    toeCap.castShadow = true;
+    skate.add(toeCap);
+
+    // Slim heritage side stripes
+    for (const sx of [-1, 1]) {
+      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.012, 0.118), stripeMat);
+      s1.position.set(sx * 0.052, 0.052, 0.022);
+      s1.rotation.x = 0.16;
+      skate.add(s1);
+    }
+
+    // Tailored high-top ankle cuff + contrast collar rim
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.057, 0.125, 16), bootMat);
+    cuff.position.set(0, 0.120, -0.016);
+    cuff.castShadow = true;
+    skate.add(cuff);
+
+    const cuffTrim = new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.010, 8, 18), collarMat);
+    cuffTrim.rotation.x = Math.PI / 2;
+    cuffTrim.position.set(0, 0.178, -0.016);
+    skate.add(cuffTrim);
+
+    // Crisp front laces (3 clean bars matching crew skates)
+    for (let i = 0; i < 3; i++) {
+      const lace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.012), laceMat);
+      lace.position.set(0, 0.086 + i * 0.022, 0.074 - i * 0.015);
+      skate.add(lace);
+    }
+
+    // Chassis plate sits immediately under the boot outsole (top at y = 0)
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.012, 0.246), plateMat);
+    plate.position.set(0, -0.006, 0.042);
+    plate.castShadow = true;
+    skate.add(plate);
+
+    // Front & rear aluminum trucks + axle rods + 4 urethane wheels with glowing rims
+    const wheelR = 0.031;
+    const wheelW = 0.030;
+    const axleY = -0.041;
+    const truckZs = [-0.040, 0.118];
+    const wheels = [];
+    const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 16);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(wheelR * 0.64, wheelR * 0.64, wheelW + 0.002, 14);
+    rimGeo.rotateZ(Math.PI / 2);
+
+    for (const tz of truckZs) {
+      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.110, 0.014, 0.018), truckMat);
+      hanger.position.set(0, axleY + 0.013, tz);
+      skate.add(hanger);
+
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.148, 8), truckMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(0, axleY, tz);
+      skate.add(axle);
+
+      for (const sx of [-1, 1]) {
+        const wGroup = new THREE.Group();
+        wGroup.position.set(sx * 0.066, axleY, tz);
+        const tire = new THREE.Mesh(wheelGeo, urethaneMat);
+        tire.castShadow = true;
+        wGroup.add(tire);
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        wGroup.add(rim);
+        skate.add(wGroup);
+        wheels.push(wGroup);
+      }
+    }
+
+    // Front rubber toe stop angled forward slightly
+    const toeStop = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.015, 0.024, 12), stopMat);
+    toeStop.position.set(0, -0.029, 0.180);
+    toeStop.rotation.x = 0.25;
+    toeStop.castShadow = true;
+    skate.add(toeStop);
+
+    return { group: skate, wheels, rimMat };
+  }
+
+  function buildGlbShoeFreeIndex(mesh, cutHeight = 0.132) {
+    const geo = mesh?.geometry;
+    const pos = geo?.attributes?.position;
+    if (!geo || !pos) return null;
+
+    // Only filter full-body character meshes (height > 1.2m); skip cap brim, lenses, watch, etc.
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (maxY - minY < 1.2) return null;
+
+    const cutoff = minY + cutHeight;
+    const idxAttr = geo.index;
+    const count = idxAttr ? idxAttr.count : pos.count;
+    const kept = [];
+    for (let i = 0; i < count; i += 3) {
+      const a = idxAttr ? idxAttr.getX(i) : i;
+      const b = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+      const c = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+      // Drop any triangle belonging to the sneakers (all 3 vertices below ankle cuff cutoff)
+      if (pos.getY(a) < cutoff && pos.getY(b) < cutoff && pos.getY(c) < cutoff) {
+        continue;
+      }
+      kept.push(a, b, c);
+    }
+    if (kept.length === 0 || kept.length === count) return null;
+    const arr = pos.count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept);
+    return new THREE.BufferAttribute(arr, 1);
+  }
+
+  function ensureSkatesAttached(rig) {
+    if (!rig || rig._skatesAttached) return rig?._skateData || null;
+    const palette = getCharacterSkatePalette(rig);
+    const leftData = createAttachableQuadSkate('#26e6ff', palette);
+    const rightData = createAttachableQuadSkate('#26e6ff', palette);
+
+    // Track procedural shoe children AND GLB sneaker-trimmed index buffers so ALL users
+    // cleanly swap shoes -> sleek roller skates with zero sneaker protrusion!
+    const hiddenShoeGroups = [];
+    const glbIndexSwaps = [];
+
+    if (rig.isGlb) {
+      rig.group.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const skateIndex = buildGlbShoeFreeIndex(obj, 0.132);
+        if (skateIndex) {
+          glbIndexSwaps.push({
+            mesh: obj,
+            origIndex: obj.geometry.index,
+            skateIndex,
+          });
+        }
+      });
+
+      // Mount each sleek crew-matched skate dead-center under the GLB trouser ankle cuff!
+      const mountGlbFoot = (footBone, skateGroup, sideX = 0) => {
+        if (!footBone) return;
+        const wq = footBone.userData.restWorldQuat
+          ? footBone.userData.restWorldQuat.clone()
+          : new THREE.Quaternion();
+        const invWq = footBone.userData.invRestWorldQuat
+          ? footBone.userData.invRestWorldQuat.clone()
+          : wq.clone().invert();
+        const worldPos = new THREE.Vector3();
+        const worldScale = new THREE.Vector3(1, 1, 1);
+        rig.group.updateMatrixWorld(true);
+        footBone.getWorldPosition(worldPos);
+        footBone.getWorldScale(worldScale);
+        const rigOrigin = new THREE.Vector3();
+        rig.group.getWorldPosition(rigOrigin);
+        const footHeightAboveFloor = Math.max(0.04, Math.min(0.16, worldPos.y - rigOrigin.y));
+
+        const holder = new THREE.Group();
+        holder.name = 'glb_skate_holder';
+        holder.quaternion.copy(invWq);
+        holder.scale.set(
+          1 / Math.max(0.001, worldScale.x),
+          1 / Math.max(0.001, worldScale.y),
+          1 / Math.max(0.001, worldScale.z)
+        );
+        // Exact Blender-measured ankle cuff offset (hv.glb dx=0.043 dz=-0.035, ac.glb dx=0.050 dz=-0.027)
+        const dx = rig.id === 'ac' ? 0.050 : 0.044;
+        const dz = rig.id === 'ac' ? -0.012 : -0.016;
+        skateGroup.position.set(sideX * dx, -footHeightAboveFloor + 0.002, dz);
+        skateGroup.scale.set(1.06, 1.04, 1.04);
+        holder.add(skateGroup);
+        footBone.add(holder);
+        skateGroup.userData._holder = holder;
+      };
+      mountGlbFoot(rig.leftLeg?.foot, leftData.group, 1);
+      mountGlbFoot(rig.rightLeg?.foot, rightData.group, -1);
+    } else {
+      // Procedural rigs: hide original Jordan/AirMax sneaker mesh so ONLY the sleek roller skate renders!
+      for (const foot of [rig.leftLeg?.foot, rig.rightLeg?.foot]) {
+        if (!foot) continue;
+        for (const child of foot.children) {
+          hiddenShoeGroups.push(child);
+        }
+      }
+      leftData.group.position.set(0, -0.103, 0);
+      rightData.group.position.set(0, -0.103, 0);
+      rig.leftLeg?.foot?.add(leftData.group);
+      rig.rightLeg?.foot?.add(rightData.group);
+    }
+
+    rig._skatesAttached = true;
+    rig._skateData = {
+      left: leftData,
+      right: rightData,
+      wheels: [...leftData.wheels, ...rightData.wheels],
+      rimMats: [leftData.rimMat, rightData.rimMat],
+      hiddenShoeGroups,
+      glbIndexSwaps,
+    };
+    return rig._skateData;
+  }
+
+  function syncSkatesVisibility() {
+    const data = charState.skateActive ? ensureSkatesAttached(activeRig) : activeRig?._skateData;
+    if (!data) return;
+    const vis = Boolean(charState.skateActive);
+    data.left.group.visible = vis;
+    data.right.group.visible = vis;
+    if (data.left.group.userData._holder) data.left.group.userData._holder.visible = vis;
+    if (data.right.group.userData._holder) data.right.group.userData._holder.visible = vis;
+    if (data.hiddenShoeGroups?.length) {
+      for (const sg of data.hiddenShoeGroups) sg.visible = !vis;
+    }
+    if (data.glbIndexSwaps?.length) {
+      for (const sw of data.glbIndexSwaps) {
+        sw.mesh.geometry.setIndex(vis ? sw.skateIndex : sw.origIndex);
+      }
+    }
+  }
 
   function applyHeadVisibility() {
     const h = activeRig?.head;
@@ -3803,7 +4155,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       if (!h.userData._rideOrigScale) {
         h.userData._rideOrigScale = h.scale.clone();
       }
-      if (charState.rideActive && !charState.rideHeadVisible) {
+      if ((charState.rideActive || charState.skateActive) && !charState.rideHeadVisible) {
         h.scale.setScalar(0.0001);
       } else {
         h.scale.copy(h.userData._rideOrigScale);
@@ -3816,6 +4168,11 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
 
   function updateHeadphonesVisibility() {
     if (charState.rideActive) {
+      activeRig.headHeadphones.visible = false;
+      activeRig.neckHeadphones.visible = false;
+      return;
+    }
+    if (charState.skateActive) {
       activeRig.headHeadphones.visible = false;
       activeRig.neckHeadphones.visible = false;
       return;
@@ -3845,6 +4202,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     } catch (_) {}
 
     updateHeadphonesVisibility();
+    syncSkatesVisibility();
     applyHeadVisibility();
     applyPoses(lastAnimTime, lastTelemetry);
     return activeCharId;
@@ -4168,7 +4526,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       targetZ,
       { targetMode: 'walk', currentMode: prevMode }
     );
-    if (charState.rideActive) {
+    if (charState.rideActive || charState.skateActive) {
       charState.blinkTimer -= dt;
       if (charState.blinkTimer <= 0) {
         charState.blinkProgress += dt * 7.5;
@@ -4639,6 +4997,132 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       return;
     }
 
+    if (charState.skateActive && charState.skatePose) {
+      const p = charState.skatePose;
+
+      // Reset finger grip morphs & curl so hands look relaxed and expressive while skating
+      if (activeRig.gripMorphMeshes?.length) {
+        for (const { mesh, idx } of activeRig.gripMorphMeshes) {
+          mesh.morphTargetInfluences[idx] = 0.0;
+        }
+      }
+      if (leftArm.fingers) leftArm.fingers.rotation.z = 0;
+      if (leftArm.thumb) {
+        leftArm.thumb.rotation.z = 0;
+        leftArm.thumb.rotation.x = 0;
+      }
+      if (rightArm.fingers) rightArm.fingers.rotation.z = 0;
+      if (rightArm.thumb) {
+        rightArm.thumb.rotation.z = 0;
+        rightArm.thumb.rotation.x = 0;
+      }
+
+      pelvis.position.y = 0.92 + (p.pelvisYOffset || 0);
+      pelvis.position.z = p.pelvisZ || 0;
+      pelvis.rotation.set(p.pelvisRotX || 0, p.pelvisRotY || 0, p.pelvisRotZ || 0);
+
+      spine.rotation.set(p.spineRotX || 0, p.spineRotY || 0, p.spineRotZ || 0);
+      head.rotation.set(p.headRotX || 0, p.headRotY || 0, p.headRotZ || 0);
+      jawGroup.rotation.x = 0;
+
+      leftLeg.hip.rotation.set(p.lHipX || 0, p.lHipY || 0, p.lHipZ || 0);
+      leftLeg.knee.rotation.set(p.lKneeX || 0, 0, 0);
+      leftLeg.foot.rotation.set(p.lFootX || 0, p.lFootY || 0, p.lFootZ || 0);
+
+      rightLeg.hip.rotation.set(p.rHipX || 0, p.rHipY || 0, p.rHipZ || 0);
+      rightLeg.knee.rotation.set(p.rKneeX || 0, 0, 0);
+      rightLeg.foot.rotation.set(p.rFootX || 0, p.rFootY || 0, p.rFootZ || 0);
+
+      // Relaxed, lower skating arm carriage (hands hang naturally near hip/waist level)
+      leftArm.shoulder.rotation.set((p.lShX || 0) * 0.55 + 0.06, p.lShY || 0, (p.lShZ || 0) * 0.65);
+      leftArm.elbow.rotation.set((p.lElX || 0) * 0.44, (p.lElY || 0) * 0.65, 0);
+      leftArm.hand.rotation.set((p.lHaX || 0) * 0.75, 0, p.lHaZ || 0);
+
+      rightArm.shoulder.rotation.set((p.rShX || 0) * 0.55 + 0.06, p.rShY || 0, (p.rShZ || 0) * 0.65);
+      rightArm.elbow.rotation.set((p.rElX || 0) * 0.44, (p.rElY || 0) * 0.65, 0);
+      rightArm.hand.rotation.set((p.rHaX || 0) * 0.75, 0, p.rHaZ || 0);
+
+      if (dreadFrontL && dreadFrontR && dreadBack) {
+        const sway = (p.spineRotZ || 0) * 1.4 + Math.sin(time * 2.2) * 0.015;
+        const bounce = Math.abs(p.pelvisYOffset || 0) * 0.8;
+        dreadFrontL.rotation.z = sway;
+        dreadFrontR.rotation.z = -sway;
+        dreadFrontL.rotation.x = 0.05 + bounce;
+        dreadFrontR.rotation.x = 0.05 + bounce;
+        dreadBack.rotation.x = 0.12 + bounce * 1.3;
+        dreadBack.rotation.z = sway * 0.7;
+      }
+      if (pendantGroup) {
+        pendantGroup.rotation.z = -(p.spineRotZ || 0) * 1.6;
+        pendantGroup.rotation.x = 0.06 + Math.abs(p.pelvisYOffset || 0) * 1.2;
+      }
+
+      if (activeRig.isGlb) {
+        // Relax A-pose arms comfortably down toward sides for natural low-slung skating silhouette
+        const armTuck = 0.42;
+        leftArm.shoulder.rotation.z -= armTuck;
+        rightArm.shoulder.rotation.z += armTuck;
+
+        const sy = activeRig.group.scale.y || 1;
+        const sz = activeRig.group.scale.z || 1;
+        if (pelvis.userData.restPos) {
+          const dy = (pelvis.position.y - 0.92) / sy;
+          const dz = pelvis.position.z / sz;
+          pelvis.position.set(
+            pelvis.userData.restPos.x,
+            pelvis.userData.restPos.y + dy,
+            pelvis.userData.restPos.z + dz
+          );
+        }
+        const joints = [
+          pelvis,
+          spine,
+          head,
+          leftArm.shoulder,
+          leftArm.elbow,
+          leftArm.hand,
+          rightArm.shoulder,
+          rightArm.elbow,
+          rightArm.hand,
+          leftLeg.hip,
+          leftLeg.knee,
+          leftLeg.foot,
+          rightLeg.hip,
+          rightLeg.knee,
+          rightLeg.foot,
+        ];
+        const qChar = new THREE.Quaternion();
+        const qLocal = new THREE.Quaternion();
+        for (const j of joints) {
+          if (!j?.userData?.restQuat) continue;
+          qChar.setFromEuler(j.rotation);
+          qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
+          j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+        }
+      }
+
+      // Spin attached quad skate wheels & sync accent rim color
+      const skateData = ensureSkatesAttached(activeRig);
+      if (skateData) {
+        const spin = p.wheelSpinDelta || 0;
+        if (spin !== 0) {
+          for (const w of skateData.wheels) {
+            w.rotation.x += spin;
+          }
+        }
+        if (p.wheelRimHex && skateData._lastRimHex !== p.wheelRimHex) {
+          skateData._lastRimHex = p.wheelRimHex;
+          for (const rm of skateData.rimMats) {
+            rm.color.set(p.wheelRimHex);
+            rm.emissive.set(p.wheelRimHex);
+          }
+        }
+      }
+
+      applyHeadVisibility();
+      return;
+    }
+
     // Reset GripLeftHand morph & procedural finger curl whenever outside DRIVE mode so studio standing pose stays relaxed
     if (activeRig.gripMorphMeshes?.length) {
       for (const { mesh, idx } of activeRig.gripMorphMeshes) {
@@ -4938,7 +5422,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       charState.musicPhase = (charState.musicPhase + dt * (bpm / 60) * Math.PI * 2) % (Math.PI * 16);
     }
 
-    if (charState.rideActive) {
+    if (charState.rideActive || charState.skateActive) {
       charState.blinkTimer -= dt;
       if (charState.blinkTimer <= 0) {
         charState.blinkProgress += dt * 7.5;
@@ -5061,7 +5545,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       if (next && !charState.rideActive) {
         charState.rideSaved = {
           pos: root.position.clone(),
+          rot: root.rotation.clone(),
           rotY: root.rotation.y,
+          scale: root.scale.clone(),
           mode: charState.mode,
           targetMode: charState.targetMode,
           finalRotY: charState.finalRotY,
@@ -5084,7 +5570,12 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         applyHeadVisibility();
         if (charState.rideSaved) {
           root.position.copy(charState.rideSaved.pos);
-          root.rotation.y = charState.rideSaved.rotY;
+          root.rotation.set(
+            charState.rideSaved.rot ? charState.rideSaved.rot.x : 0,
+            charState.rideSaved.rotY,
+            charState.rideSaved.rot ? charState.rideSaved.rot.z : 0
+          );
+          if (charState.rideSaved.scale) root.scale.copy(charState.rideSaved.scale);
           charState.mode = charState.rideSaved.mode;
           charState.targetMode = charState.rideSaved.targetMode;
           charState.finalRotY = charState.rideSaved.finalRotY;
@@ -5092,6 +5583,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
           charState.isMoving = charState.rideSaved.isMoving;
           Object.assign(charState.poseBlend, charState.rideSaved.poseBlend);
           charState.rideSaved = null;
+        } else {
+          root.rotation.x = 0;
+          root.rotation.z = 0;
         }
         updateHeadphonesVisibility();
         applyPoses(lastAnimTime, lastTelemetry);
@@ -5123,6 +5617,61 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       applyHeadVisibility();
     },
     isRideActive: () => charState.rideActive,
+    setSkateMode: (active) => {
+      const next = Boolean(active);
+      if (next && !charState.skateActive) {
+        charState.skateSaved = {
+          pos: root.position.clone(),
+          rot: root.rotation.clone(),
+          rotY: root.rotation.y,
+          scale: root.scale.clone(),
+          mode: charState.mode,
+          targetMode: charState.targetMode,
+          finalRotY: charState.finalRotY,
+          waypoints: charState.waypoints.slice(),
+          isMoving: charState.isMoving,
+          poseBlend: { ...charState.poseBlend },
+        };
+        charState.skateActive = true;
+        charState.waypoints = [];
+        charState.isMoving = false;
+        syncSkatesVisibility();
+        updateHeadphonesVisibility();
+        applyHeadVisibility();
+        applyPoses(lastAnimTime, lastTelemetry);
+      } else if (!next && charState.skateActive) {
+        charState.skateActive = false;
+        charState.skatePose = null;
+        charState.rideHeadVisible = true;
+        syncSkatesVisibility();
+        applyHeadVisibility();
+        if (charState.skateSaved) {
+          root.position.copy(charState.skateSaved.pos);
+          root.rotation.set(
+            charState.skateSaved.rot ? charState.skateSaved.rot.x : 0,
+            charState.skateSaved.rotY,
+            charState.skateSaved.rot ? charState.skateSaved.rot.z : 0
+          );
+          if (charState.skateSaved.scale) root.scale.copy(charState.skateSaved.scale);
+          charState.mode = charState.skateSaved.mode;
+          charState.targetMode = charState.skateSaved.targetMode;
+          charState.finalRotY = charState.skateSaved.finalRotY;
+          charState.waypoints = charState.skateSaved.waypoints;
+          charState.isMoving = charState.skateSaved.isMoving;
+          Object.assign(charState.poseBlend, charState.skateSaved.poseBlend);
+          charState.skateSaved = null;
+        } else {
+          root.rotation.x = 0;
+          root.rotation.z = 0;
+        }
+        updateHeadphonesVisibility();
+        applyPoses(lastAnimTime, lastTelemetry);
+      }
+    },
+    setSkatePose: (pose) => {
+      charState.skatePose = pose || null;
+    },
+    isSkateActive: () => charState.skateActive,
     walkTo,
     moveByDirection,
     update,

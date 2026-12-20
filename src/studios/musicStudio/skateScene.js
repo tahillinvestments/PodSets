@@ -1,0 +1,3013 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// =============================================================================
+// SKATE MODE — Urban Cinematic American Roller Skating Rink
+// Classic oval honey-maple floor + urban architectural atmosphere, beat-locked
+// synchronized outer crew (user front-and-center + 5 stylish streetwear skaters),
+// 7 slower inner-rink casual skaters, physics-grounded push-off / stride /
+// shuffle / backward-pivot / crossover / T-stop mechanics, and a 6-shot
+// cinematic cut director.
+// =============================================================================
+
+const STRAIGHT_LEN = 18.0;
+const HALF_STRAIGHT = STRAIGHT_LEN * 0.5;
+const RINK_OUTER_R = 11.4;
+const USER_LANE_R = 9.15;
+const SKATE_HEIGHT = 0.085;
+const WHEEL_RADIUS = 0.031;
+
+// 5 curated roller rink lighting themes + Auto mode that cycles all 5 (cycled with [L] or quick-menu button)
+const RINK_LIGHT_THEMES = [
+  {
+    key: 'neonJam',
+    label: 'Neon Jam',
+    swatch: '#ff2e93',
+    primary: '#ff2e93',
+    secondary: '#26e6ff',
+    accent: '#ffb83a',
+    bgColor: '#0e0b18',
+    fogColor: '#120e20',
+    hemiSky: '#7e6cb8',
+    hemiGround: '#593d24',
+    hemiInt: 1.38,
+    keyColor: '#ffe4c4',
+    keyInt: 2.15,
+    fillColor: '#9ec5ff',
+    fillInt: 0.95,
+    apronS: 24,
+    apronN: 22,
+    spotA: '#ff2e93',
+    spotB: '#26e6ff',
+    spotC: '#ffb83a',
+    spotD: '#b44cff',
+    ledColor: '#ff2e93',
+    railGlow: '#26e6ff',
+    discoDotA: '#ff5cad',
+    discoDotB: '#4ceeff',
+    discoDotC: '#ffd666',
+    woodTint: '#f7d8af',
+    exposure: 1.12,
+    wheelRim: '#26e6ff',
+    cosmic: false,
+  },
+  {
+    key: 'goldenMaple',
+    label: 'Golden Maple',
+    swatch: '#ffb83a',
+    primary: '#ffb83a',
+    secondary: '#ff7b29',
+    accent: '#fff0d6',
+    bgColor: '#140d08',
+    fogColor: '#1c120b',
+    hemiSky: '#c49b6c',
+    hemiGround: '#5c3b1e',
+    hemiInt: 1.48,
+    keyColor: '#ffe7c4',
+    keyInt: 2.35,
+    fillColor: '#ffd1a3',
+    fillInt: 0.95,
+    apronS: 26,
+    apronN: 22,
+    spotA: '#ffae34',
+    spotB: '#ff7b29',
+    spotC: '#ffe099',
+    spotD: '#e85d38',
+    ledColor: '#ff9f2e',
+    railGlow: '#ffd26b',
+    discoDotA: '#ffeba8',
+    discoDotB: '#ffb642',
+    discoDotC: '#ff8a3d',
+    woodTint: '#ffe3bc',
+    exposure: 1.14,
+    wheelRim: '#ffb83a',
+    cosmic: false,
+  },
+  {
+    key: 'midnightUv',
+    label: 'Midnight UV',
+    swatch: '#8b5cf6',
+    primary: '#8b5cf6',
+    secondary: '#38d9f5',
+    accent: '#f43f5e',
+    bgColor: '#090717',
+    fogColor: '#0f0c24',
+    hemiSky: '#6855b8',
+    hemiGround: '#2f2042',
+    hemiInt: 1.28,
+    keyColor: '#dfd4ff',
+    keyInt: 1.95,
+    fillColor: '#7be3ff',
+    fillInt: 0.95,
+    apronS: 18,
+    apronN: 18,
+    spotA: '#8b5cf6',
+    spotB: '#38d9f5',
+    spotC: '#f43f5e',
+    spotD: '#6366f1',
+    ledColor: '#8b5cf6',
+    railGlow: '#38d9f5',
+    discoDotA: '#b69eff',
+    discoDotB: '#5ce3ff',
+    discoDotC: '#ff7a92',
+    woodTint: '#e3d5f0',
+    exposure: 1.14,
+    wheelRim: '#a78bfa',
+    cosmic: false,
+  },
+  {
+    key: 'crimsonHeat',
+    label: 'Crimson Heat',
+    swatch: '#e63946',
+    primary: '#e63946',
+    secondary: '#ff7b29',
+    accent: '#fbbf24',
+    bgColor: '#13090b',
+    fogColor: '#1a0c0e',
+    hemiSky: '#9c5a5a',
+    hemiGround: '#4a261c',
+    hemiInt: 1.32,
+    keyColor: '#ffd9c8',
+    keyInt: 2.15,
+    fillColor: '#ffae85',
+    fillInt: 0.88,
+    apronS: 20,
+    apronN: 18,
+    spotA: '#e63946',
+    spotB: '#ff7b29',
+    spotC: '#fbbf24',
+    spotD: '#ff2b56',
+    ledColor: '#e63946',
+    railGlow: '#ff7b29',
+    discoDotA: '#ff5c69',
+    discoDotB: '#ffa04d',
+    discoDotC: '#ffdc73',
+    woodTint: '#f5d2b5',
+    exposure: 1.12,
+    wheelRim: '#ff4d5a',
+    cosmic: false,
+  },
+  {
+    key: 'cosmic',
+    label: 'Cosmic',
+    swatch: '#00f0ff',
+    primary: '#ff1f8f',
+    secondary: '#00f0ff',
+    accent: '#a855f7',
+    bgColor: '#020206',
+    fogColor: '#03030a',
+    hemiSky: '#2a1858',
+    hemiGround: '#0d0914',
+    hemiInt: 0.14,
+    keyColor: '#a8c7ff',
+    keyInt: 0.22,
+    fillColor: '#8b5cf6',
+    fillInt: 0.10,
+    apronS: 2.5,
+    apronN: 2.5,
+    spotA: '#00f0ff',
+    spotB: '#ff1f8f',
+    spotC: '#a855f7',
+    spotD: '#ffe066',
+    ledColor: '#ff1f8f',
+    railGlow: '#00f0ff',
+    discoDotA: '#00f0ff',
+    discoDotB: '#ff2ea6',
+    discoDotC: '#fff2a6',
+    woodTint: '#596387',
+    exposure: 1.24,
+    wheelRim: '#00f0ff',
+    cosmic: true,
+  },
+];
+
+const AUTO_MODE_LABEL = 'Auto';
+const AUTO_CYCLE_SECONDS = 14.0;
+const AUTO_BLEND_SECONDS = 1.6;
+const TOTAL_THEME_SLOTS = RINK_LIGHT_THEMES.length + 1; // last slot = Auto
+
+// =============================================================================
+// EXACT ARC-LENGTH COUNTER-CLOCKWISE OVAL TRACK MATH
+// =============================================================================
+function ovalPerimeter(laneR) {
+  return 2 * STRAIGHT_LEN + 2 * Math.PI * laneR;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function sampleOval(sRaw, laneR, out = {}) {
+  const arcLen = Math.PI * laneR;
+  const total = 2 * STRAIGHT_LEN + 2 * arcLen;
+  const s = ((sRaw % total) + total) % total;
+
+  let x = 0;
+  let z = 0;
+  let tx = 1;
+  let tz = 0;
+  let ix = 0;
+  let iz = -1;
+  let curvature = 0;
+  let onTurn = false;
+  const ramp = 1.6;
+
+  if (s < STRAIGHT_LEN) {
+    // Segment 0: South straightaway going +X at z = +laneR
+    x = -HALF_STRAIGHT + s;
+    z = laneR;
+    tx = 1;
+    tz = 0;
+    ix = 0;
+    iz = -1;
+    const distFromEnd = Math.min(s, STRAIGHT_LEN - s);
+    curvature = (1 - smoothstep(0, ramp, distFromEnd)) * (0.5 / laneR);
+  } else if (s < STRAIGHT_LEN + arcLen) {
+    // Segment 1: East turn centered at (+HALF_STRAIGHT, 0), theta: +PI/2 -> -PI/2
+    const u = s - STRAIGHT_LEN;
+    const theta = Math.PI * 0.5 - u / laneR;
+    x = HALF_STRAIGHT + Math.cos(theta) * laneR;
+    z = Math.sin(theta) * laneR;
+    tx = Math.sin(theta);
+    tz = -Math.cos(theta);
+    ix = -Math.cos(theta);
+    iz = -Math.sin(theta);
+    onTurn = true;
+    const distFromEnd = Math.min(u, arcLen - u);
+    const blend = smoothstep(0, ramp, distFromEnd);
+    curvature = (0.5 + 0.5 * blend) / laneR;
+  } else if (s < 2 * STRAIGHT_LEN + arcLen) {
+    // Segment 2: North straightaway going -X at z = -laneR
+    const u = s - (STRAIGHT_LEN + arcLen);
+    x = HALF_STRAIGHT - u;
+    z = -laneR;
+    tx = -1;
+    tz = 0;
+    ix = 0;
+    iz = 1;
+    const distFromEnd = Math.min(u, STRAIGHT_LEN - u);
+    curvature = (1 - smoothstep(0, ramp, distFromEnd)) * (0.5 / laneR);
+  } else {
+    // Segment 3: West turn centered at (-HALF_STRAIGHT, 0), theta: -PI/2 -> -3*PI/2
+    const u = s - (2 * STRAIGHT_LEN + arcLen);
+    const theta = -Math.PI * 0.5 - u / laneR;
+    x = -HALF_STRAIGHT + Math.cos(theta) * laneR;
+    z = Math.sin(theta) * laneR;
+    tx = Math.sin(theta);
+    tz = -Math.cos(theta);
+    ix = -Math.cos(theta);
+    iz = -Math.sin(theta);
+    onTurn = true;
+    const distFromEnd = Math.min(u, arcLen - u);
+    const blend = smoothstep(0, ramp, distFromEnd);
+    curvature = (0.5 + 0.5 * blend) / laneR;
+  }
+
+  out.x = x;
+  out.z = z;
+  out.tangentX = tx;
+  out.tangentZ = tz;
+  out.inwardX = ix;
+  out.inwardZ = iz;
+  out.headingY = Math.atan2(tx, tz);
+  out.curvature = curvature;
+  out.onTurn = onTurn;
+  out.totalLen = total;
+  return out;
+}
+
+// =============================================================================
+// PROCEDURAL TEXTURES: MAPLE FLOOR, MEDALLION, MURALS, DISCO DOTS, DJ EQ
+// =============================================================================
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+function createMapleFloorTextures() {
+  const size = 1024;
+  const [cColor, ctx] = makeCanvas(size, size);
+  const [cRough, rCtx] = makeCanvas(size, size);
+
+  ctx.fillStyle = '#cf9452';
+  ctx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#383838';
+  rCtx.fillRect(0, 0, size, size);
+
+  const plankH = 26;
+  const rows = Math.ceil(size / plankH);
+  for (let r = 0; r < rows; r++) {
+    const y = r * plankH;
+    const offset = (r * 137) % 240;
+    let x = -offset;
+    while (x < size) {
+      const w = 135 + ((r * 53 + x * 17) % 160);
+      const tone = ((r * 29 + Math.round(x) * 11) % 38) - 19;
+      const cr = Math.min(242, Math.max(158, 212 + tone));
+      const cg = Math.min(198, Math.max(114, 156 + Math.round(tone * 0.85)));
+      const cb = Math.min(132, Math.max(60, 92 + Math.round(tone * 0.6)));
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.fillRect(x, y, w, plankH);
+
+      // Rich organic wood grain ribbons
+      ctx.strokeStyle = `rgba(${cr - 32},${cg - 26},${cb - 20},0.32)`;
+      ctx.lineWidth = 1.1;
+      for (let g = 4; g < plankH; g += 5) {
+        ctx.beginPath();
+        ctx.moveTo(x, y + g);
+        ctx.bezierCurveTo(
+          x + w * 0.35,
+          y + g + (((r + g) % 3) - 1) * 1.5,
+          x + w * 0.68,
+          y + g - (((r + g) % 3) - 1) * 1.3,
+          x + w,
+          y + g
+        );
+        ctx.stroke();
+      }
+
+      // Glossy urethane roughness variation per plank
+      const rv = 36 + ((r * 19 + Math.round(x) * 7) % 26);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x, y, w, plankH);
+
+      // Tight maple plank joints
+      ctx.strokeStyle = 'rgba(72, 42, 16, 0.36)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, plankH);
+      rCtx.strokeStyle = '#686868';
+      rCtx.strokeRect(x, y, w, plankH);
+
+      x += w;
+    }
+  }
+
+  const albedo = new THREE.CanvasTexture(cColor);
+  albedo.wrapS = THREE.RepeatWrapping;
+  albedo.wrapT = THREE.RepeatWrapping;
+  albedo.repeat.set(1, 1);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.anisotropy = 8;
+
+  const rough = new THREE.CanvasTexture(cRough);
+  rough.wrapS = THREE.RepeatWrapping;
+  rough.wrapT = THREE.RepeatWrapping;
+  rough.repeat.set(1, 1);
+  rough.colorSpace = THREE.NoColorSpace;
+
+  return { albedo, rough };
+}
+
+function createWoodSlatTexture() {
+  const [c, ctx] = makeCanvas(512, 256);
+  ctx.fillStyle = '#141118';
+  ctx.fillRect(0, 0, 512, 256);
+  for (let x = 0; x < 512; x += 16) {
+    const shade = ((x * 7) % 18) - 9;
+    ctx.fillStyle = `rgb(${94 + shade},${62 + Math.round(shade * 0.7)},${38 + Math.round(shade * 0.5)})`;
+    ctx.fillRect(x + 2, 0, 11, 256);
+    ctx.fillStyle = 'rgba(255,214,160,0.08)';
+    ctx.fillRect(x + 2, 0, 2, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDiscoDotTexture() {
+  const [c, ctx] = makeCanvas(64, 64);
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  g.addColorStop(0.32, 'rgba(255, 255, 255, 0.85)');
+  g.addColorStop(0.65, 'rgba(255, 255, 255, 0.22)');
+  g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+function drawCenterMedallion(ctx, size, logoImg) {
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.5);
+  const s = size / 1024;
+  ctx.scale(s, s);
+
+  // Outer inlaid maple striping rings
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(0, 0, 486, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Metallic gold brushed outer ring
+  const goldRing = ctx.createLinearGradient(-440, -440, 440, 440);
+  goldRing.addColorStop(0.0, '#fff0b3');
+  goldRing.addColorStop(0.3, '#e6b850');
+  goldRing.addColorStop(0.65, '#b68324');
+  goldRing.addColorStop(1.0, '#f7d87c');
+  ctx.strokeStyle = goldRing;
+  ctx.lineWidth = 30;
+  ctx.beginPath();
+  ctx.arc(0, 0, 446, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp inner obsidian circle housing the official HV Music emblem
+  const bg = ctx.createRadialGradient(0, 0, 40, 0, 0, 424);
+  bg.addColorStop(0, '#14161e');
+  bg.addColorStop(1, '#08090d');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 424, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clip cleanly inside circular inlay so zero square edges appear on maple floor
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, 412, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (logoImg) {
+    // Draw the official HV Music emblem (./icon-512.png) centered to fill the circular inlay cleanly (logo only, no text)
+    const drawSize = 1040;
+    ctx.drawImage(logoImg, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+  } else {
+    // Instant high-res vector fallback matching ./icon-512.png until image loads
+    const gold = ctx.createLinearGradient(-340, -340, 340, 340);
+    gold.addColorStop(0, '#ffeaa0');
+    gold.addColorStop(0.32, '#e2b653');
+    gold.addColorStop(0.6, '#b8872b');
+    gold.addColorStop(1, '#f0cc72');
+
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 38;
+    ctx.beginPath();
+    ctx.arc(0, 0, 326, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = gold;
+    ctx.fillRect(-185, -204, 60, 408);
+    ctx.fillRect(88, -230, 60, 460);
+    ctx.fillRect(-132, -78, 228, 50);
+    ctx.fillRect(-132, 24, 228, 50);
+
+    ctx.beginPath();
+    ctx.ellipse(192, 114, 38, 26, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(216, -66, 20, 178);
+    ctx.beginPath();
+    ctx.moveTo(216, -66);
+    ctx.quadraticCurveTo(296, -18, 276, 66);
+    ctx.quadraticCurveTo(264, 4, 216, -20);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Subtle recessed inner specular ring (logo only — no text)
+  ctx.strokeStyle = 'rgba(255, 232, 166, 0.55)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 412, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function createCenterMedallionTexture() {
+  const size = 1024;
+  const [c, ctx] = makeCanvas(size, size);
+  drawCenterMedallion(ctx, size, null);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  // Upgrade to the exact official HV Music logo emblem (./icon-512.png) once loaded
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      drawCenterMedallion(ctx, size, img);
+      tex.needsUpdate = true;
+    };
+    img.src = './icon-512.png';
+  } catch (_) {}
+
+  return tex;
+}
+
+function createUrbanMuralTexture(title, accentA, accentB) {
+  const [c, ctx] = makeCanvas(640, 256);
+  const bg = ctx.createLinearGradient(0, 0, 640, 256);
+  bg.addColorStop(0, '#161322');
+  bg.addColorStop(1, '#231b30');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 640, 256);
+
+  // Subtle architectural concrete block grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x < 640; x += 64) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+  }
+  for (let y = 0; y < 256; y += 64) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(640, y); ctx.stroke();
+  }
+
+  // Bold geometric diagonal paint slashes (urban rink mural vibe)
+  ctx.fillStyle = accentA;
+  ctx.globalAlpha = 0.28;
+  ctx.beginPath(); ctx.moveTo(0, 210); ctx.lineTo(290, 0); ctx.lineTo(390, 0); ctx.lineTo(95, 256); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = accentB;
+  ctx.beginPath(); ctx.moveTo(260, 256); ctx.lineTo(540, 0); ctx.lineTo(640, 0); ctx.lineTo(380, 256); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Stylized graphic ring motif
+  ctx.strokeStyle = accentB;
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(110, 128, 66, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(110, 128, 48, 0, Math.PI * 2); ctx.stroke();
+
+  // Crisp editorial stencil typography
+  ctx.fillStyle = '#f8f5ef';
+  ctx.font = '900 66px "Arial Black", "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 200, 118);
+
+  ctx.fillStyle = accentA;
+  ctx.font = '700 20px ui-monospace, Menlo, monospace';
+  ctx.fillText('LATE NIGHT RHYTHM · STUDIO 05', 202, 168);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createNeonSignTexture(text, colorHex, subText = '') {
+  const [c, ctx] = makeCanvas(512, 160);
+  ctx.clearRect(0, 0, 512, 160);
+  ctx.fillStyle = 'rgba(14, 11, 22, 0.90)';
+  ctx.fillRect(8, 8, 496, 144);
+  ctx.strokeStyle = colorHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(14, 14, 484, 132);
+
+  ctx.save();
+  ctx.shadowColor = colorHex;
+  ctx.shadowBlur = 24;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 72px "Trebuchet MS", "Arial Black", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, subText ? 68 : 84);
+  ctx.restore();
+
+  if (subText) {
+    ctx.fillStyle = colorHex;
+    ctx.font = '700 22px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(subText, 256, 122);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDjEqDisplay() {
+  const [c, ctx] = makeCanvas(512, 192);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  function update(now, title, bpm, telemetry, theme) {
+    ctx.fillStyle = '#0a0812';
+    ctx.fillRect(0, 0, 512, 192);
+
+    const playing = Boolean(telemetry?.playing);
+    const beatPulse = playing ? telemetry.beatPulse || 0 : 0;
+    const bars = 24;
+    const barW = 15;
+    const gap = 5;
+    const startX = (512 - (bars * barW + (bars - 1) * gap)) * 0.5;
+    const baseY = 148;
+
+    const grad = ctx.createLinearGradient(0, 32, 0, baseY);
+    grad.addColorStop(0, theme.accent);
+    grad.addColorStop(0.45, theme.secondary);
+    grad.addColorStop(1, theme.primary);
+
+    for (let i = 0; i < bars; i++) {
+      const band = telemetry?.bands24?.[i] ?? 0;
+      const idleWave = 0.08 + 0.04 * Math.sin(now * 2.2 + i * 0.5);
+      const val = playing ? Math.max(0.08, Math.min(1, band + beatPulse * 0.25)) : idleWave;
+      const h = Math.round(val * 102);
+      ctx.fillStyle = grad;
+      ctx.fillRect(startX + i * (barW + gap), baseY - h, barW, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(startX + i * (barW + gap), baseY - h - 4, barW, 3);
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 20px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'left';
+    const label = (title || 'ROLL & BOUNCE').slice(0, 26);
+    ctx.fillText(label, 22, 28);
+
+    ctx.fillStyle = theme.secondary;
+    ctx.textAlign = 'right';
+    ctx.fillText(playing ? `${Math.round(bpm || 120)} BPM · LIVE` : 'PAUSED', 490, 28);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.58)';
+    ctx.font = '600 13px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('RHYTHM SESSION · SHUFFLE & JAM', 256, 174);
+
+    tex.needsUpdate = true;
+  }
+
+  return { tex, update };
+}
+
+function createOvalShape(halfStraight, radius, segsPerTurn = 48) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfStraight, radius);
+  for (let i = 1; i <= segsPerTurn; i++) {
+    const a = Math.PI * 0.5 + (i / segsPerTurn) * Math.PI;
+    shape.lineTo(-halfStraight + Math.cos(a) * radius, Math.sin(a) * radius);
+  }
+  shape.lineTo(halfStraight, -radius);
+  for (let i = 1; i <= segsPerTurn; i++) {
+    const a = -Math.PI * 0.5 + (i / segsPerTurn) * Math.PI;
+    shape.lineTo(halfStraight + Math.cos(a) * radius, Math.sin(a) * radius);
+  }
+  shape.closePath();
+  return shape;
+}
+
+function createOvalPathPoints(halfStraight, radius, segsPerTurn = 40) {
+  const pts = [];
+  const straightSegs = 8;
+  for (let i = 0; i < straightSegs; i++) {
+    const t = i / straightSegs;
+    pts.push(new THREE.Vector2(-halfStraight + t * halfStraight * 2, radius));
+  }
+  for (let i = 0; i < segsPerTurn; i++) {
+    const a = Math.PI * 0.5 - (i / segsPerTurn) * Math.PI;
+    pts.push(new THREE.Vector2(halfStraight + Math.cos(a) * radius, Math.sin(a) * radius));
+  }
+  for (let i = 0; i < straightSegs; i++) {
+    const t = i / straightSegs;
+    pts.push(new THREE.Vector2(halfStraight - t * halfStraight * 2, -radius));
+  }
+  for (let i = 0; i < segsPerTurn; i++) {
+    const a = -Math.PI * 0.5 - (i / segsPerTurn) * Math.PI;
+    pts.push(new THREE.Vector2(-halfStraight + Math.cos(a) * radius, Math.sin(a) * radius));
+  }
+  return pts;
+}
+
+function createContactShadowTexture() {
+  const [c, ctx] = makeCanvas(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
+  g.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+// =============================================================================
+// VOLUMETRIC SPOTLIGHT CONE SHADER
+// =============================================================================
+function createVolumetricBeam(colorHex) {
+  const geo = new THREE.CylinderGeometry(0.18, 3.8, 10.6, 24, 1, true);
+  geo.translate(0, -5.3, 0);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: 0.085 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vNormal = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewPos;
+      void main() {
+        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewPos))), 1.35);
+        float fade = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.90, vUv.y);
+        gl_FragColor = vec4(uColor, edge * fade * uOpacity);
+      }
+    `,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+// =============================================================================
+// URBAN STYLIZED ROLLER SKATER BUILDER (CREW & INNER-RINK CAST)
+// Sculpted varsity jackets, hoodies, puffer vests, cargo/track pants, chains,
+// realistic urban hair/headwear, and detailed high-top suede quad skates.
+// Exact same joint hierarchy & proportions as character.js!
+// =============================================================================
+function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
+  const skate = new THREE.Group();
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x222630, metalness: 0.72, roughness: 0.28 });
+  const truckMat = new THREE.MeshStandardMaterial({ color: 0xd0d6e0, metalness: 0.9, roughness: 0.2 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e222e, roughness: 0.42, metalness: 0.12 });
+  const laceMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f6, roughness: 0.85 });
+
+  // Rubber outsole (bottom near y=-0.105)
+  const outsole = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.015, 0.268), soleMat);
+  outsole.position.set(0, -0.097, 0.044);
+  skate.add(outsole);
+
+  // Sculpted high-top boot foot + rounded toe vamp
+  const bootMid = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.064, 0.190), bootMat);
+  bootMid.position.set(0, -0.056, 0.022);
+  bootMid.castShadow = true;
+  skate.add(bootMid);
+
+  const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 12, 8), bootMat);
+  toeCap.scale.set(1.0, 0.62, 1.15);
+  toeCap.position.set(0, -0.064, 0.122);
+  skate.add(toeCap);
+
+  // High-top padded ankle collar + contrast stripe
+  const bootCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.057, 0.125, 14), bootMat);
+  bootCuff.position.set(0, 0.016, -0.016);
+  bootCuff.castShadow = true;
+  skate.add(bootCuff);
+
+  const collarRim = new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.010, 8, 16), accentMat);
+  collarRim.rotation.x = Math.PI / 2;
+  collarRim.position.set(0, 0.072, -0.016);
+  skate.add(collarRim);
+
+  // Crisp front lace bars
+  for (let i = 0; i < 3; i++) {
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.012), laceMat);
+    lace.position.set(0, -0.018 + i * 0.022, 0.074 - i * 0.015);
+    skate.add(lace);
+  }
+
+  // Chassis plate + aluminum trucks + 4 urethane wheels with glowing rims
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.012, 0.246), plateMat);
+  plate.position.set(0, -0.109, 0.042);
+  skate.add(plate);
+
+  const wheelGeo = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.030, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(WHEEL_RADIUS * 0.64, WHEEL_RADIUS * 0.64, 0.032, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+
+  const wheels = [];
+  for (const tz of [-0.040, 0.118]) {
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.148, 8), truckMat);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, -0.145, tz);
+    skate.add(axle);
+
+    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.018), truckMat);
+    hanger.position.set(0, -0.132, tz);
+    skate.add(hanger);
+
+    for (const sx of [-1, 1]) {
+      const wg = new THREE.Group();
+      wg.position.set(sx * 0.066, -0.145, tz);
+      wg.add(new THREE.Mesh(wheelGeo, wheelMat));
+      wg.add(new THREE.Mesh(rimGeo, wheelRimMat));
+      skate.add(wg);
+      wheels.push(wg);
+    }
+  }
+
+  const toeStop = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.015, 0.024, 12), soleMat);
+  toeStop.position.set(0, -0.133, 0.180);
+  toeStop.rotation.x = 0.25;
+  skate.add(toeStop);
+
+  return { group: skate, wheels };
+}
+
+function buildNpcSkater(cfg, shadowTex) {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.58, metalness: 0.04 });
+  const topMat = new THREE.MeshStandardMaterial({ color: cfg.top, roughness: 0.72, metalness: 0.06 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: cfg.sleeve || cfg.top, roughness: 0.70, metalness: 0.05 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.52, metalness: 0.16 });
+  const pantMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.80, metalness: 0.05 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: cfg.rib || cfg.accent, roughness: 0.78 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x1a1514, roughness: 0.86 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: cfg.boot || 0xf4f4f6, roughness: 0.46, metalness: 0.08 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.82 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: cfg.goldChain ? 0xe5c158 : 0xdbe2ea, metalness: 0.92, roughness: 0.18 });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: cfg.wheelRim,
+    emissive: cfg.wheelRim,
+    emissiveIntensity: cfg.isCrew ? 0.95 : 0.48,
+    roughness: 0.25,
+  });
+
+  // Soft contact shadow disc
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.02, 1.02),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.55 })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.008;
+  root.add(shadow);
+
+  const rig = new THREE.Group();
+  rig.scale.setScalar(cfg.heightScale || 1.0);
+  rig.position.y = SKATE_HEIGHT;
+  root.add(rig);
+
+  // Pelvis at y = 0.92 (exact match to character.js!)
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, 0.92, 0);
+  rig.add(pelvis);
+
+  const hipsMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.11, 6, 12), pantMat);
+  hipsMesh.rotation.z = Math.PI / 2;
+  hipsMesh.scale.set(1.0, 1.0, 0.88);
+  hipsMesh.position.y = 0.025;
+  hipsMesh.castShadow = true;
+  pelvis.add(hipsMesh);
+
+  // Spine & sculpted streetwear torso (bomber / hoodie / varsity)
+  const spine = new THREE.Group();
+  spine.position.set(0, 0.10, 0);
+  pelvis.add(spine);
+
+  const waistBand = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.150, 0.055, 16), ribMat);
+  waistBand.scale.set(1.08, 1.0, 0.72);
+  waistBand.position.y = 0.022;
+  spine.add(waistBand);
+
+  const chestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.154, 0.39, 16), topMat);
+  chestMesh.scale.set(1.08, 1.0, 0.70);
+  chestMesh.position.y = 0.22;
+  chestMesh.castShadow = true;
+  spine.add(chestMesh);
+
+  // Varsity / hoodie front seam & accent trim
+  if (cfg.style === 'varsity') {
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.38, 0.018), accentMat);
+    placket.position.set(0, 0.22, 0.122);
+    spine.add(placket);
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.068, 0.014), accentMat);
+    patch.position.set(0.092, 0.30, 0.122);
+    spine.add(patch);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.018, 8, 18), ribMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.425, 0);
+    spine.add(collar);
+  } else if (cfg.style === 'hoodie') {
+    const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.036, 8, 16), topMat);
+    hoodCollar.rotation.x = Math.PI / 2 + 0.18;
+    hoodCollar.position.set(0, 0.43, -0.022);
+    spine.add(hoodCollar);
+    const kangaroo = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.03), accentMat);
+    kangaroo.position.set(0, 0.13, 0.112);
+    spine.add(kangaroo);
+    for (const dx of [-0.045, 0.045]) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.14, 6), soleMat);
+      cord.position.set(dx, 0.33, 0.126);
+      spine.add(cord);
+    }
+  } else {
+    // Puffer / utility chest stripe & angled pockets
+    for (let i = 0; i < 3; i++) {
+      const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.182 - i * 0.006, 0.180 - i * 0.006, 0.092, 16), i === 1 ? accentMat : topMat);
+      baffle.scale.set(1.08, 1.0, 0.74);
+      baffle.position.y = 0.13 + i * 0.115;
+      spine.add(baffle);
+    }
+  }
+
+  // Cuban / iced chain necklace
+  if (cfg.chain) {
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.009, 8, 20), metalMat);
+    chain.rotation.x = Math.PI / 2 + 0.45;
+    chain.position.set(0, 0.39, 0.035);
+    spine.add(chain);
+    const pendant = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.036, 0.010), metalMat);
+    pendant.position.set(0, 0.315, 0.128);
+    spine.add(pendant);
+  }
+
+  // Neck & sculpted head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.058, 0.095, 12), skinMat);
+  neck.position.y = 0.47;
+  spine.add(neck);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.57, 0);
+  spine.add(head);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 14), skinMat);
+  cranium.scale.set(0.92, 1.08, 1.00);
+  cranium.castShadow = true;
+  head.add(cranium);
+
+  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.056, 0.068, 12), skinMat);
+  jaw.scale.set(1.0, 1.0, 0.92);
+  jaw.position.set(0, -0.062, 0.016);
+  head.add(jaw);
+
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), skinMat);
+    ear.scale.set(0.55, 1.0, 0.72);
+    ear.position.set(sx * 0.102, 0.002, -0.005);
+    head.add(ear);
+    if (cfg.hoops) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 6, 12), metalMat);
+      hoop.position.set(sx * 0.106, -0.025, 0.002);
+      hoop.rotation.y = Math.PI / 2;
+      head.add(hoop);
+    }
+  }
+
+  // Nose & stylized brow line for crisp face readability under rink lights
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.034, 0.028), skinMat);
+  nose.position.set(0, -0.004, 0.106);
+  head.add(nose);
+
+  // Urban hair & headwear options
+  if (cfg.hat === 'cap') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), accentMat);
+    crown.position.set(0, 0.026, 0);
+    head.add(crown);
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.015, 0.125), accentMat);
+    brim.position.set(0, 0.040, cfg.capBack ? -0.116 : 0.116);
+    brim.rotation.x = cfg.capBack ? -0.10 : 0.10;
+    head.add(brim);
+  } else if (cfg.hat === 'beanie') {
+    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.60), accentMat);
+    beanie.position.set(0, 0.030, -0.004);
+    head.add(beanie);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.024, 8, 18), ribMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, 0.042, 0);
+    head.add(cuff);
+  } else if (cfg.hat === 'afro') {
+    const afro = new THREE.Mesh(new THREE.SphereGeometry(0.146, 14, 12), hairMat);
+    afro.position.set(0, 0.060, -0.016);
+    head.add(afro);
+  } else if (cfg.hat === 'locs') {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.114, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    cap.position.y = 0.024;
+    head.add(cap);
+    for (let i = 0; i < 8; i++) {
+      const a = -1.2 + (i / 7) * 2.4;
+      const loc = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.013, 0.24, 8), hairMat);
+      loc.position.set(Math.sin(a) * 0.095, -0.04, -Math.cos(a) * 0.092 - 0.01);
+      loc.rotation.x = 0.18;
+      head.add(loc);
+    }
+  } else if (cfg.hat === 'durag') {
+    const wrap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), accentMat);
+    wrap.position.set(0, 0.022, 0);
+    head.add(wrap);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.18, 0.018), accentMat);
+    tail.position.set(0, -0.075, -0.105);
+    tail.rotation.x = 0.22;
+    head.add(tail);
+  } else {
+    // Crisp urban fade
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.113, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+    hair.position.set(0, 0.032, -0.008);
+    head.add(hair);
+  }
+
+  // Sleek wrap/aviator shades
+  if (cfg.shades) {
+    const shadesMat = new THREE.MeshStandardMaterial({ color: 0x10131c, metalness: 0.90, roughness: 0.12 });
+    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.034, 0.034), shadesMat);
+    shades.position.set(0, 0.016, 0.098);
+    head.add(shades);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.172, 0.007, 0.018), metalMat);
+    brow.position.set(0, 0.032, 0.112);
+    head.add(brow);
+  }
+
+  // Sculpted articulated arms with shoulder/elbow spheres & ribbed cuffs
+  const buildArm = (side) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.215, 0.388, 0);
+    spine.add(shoulder);
+
+    const delt = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), sleeveMat);
+    shoulder.add(delt);
+
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.052, 0.26, 12), sleeveMat);
+    upper.position.y = -0.13;
+    upper.castShadow = true;
+    shoulder.add(upper);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.26, 0);
+    shoulder.add(elbow);
+
+    const eBall = new THREE.Mesh(new THREE.SphereGeometry(0.050, 10, 8), sleeveMat);
+    elbow.add(eBall);
+
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.041, 0.23, 12), cfg.shortSleeve ? skinMat : sleeveMat);
+    fore.position.y = -0.115;
+    fore.castShadow = true;
+    elbow.add(fore);
+
+    if (!cfg.shortSleeve) {
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.041, 0.032, 12), ribMat);
+      cuff.position.y = -0.22;
+      elbow.add(cuff);
+    }
+
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.255, 0);
+    elbow.add(hand);
+
+    const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.048, 6, 8), skinMat);
+    palm.scale.set(0.85, 1.0, 1.05);
+    palm.position.y = -0.028;
+    hand.add(palm);
+
+    return { shoulder, elbow, hand };
+  };
+
+  const leftArm = buildArm(1);
+  const rightArm = buildArm(-1);
+
+  // Tapered baggy cargo / track pants + high-top suede quad skates
+  const wheels = [];
+  const buildLeg = (side) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.102, -0.015, 0);
+    pelvis.add(hip);
+
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.40, 12), pantMat);
+    thigh.position.y = -0.20;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    if (cfg.cargo) {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.13, 0.11), pantMat);
+      pocket.position.set(side * 0.072, -0.20, 0.0);
+      hip.add(pocket);
+    }
+    if (cfg.trackStripe) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.39, 0.028), accentMat);
+      stripe.position.set(side * 0.074, -0.20, 0);
+      hip.add(stripe);
+    }
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.40, 0);
+    hip.add(knee);
+
+    const kBall = new THREE.Mesh(new THREE.SphereGeometry(0.066, 12, 10), pantMat);
+    knee.add(kBall);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.056, 0.365, 12), pantMat);
+    shin.position.y = -0.182;
+    shin.castShadow = true;
+    knee.add(shin);
+
+    if (cfg.trackStripe) {
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.35, 0.024), accentMat);
+      stripeL.position.set(side * 0.060, -0.18, 0);
+      knee.add(stripeL);
+    }
+
+    const ankleCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.058, 0.038, 12), pantMat);
+    ankleCuff.position.y = -0.345;
+    knee.add(ankleCuff);
+
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.365, 0);
+    knee.add(foot);
+
+    const skateObj = buildQuadSkateMesh(bootMat, accentMat, rimMat, soleMat);
+    foot.add(skateObj.group);
+    wheels.push(...skateObj.wheels);
+
+    return { hip, knee, foot };
+  };
+
+  const leftLeg = buildLeg(1);
+  const rightLeg = buildLeg(-1);
+
+  return {
+    root,
+    rig,
+    pelvis,
+    spine,
+    head,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    wheels,
+    rimMat,
+    shadow,
+  };
+}
+
+function applyPoseToNpc(npc, p) {
+  if (npc.isGlb) {
+    // Reset Eulers each frame so restQuat never compounds
+    const { pelvis, spine, head, leftArm, rightArm, leftLeg, rightLeg } = npc;
+    const allJoints = [
+      pelvis, spine, head,
+      leftArm.shoulder, leftArm.elbow, leftArm.hand,
+      rightArm.shoulder, rightArm.elbow, rightArm.hand,
+      leftLeg.hip, leftLeg.knee, leftLeg.foot,
+      rightLeg.hip, rightLeg.knee, rightLeg.foot,
+    ];
+    for (const j of allJoints) if (j) j.rotation.set(0, 0, 0);
+
+    pelvis.position.set(
+      pelvis.userData.restPos.x,
+      pelvis.userData.restPos.y + (p.pelvisYOffset || 0),
+      pelvis.userData.restPos.z + (p.pelvisZ || 0)
+    );
+    // Keep torso/spine/arm ranges natural & fabric-safe for puffy Meshy hoodies & vests
+    pelvis.rotation.set((p.pelvisRotX || 0) * 0.65, (p.pelvisRotY || 0) * 0.60, (p.pelvisRotZ || 0) * 0.65);
+    spine.rotation.set((p.spineRotX || 0) * 0.52, (p.spineRotY || 0) * 0.55, (p.spineRotZ || 0) * 0.55);
+    head.rotation.set(p.headRotX || 0, p.headRotY || 0, p.headRotZ || 0);
+
+    leftLeg.hip.rotation.set((p.lHipX || 0) * 0.78, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75);
+    leftLeg.knee.rotation.set((p.lKneeX || 0) * 0.80, 0, 0);
+    leftLeg.foot.rotation.set((p.lFootX || 0) * 0.75, (p.lFootY || 0) * 0.65, (p.lFootZ || 0) * 0.75);
+
+    rightLeg.hip.rotation.set((p.rHipX || 0) * 0.78, (p.rHipY || 0) * 0.72, (p.rHipZ || 0) * 0.75);
+    rightLeg.knee.rotation.set((p.rKneeX || 0) * 0.80, 0, 0);
+    rightLeg.foot.rotation.set((p.rFootX || 0) * 0.75, (p.rFootY || 0) * 0.65, (p.rFootZ || 0) * 0.75);
+
+    // Relaxed natural skating arm swing (keeps sleeves clear of hoodie torso & prevents armpit/forearm spikes)
+    leftArm.shoulder.rotation.set((p.lShX || 0) * 0.44, (p.lShY || 0) * 0.40, (p.lShZ || 0) * 0.42 - 0.04);
+    leftArm.elbow.rotation.set((p.lElX || 0) * 0.50, (p.lElY || 0) * 0.40, 0);
+    leftArm.hand.rotation.set((p.lHaX || 0) * 0.45, 0, (p.lHaZ || 0) * 0.45);
+
+    rightArm.shoulder.rotation.set((p.rShX || 0) * 0.44, (p.rShY || 0) * 0.40, (p.rShZ || 0) * 0.42 + 0.04);
+    rightArm.elbow.rotation.set((p.rElX || 0) * 0.50, (p.rElY || 0) * 0.40, 0);
+    rightArm.hand.rotation.set((p.rHaX || 0) * 0.45, 0, (p.rHaZ || 0) * 0.45);
+
+    const qChar = npc._qChar || (npc._qChar = new THREE.Quaternion());
+    const qLocal = npc._qLocal || (npc._qLocal = new THREE.Quaternion());
+    for (const j of allJoints) {
+      if (!j?.userData?.restQuat) continue;
+      qChar.setFromEuler(j.rotation);
+      qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
+      j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+    }
+    if (p.wheelSpinDelta) {
+      for (const w of npc.wheels) w.rotation.x += p.wheelSpinDelta;
+    }
+    return;
+  }
+
+  npc.pelvis.position.y = 0.92 + (p.pelvisYOffset || 0);
+  npc.pelvis.position.z = p.pelvisZ || 0;
+  npc.pelvis.rotation.set(p.pelvisRotX || 0, p.pelvisRotY || 0, p.pelvisRotZ || 0);
+  npc.spine.rotation.set(p.spineRotX || 0, p.spineRotY || 0, p.spineRotZ || 0);
+  npc.head.rotation.set(p.headRotX || 0, p.headRotY || 0, p.headRotZ || 0);
+
+  npc.leftLeg.hip.rotation.set(p.lHipX || 0, p.lHipY || 0, p.lHipZ || 0);
+  npc.leftLeg.knee.rotation.set(p.lKneeX || 0, 0, 0);
+  npc.leftLeg.foot.rotation.set(p.lFootX || 0, p.lFootY || 0, p.lFootZ || 0);
+
+  npc.rightLeg.hip.rotation.set(p.rHipX || 0, p.rHipY || 0, p.rHipZ || 0);
+  npc.rightLeg.knee.rotation.set(p.rKneeX || 0, 0, 0);
+  npc.rightLeg.foot.rotation.set(p.rFootX || 0, p.rFootY || 0, p.rFootZ || 0);
+
+  npc.leftArm.shoulder.rotation.set(p.lShX || 0, p.lShY || 0, p.lShZ || 0);
+  npc.leftArm.elbow.rotation.set(p.lElX || 0, p.lElY || 0, 0);
+  npc.leftArm.hand.rotation.set(p.lHaX || 0, 0, p.lHaZ || 0);
+
+  npc.rightArm.shoulder.rotation.set(p.rShX || 0, p.rShY || 0, p.rShZ || 0);
+  npc.rightArm.elbow.rotation.set(p.rElX || 0, p.rElY || 0, 0);
+  npc.rightArm.hand.rotation.set(p.rHaX || 0, 0, p.rHaZ || 0);
+
+  if (p.wheelSpinDelta) {
+    for (const w of npc.wheels) w.rotation.x += p.wheelSpinDelta;
+  }
+}
+
+// =============================================================================
+// PHYSICS-GROUNDED ROLLER SKATING BIOMECHANICS
+// =============================================================================
+function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme) {
+  const isCrew = sk.isCrew;
+  const phase = isCrew ? beatPhase : sk.personalPhase;
+  const speedRatio = THREE.MathUtils.clamp(sk.speed / Math.max(0.5, sk.targetSpeed), 0, 1.25);
+
+  const v = sk.styleVar || 0;
+  const halfPhase = phase * 0.5;
+  const beatSin = Math.sin(phase);
+  const strideSin = Math.sin(halfPhase);
+  const barSway = Math.sin(phase * 0.25);
+  const downbeatBounce = Math.pow(Math.max(0, Math.sin(phase * 0.5 + 0.2)), 1.6);
+
+  const p = sk.pose;
+  p.pelvisYOffset = 0;
+  p.pelvisZ = 0;
+  p.pelvisRotX = 0;
+  p.pelvisRotY = 0;
+  p.pelvisRotZ = 0;
+  p.spineRotX = 0;
+  p.spineRotY = 0;
+  p.spineRotZ = 0;
+  p.headRotX = 0;
+  p.headRotY = 0;
+  p.headRotZ = 0;
+  p.lHipX = 0; p.lHipY = 0; p.lHipZ = 0; p.lKneeX = 0; p.lFootX = 0; p.lFootY = 0; p.lFootZ = 0;
+  p.rHipX = 0; p.rHipY = 0; p.rHipZ = 0; p.rKneeX = 0; p.rFootX = 0; p.rFootY = 0; p.rFootZ = 0;
+  p.lShX = 0; p.lShY = 0; p.lShZ = 0; p.lElX = 0; p.lElY = 0; p.lHaX = 0; p.lHaZ = 0;
+  p.rShX = 0; p.rShY = 0; p.rShZ = 0; p.rElX = 0; p.rElY = 0; p.rHaX = 0; p.rHaZ = 0;
+  p.wheelSpinDelta = (sk.speed * dt) / WHEEL_RADIUS * Math.cos(sk.spinYaw);
+  p.wheelRimHex = sk.isUser ? theme.wheelRim : null;
+
+  const activeWeight = sk.skateBlend;
+  let drop = 0.028;
+
+  if (isCrew) {
+    if (routineIdx === 0) {
+      // Routine 0: Signature Rhythm Stride & Bounce
+      drop = 0.032 + downbeatBounce * 0.044 + beatPulse * 0.016;
+      const pushL = Math.max(0, strideSin);
+      const pushR = Math.max(0, -strideSin);
+
+      p.pelvisRotY = strideSin * 0.14;
+      p.pelvisRotZ = strideSin * 0.045;
+      p.spineRotX = 0.10 + downbeatBounce * 0.05;
+      p.spineRotY = -strideSin * 0.18 + barSway * 0.06;
+      p.spineRotZ = -strideSin * 0.055 + barSway * 0.04;
+      p.headRotX = -0.04 + beatSin * 0.085 + beatPulse * 0.035;
+      p.headRotY = strideSin * 0.09 + barSway * 0.07;
+
+      p.lHipZ = 0.06 + pushL * 0.24;
+      p.lHipY = 0.10 + pushL * 0.22;
+      p.lHipX = -0.06 + pushL * 0.20;
+      p.lKneeX = 0.10 + pushL * 0.18;
+      p.lFootX = -pushL * 0.14;
+
+      p.rHipZ = -0.06 - pushR * 0.24;
+      p.rHipY = -0.10 - pushR * 0.22;
+      p.rHipX = -0.06 + pushR * 0.20;
+      p.rKneeX = 0.10 + pushR * 0.18;
+      p.rFootX = -pushR * 0.14;
+
+      p.lShX = -0.28 - strideSin * 0.44 + v * 0.06;
+      p.lShZ = 0.18 + Math.abs(strideSin) * 0.14;
+      p.lElX = -0.82 - pushR * 0.34;
+      p.lElY = -0.18;
+      p.lHaX = beatSin * 0.16;
+
+      p.rShX = -0.28 + strideSin * 0.44 - v * 0.06;
+      p.rShZ = -0.18 - Math.abs(strideSin) * 0.14;
+      p.rElX = -0.82 - pushL * 0.34;
+      p.rElY = 0.18;
+      p.rHaX = -beatSin * 0.16;
+    } else if (routineIdx === 1) {
+      // Routine 1: Smooth Half-Time Pocket Glide & Sway (relaxed, buttery rhythm shuffle — NO frantic jitter!)
+      const glide = Math.sin(phase * 0.25);      // 4-beat lazy S-carve
+      const step = Math.sin(phase * 0.5);        // half-time 2-beat weight transfer
+      const stepSoft = Math.cos(phase * 0.5);
+      drop = 0.036 + Math.pow(Math.max(0, stepSoft), 1.4) * 0.026 + beatPulse * 0.010;
+
+      p.pelvisRotY = glide * 0.14;
+      p.pelvisRotZ = glide * 0.055;
+      p.spineRotX = 0.08 + Math.abs(step) * 0.025;
+      p.spineRotY = -glide * 0.16;
+      p.spineRotZ = -glide * 0.055;
+      p.headRotX = -0.02 + Math.sin(halfPhase) * 0.045 + beatPulse * 0.02;
+      p.headRotY = glide * 0.12;
+
+      // Wide, unhurried scissor-glide stance alternating gently every 2 beats
+      const lLead = Math.max(0, step);
+      const rLead = Math.max(0, -step);
+      p.lHipX = -0.14 * lLead + 0.06 * rLead;
+      p.lHipZ = 0.09 + 0.10 * Math.abs(glide) * (glide > 0 ? 1 : 0.35);
+      p.lHipY = 0.08 + lLead * 0.10;
+      p.lKneeX = 0.12 + lLead * 0.12;
+      p.lFootX = -lLead * 0.08;
+
+      p.rHipX = -0.14 * rLead + 0.06 * lLead;
+      p.rHipZ = -0.09 - 0.10 * Math.abs(glide) * (glide < 0 ? 1 : 0.35);
+      p.rHipY = -0.08 - rLead * 0.10;
+      p.rKneeX = 0.12 + rLead * 0.12;
+      p.rFootX = -rLead * 0.08;
+
+      // Cool, low-slung flowing arms riding the pocket instead of pumping fast
+      p.lShX = -0.26 + glide * 0.18;
+      p.lShZ = 0.28 + Math.max(0, -glide) * 0.14;
+      p.lElX = -0.78 - Math.abs(step) * 0.16;
+      p.lElY = -0.16;
+      p.lHaX = step * 0.08;
+
+      p.rShX = -0.26 - glide * 0.18;
+      p.rShZ = -0.28 - Math.max(0, glide) * 0.14;
+      p.rElX = -0.78 - Math.abs(step) * 0.16;
+      p.rElY = 0.16;
+      p.rHaX = -step * 0.08;
+    } else if (routineIdx === 2) {
+      // Routine 2: Synchronized 180° Pivot -> Backward Cruise -> 180° Pivot Forward
+      const pump = Math.sin(halfPhase);
+      const backActive = Math.sin(sk.spinYaw * 0.5);
+      drop = 0.036 + Math.abs(pump) * 0.032 + beatPulse * 0.014;
+
+      p.pelvisRotY = pump * 0.20;
+      p.pelvisRotZ = -pump * 0.04;
+      p.spineRotX = 0.06 + downbeatBounce * 0.04;
+      p.spineRotY = -pump * 0.14 - backActive * 0.34;
+      p.spineRotZ = pump * 0.05;
+      p.headRotX = -0.02 + beatSin * 0.07;
+      p.headRotY = -backActive * 0.62 + pump * 0.08;
+
+      p.lHipZ = 0.09 + Math.max(0, pump) * 0.22;
+      p.lHipY = -pump * 0.24;
+      p.lHipX = -0.08 - Math.max(0, pump) * 0.12;
+      p.lKneeX = 0.16 + Math.abs(pump) * 0.16;
+
+      p.rHipZ = -0.09 - Math.max(0, -pump) * 0.22;
+      p.rHipY = pump * 0.24;
+      p.rHipX = -0.08 - Math.max(0, -pump) * 0.12;
+      p.rKneeX = 0.16 + Math.abs(pump) * 0.16;
+
+      p.lShX = -0.22 + beatSin * 0.18;
+      p.lShZ = 0.34 + Math.abs(pump) * 0.14;
+      p.lElX = -0.68 - downbeatBounce * 0.28;
+      p.lElY = -0.18;
+
+      p.rShX = -0.22 - beatSin * 0.18;
+      p.rShZ = -0.34 - Math.abs(pump) * 0.14;
+      p.rElX = -0.68 - downbeatBounce * 0.28;
+      p.rElY = 0.18;
+    } else {
+      // Routine 3: Low Dip & Synced Arm Wave
+      const wave = Math.sin(phase * 0.5);
+      const dipEnv = 0.5 - 0.5 * Math.cos((routineBeat / 16) * Math.PI * 2);
+      drop = 0.055 + dipEnv * 0.068 + downbeatBounce * 0.028;
+
+      p.pelvisRotY = barSway * 0.14;
+      p.pelvisRotZ = wave * 0.06;
+      p.spineRotX = 0.18 + dipEnv * 0.12;
+      p.spineRotY = -barSway * 0.16;
+      p.spineRotZ = -wave * 0.075;
+      p.headRotX = -0.10 + beatSin * 0.09;
+      p.headRotY = barSway * 0.14;
+
+      p.lHipZ = 0.14;
+      p.lHipX = -0.12 + wave * 0.10;
+      p.lHipY = 0.14;
+      p.lKneeX = 0.22;
+
+      p.rHipZ = -0.14;
+      p.rHipX = 0.08 - wave * 0.10;
+      p.rHipY = -0.14;
+      p.rKneeX = 0.18;
+
+      p.lShX = -0.58 + Math.sin(phase * 0.5 + 0.4) * 0.36;
+      p.lShZ = 0.28 + Math.max(0, wave) * 0.22;
+      p.lElX = -0.92 + Math.cos(phase * 0.5) * 0.30;
+      p.lElY = -0.22;
+
+      p.rShX = -0.58 + Math.sin(phase * 0.5 - 0.4) * 0.36;
+      p.rShZ = -0.28 - Math.max(0, -wave) * 0.22;
+      p.rElX = -0.92 - Math.cos(phase * 0.5) * 0.30;
+      p.rElY = 0.22;
+    }
+  } else {
+    // Inner-rink casual skater: relaxed glide stride
+    drop = 0.020 + Math.abs(strideSin) * 0.016;
+    const pushL = Math.max(0, strideSin);
+    const pushR = Math.max(0, -strideSin);
+
+    p.pelvisRotY = strideSin * 0.09;
+    p.pelvisRotZ = strideSin * 0.03;
+    p.spineRotX = 0.08;
+    p.spineRotY = -strideSin * 0.10;
+    p.spineRotZ = -strideSin * 0.03;
+    p.headRotX = -0.02 + Math.sin(now * 1.1 + sk.seed) * 0.03;
+    p.headRotY = Math.sin(now * 0.55 + sk.seed) * 0.12;
+
+    p.lHipZ = 0.05 + pushL * 0.17;
+    p.lHipY = 0.08 + pushL * 0.14;
+    p.lHipX = -0.04 + pushL * 0.15;
+    p.lKneeX = 0.08 + pushL * 0.12;
+
+    p.rHipZ = -0.05 - pushR * 0.17;
+    p.rHipY = -0.08 - pushR * 0.14;
+    p.rHipX = -0.04 + pushR * 0.15;
+    p.rKneeX = 0.08 + pushR * 0.12;
+
+    p.lShX = -0.14 - strideSin * 0.24;
+    p.lShZ = 0.14;
+    p.lElX = -0.45 - pushR * 0.18;
+
+    p.rShX = -0.14 + strideSin * 0.24;
+    p.rShZ = -0.14;
+    p.rElX = -0.45 - pushL * 0.18;
+  }
+
+  // Turn crossovers (forward skating around CCW rink curves)
+  const forwardFactor = Math.max(0, Math.cos(sk.spinYaw));
+  const turnAmt = THREE.MathUtils.clamp((sk.curvature - 0.015) / 0.075, 0, 1);
+  const crossWeight = turnAmt * forwardFactor * speedRatio * (isCrew ? 0.85 : 0.45) * (routineIdx === 3 ? 0.35 : 1.0);
+  if (crossWeight > 0.02) {
+    const xPhase = Math.sin(halfPhase);
+    const rCross = Math.max(0, xPhase);
+    const lUnder = Math.max(0, -xPhase);
+
+    p.rHipZ = THREE.MathUtils.lerp(p.rHipZ, 0.20 * rCross - 0.06 * lUnder, crossWeight);
+    p.rHipX = THREE.MathUtils.lerp(p.rHipX, -0.34 * rCross + 0.12 * lUnder, crossWeight);
+    p.rHipY = THREE.MathUtils.lerp(p.rHipY, 0.22 * rCross, crossWeight);
+    p.rKneeX = THREE.MathUtils.lerp(p.rKneeX, 0.36 * rCross + 0.14, crossWeight);
+
+    p.lHipZ = THREE.MathUtils.lerp(p.lHipZ, -0.12 * rCross + 0.10 * lUnder, crossWeight);
+    p.lHipX = THREE.MathUtils.lerp(p.lHipX, 0.14 * rCross - 0.10 * lUnder, crossWeight);
+    p.lKneeX = THREE.MathUtils.lerp(p.lKneeX, 0.20 + 0.18 * lUnder, crossWeight);
+
+    p.spineRotY += 0.14 * crossWeight;
+    p.rShZ += 0.12 * crossWeight;
+    p.lShZ += 0.10 * crossWeight;
+  }
+
+  // Natural push-off acceleration when music resumes
+  const pushW = sk.pushoffBlend;
+  if (pushW > 0.01) {
+    const poStride = Math.sin(sk.pushoffTimer * 5.4);
+    p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.22, pushW * 0.75);
+    p.lHipX = THREE.MathUtils.lerp(p.lHipX, -0.22 + poStride * 0.28, pushW * 0.7);
+    p.lHipZ = THREE.MathUtils.lerp(p.lHipZ, 0.12 + Math.max(0, poStride) * 0.22, pushW * 0.7);
+    p.rHipX = THREE.MathUtils.lerp(p.rHipX, -0.22 - poStride * 0.28, pushW * 0.7);
+    p.rHipZ = THREE.MathUtils.lerp(p.rHipZ, -0.12 - Math.max(0, -poStride) * 0.22, pushW * 0.7);
+    p.lShX = THREE.MathUtils.lerp(p.lShX, -0.35 - poStride * 0.48, pushW * 0.7);
+    p.rShX = THREE.MathUtils.lerp(p.rShX, -0.35 + poStride * 0.48, pushW * 0.7);
+    p.lElX = THREE.MathUtils.lerp(p.lElX, -0.95, pushW * 0.6);
+    p.rElX = THREE.MathUtils.lerp(p.rElX, -0.95, pushW * 0.6);
+    drop = Math.max(drop, 0.055 * pushW);
+  }
+
+  // Natural T-stop brake when music pauses
+  const brakeW = sk.brakeBlend;
+  if (brakeW > 0.01) {
+    p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.12, brakeW);
+    p.spineRotY = THREE.MathUtils.lerp(p.spineRotY, -0.16, brakeW);
+    p.spineRotZ = THREE.MathUtils.lerp(p.spineRotZ, 0.04, brakeW);
+    p.lHipX = THREE.MathUtils.lerp(p.lHipX, -0.18, brakeW);
+    p.lHipY = THREE.MathUtils.lerp(p.lHipY, 0.04, brakeW);
+    p.lHipZ = THREE.MathUtils.lerp(p.lHipZ, 0.04, brakeW);
+    p.lKneeX = THREE.MathUtils.lerp(p.lKneeX, 0.26, brakeW);
+    p.rHipX = THREE.MathUtils.lerp(p.rHipX, 0.24, brakeW);
+    p.rHipY = THREE.MathUtils.lerp(p.rHipY, -0.78, brakeW);
+    p.rHipZ = THREE.MathUtils.lerp(p.rHipZ, -0.10, brakeW);
+    p.rKneeX = THREE.MathUtils.lerp(p.rKneeX, 0.22, brakeW);
+    p.rFootX = THREE.MathUtils.lerp(p.rFootX, 0.14, brakeW);
+    p.lShX = THREE.MathUtils.lerp(p.lShX, -0.18, brakeW);
+    p.lShZ = THREE.MathUtils.lerp(p.lShZ, 0.36, brakeW);
+    p.lElX = THREE.MathUtils.lerp(p.lElX, -0.52, brakeW);
+    p.rShX = THREE.MathUtils.lerp(p.rShX, -0.14, brakeW);
+    p.rShZ = THREE.MathUtils.lerp(p.rShZ, -0.34, brakeW);
+    p.rElX = THREE.MathUtils.lerp(p.rElX, -0.48, brakeW);
+    drop = THREE.MathUtils.lerp(drop, 0.040, brakeW);
+  }
+
+  // Relaxed idle standing stance when stopped
+  const idleW = 1 - activeWeight;
+  if (idleW > 0.005) {
+    const breath = Math.sin(now * 1.55 + sk.seed);
+    const weightShift = Math.sin(now * 0.65 + sk.seed * 1.7);
+    const lookAround = Math.sin(now * 0.42 + sk.seed * 2.1);
+
+    p.pelvisRotY = THREE.MathUtils.lerp(p.pelvisRotY, 0.06 * weightShift, idleW);
+    p.pelvisRotZ = THREE.MathUtils.lerp(p.pelvisRotZ, 0.03 * weightShift, idleW);
+    p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.02 + breath * 0.012, idleW);
+    p.spineRotY = THREE.MathUtils.lerp(p.spineRotY, -0.05 * weightShift + lookAround * 0.08, idleW);
+    p.spineRotZ = THREE.MathUtils.lerp(p.spineRotZ, -0.025 * weightShift, idleW);
+    p.headRotX = THREE.MathUtils.lerp(p.headRotX, 0.02 + breath * 0.014, idleW);
+    p.headRotY = THREE.MathUtils.lerp(p.headRotY, lookAround * 0.22, idleW);
+
+    p.lHipX = THREE.MathUtils.lerp(p.lHipX, -0.04, idleW);
+    p.lHipY = THREE.MathUtils.lerp(p.lHipY, 0.14, idleW);
+    p.lHipZ = THREE.MathUtils.lerp(p.lHipZ, 0.07, idleW);
+    p.lKneeX = THREE.MathUtils.lerp(p.lKneeX, 0.05, idleW);
+
+    p.rHipX = THREE.MathUtils.lerp(p.rHipX, 0.05, idleW);
+    p.rHipY = THREE.MathUtils.lerp(p.rHipY, -0.18, idleW);
+    p.rHipZ = THREE.MathUtils.lerp(p.rHipZ, -0.07, idleW);
+    p.rKneeX = THREE.MathUtils.lerp(p.rKneeX, 0.06, idleW);
+
+    p.lShX = THREE.MathUtils.lerp(p.lShX, -0.06 + breath * 0.015, idleW);
+    p.lShZ = THREE.MathUtils.lerp(p.lShZ, 0.12, idleW);
+    p.lElX = THREE.MathUtils.lerp(p.lElX, -0.22, idleW);
+    p.lElY = THREE.MathUtils.lerp(p.lElY, 0, idleW);
+
+    p.rShX = THREE.MathUtils.lerp(p.rShX, -0.04 + breath * 0.015, idleW);
+    p.rShZ = THREE.MathUtils.lerp(p.rShZ, -0.12, idleW);
+    p.rElX = THREE.MathUtils.lerp(p.rElX, -0.26, idleW);
+    p.rElY = THREE.MathUtils.lerp(p.rElY, 0, idleW);
+
+    drop = THREE.MathUtils.lerp(drop, 0.008 + Math.abs(breath) * 0.003, idleW);
+  }
+
+  // Exact geometric knee flexion keeping skate wheels planted flush on y = 0
+  const kneeHip = drop > 0.0005 ? Math.sqrt((2 * drop) / 0.765) : 0;
+  p.pelvisYOffset = -drop;
+  p.lHipX -= kneeHip;
+  p.rHipX -= kneeHip;
+  p.lKneeX += kneeHip * 2.0;
+  p.rKneeX += kneeHip * 2.0;
+  p.lFootX -= kneeHip;
+  p.rFootX -= kneeHip;
+
+  // Inward curve bank (ALWAYS leans toward rink center forward OR backward)
+  const leanMag = Math.min(0.24, sk.speed * sk.speed * sk.curvature * 0.115);
+  p.leanRoll = -leanMag * Math.cos(sk.spinYaw);
+
+  if (sk.motionState === 'coasting') {
+    p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.09, 0.35);
+    p.lShZ = THREE.MathUtils.lerp(p.lShZ, 0.24, 0.25);
+    p.rShZ = THREE.MathUtils.lerp(p.rShZ, -0.24, 0.25);
+  }
+
+  return p;
+}
+
+// =============================================================================
+// CINEMATIC CUT DIRECTOR (6 TRACK-LOCKED SHOTS)
+// =============================================================================
+const SKATE_SHOTS = [
+  // 0: Hero Front 3/4 Pack Shot — user unobstructed FRONT AND CENTER with crew trailing in V!
+  {
+    id: 'packHeroFront34',
+    duration: 8.2,
+    fov: 46,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const fwd = THREE.MathUtils.lerp(4.4, 3.7, t);
+      const inw = THREE.MathUtils.lerp(2.2, 1.55, t);
+      const h = THREE.MathUtils.lerp(0.92, 1.18, t);
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        h,
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x - frame.tangentX * 0.75,
+        1.04,
+        frame.z - frame.tangentZ * 0.75
+      );
+      return { pos, target };
+    },
+  },
+  // 1: Low Skate & Wheel Footwork Tracking Shot (maple floor reflections!)
+  {
+    id: 'skateLowAngle',
+    duration: 6.8,
+    fov: 44,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const fwd = THREE.MathUtils.lerp(2.4, -0.7, t);
+      const inw = THREE.MathUtils.lerp(2.45, 2.05, t);
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        THREE.MathUtils.lerp(0.34, 0.48, t),
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x + frame.tangentX * 0.1,
+        0.34,
+        frame.z + frame.tangentZ * 0.1
+      );
+      return { pos, target };
+    },
+  },
+  // 2: Rail-Side Profile Roller (shows beat bounce, crossovers & full crew line!)
+  {
+    id: 'railSideProfile',
+    duration: 7.4,
+    fov: 40,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const fwd = THREE.MathUtils.lerp(-1.4, 1.0, t);
+      const inw = THREE.MathUtils.lerp(5.2, 4.5, t);
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        THREE.MathUtils.lerp(1.18, 1.38, t),
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x - frame.tangentX * 0.8,
+        0.98,
+        frame.z - frame.tangentZ * 0.8
+      );
+      return { pos, target };
+    },
+  },
+  // 3: Rear 3/4 Pack Chase
+  {
+    id: 'packChaseRear',
+    duration: 7.6,
+    fov: 48,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const fwd = THREE.MathUtils.lerp(-4.8, -3.9, t);
+      const inw = THREE.MathUtils.lerp(1.85, -0.7, t);
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        THREE.MathUtils.lerp(1.38, 1.20, t),
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x + frame.tangentX * 3.8,
+        1.08,
+        frame.z + frame.tangentZ * 3.8
+      );
+      return { pos, target };
+    },
+  },
+  // 4: First-Person Skater POV (clean eye-level view forward of face/headphones — NEVER headless spike!)
+  {
+    id: 'skaterFpv',
+    duration: 7.0,
+    fov: 68,
+    hideHead: false,
+    hideSelf: true,
+    compute: (_t, frame, now) => {
+      const bob = frame.pelvisYOffset || 0;
+      const sway = Math.sin(now * 2.1) * 0.025;
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * 0.28 + frame.inwardX * sway,
+        1.64 + bob + SKATE_HEIGHT,
+        frame.z + frame.tangentZ * 0.28 + frame.inwardZ * sway
+      );
+      const lookFwd = 8.5;
+      const target = new THREE.Vector3(
+        frame.x + frame.tangentX * lookFwd + frame.inwardX * (frame.curvature * 14),
+        1.28 + bob * 0.5,
+        frame.z + frame.tangentZ * lookFwd + frame.inwardZ * (frame.curvature * 14)
+      );
+      return { pos, target };
+    },
+  },
+  // 5: Sweeping Elevated Arena Wide
+  {
+    id: 'arenaWideSweep',
+    duration: 8.5,
+    fov: 52,
+    hideHead: false,
+    compute: (t, frame, now) => {
+      const a = now * 0.14 + t * 0.35;
+      const pos = new THREE.Vector3(
+        Math.cos(a) * 19.5,
+        THREE.MathUtils.lerp(5.8, 7.2, t),
+        Math.sin(a) * 13.8
+      );
+      const target = new THREE.Vector3(frame.x * 0.38, 1.0, frame.z * 0.38);
+      return { pos, target };
+    },
+  },
+];
+
+// =============================================================================
+// MAIN FACTORY
+// =============================================================================
+export function createSkateScene(renderer) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(RINK_LIGHT_THEMES[0].bgColor);
+  scene.fog = new THREE.FogExp2(RINK_LIGHT_THEMES[0].fogColor, 0.0115);
+
+  const STEP_SPEEDS = [
+    { value: 0.5, label: '1/2' },
+    { value: 1.0, label: '1x' },
+    { value: 2.0, label: '2x' },
+  ];
+
+  const state = {
+    themeIndex: 0,
+    autoMode: false,
+    autoTimer: 0,
+    blendFromIdx: 0,
+    blendToIdx: 0,
+    blendProgress: 1,
+    shotIndex: 0,
+    shotElapsed: 0,
+    currentShot: SKATE_SHOTS[0],
+    beatPhase: 0,
+    totalBeats: 0,
+    routineIdx: 0,
+    wasPlaying: false,
+    lastDjUpdate: 0,
+    baseCruiseSpeed: 4.55,
+    strobeFlash: 0,
+    lastBeatIdx: -1,
+    stepSpeedIdx: 1, // default 1x
+    lastSongKey: '',
+  };
+
+  function getStepSpeed() {
+    return STEP_SPEEDS[state.stepSpeedIdx] || STEP_SPEEDS[1];
+  }
+
+  function resetStepSpeed() {
+    state.stepSpeedIdx = 1; // 1x default
+    return getStepSpeed();
+  }
+
+  function cycleStepSpeed() {
+    // 1x -> 2x -> 1/2 -> 1x
+    state.stepSpeedIdx = (state.stepSpeedIdx + 1) % STEP_SPEEDS.length;
+    return getStepSpeed();
+  }
+
+  // Balanced cinematic rink lighting (rich shadows + crisp readable urban silhouettes!)
+  const hemiLight = new THREE.HemisphereLight('#7e6cb8', '#593d24', 1.38);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight('#ffe4c4', 2.15);
+  keyLight.position.set(12, 19, 14);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 56;
+  keyLight.shadow.camera.left = -24;
+  keyLight.shadow.camera.right = 24;
+  keyLight.shadow.camera.top = 18;
+  keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight('#9ec5ff', 0.95);
+  fillLight.position.set(-14, 11, -12);
+  scene.add(fillLight);
+
+  const rimLightA = new THREE.PointLight('#ff2e93', 44, 48, 1.35);
+  rimLightA.position.set(-14, 6.4, -6);
+  scene.add(rimLightA);
+
+  const rimLightB = new THREE.PointLight('#26e6ff', 44, 48, 1.35);
+  rimLightB.position.set(14, 6.4, 6);
+  scene.add(rimLightB);
+
+  const centerPoolLight = new THREE.PointLight('#ffb83a', 36, 40, 1.25);
+  centerPoolLight.position.set(0, 7.0, 0);
+  scene.add(centerPoolLight);
+
+  // Subtle warm apron bounce lights so outer dasher wall & crowd always pop
+  const apronFillS = new THREE.PointLight('#ffd6ad', 24, 34, 1.3);
+  apronFillS.position.set(0, 5.2, 14.5);
+  scene.add(apronFillS);
+
+  const apronFillN = new THREE.PointLight('#c7d9ff', 22, 34, 1.3);
+  apronFillN.position.set(0, 5.2, -14.5);
+  scene.add(apronFillN);
+
+  // Dark patterned perimeter carpet deck outside the oval rink
+  const outerApron = new THREE.Mesh(
+    new THREE.PlaneGeometry(76, 56),
+    new THREE.MeshStandardMaterial({ color: 0x191524, roughness: 0.92, metalness: 0.05 })
+  );
+  outerApron.rotation.x = -Math.PI / 2;
+  outerApron.position.y = -0.025;
+  outerApron.receiveShadow = true;
+  scene.add(outerApron);
+
+  // ── FIX: Honey-maple oval floor with CORRECT +Y upward normal! ──
+  const mapleTex = createMapleFloorTextures();
+  const ovalFloorShape = createOvalShape(HALF_STRAIGHT, RINK_OUTER_R, 48);
+  const floorGeo = new THREE.ShapeGeometry(ovalFloorShape, 1);
+  // Rotate -PI/2 around X so XY front face normal (+Z) rotates UP to +Y!
+  floorGeo.rotateX(-Math.PI / 2);
+  const posAttr = floorGeo.attributes.position;
+  const uvArr = new Float32Array(posAttr.count * 2);
+  for (let i = 0; i < posAttr.count; i++) {
+    uvArr[i * 2] = posAttr.getX(i) * 0.14;
+    uvArr[i * 2 + 1] = posAttr.getZ(i) * 0.14;
+  }
+  floorGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  floorGeo.computeVertexNormals();
+
+  const mapleMat = new THREE.MeshPhysicalMaterial({
+    map: mapleTex.albedo,
+    roughnessMap: mapleTex.rough,
+    color: new THREE.Color(RINK_LIGHT_THEMES[0].woodTint),
+    roughness: 0.24,
+    metalness: 0.04,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.16,
+  });
+  const mapleFloor = new THREE.Mesh(floorGeo, mapleMat);
+  mapleFloor.receiveShadow = true;
+  mapleFloor.position.y = 0;
+  scene.add(mapleFloor);
+
+  // Painted rink lane markings (double retro-modern fast/slow lane stripes + inlaid center medallion)
+  const makeLaneLine = (r, colorHex, opacity = 0.72) => {
+    const pts2 = createOvalPathPoints(HALF_STRAIGHT, r, 48);
+    const pts3 = pts2.map((p) => new THREE.Vector3(p.x, 0.006, p.y));
+    return new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(pts3),
+      new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+    );
+  };
+  const outerLaneLine = makeLaneLine(7.55, RINK_LIGHT_THEMES[0].secondary, 0.78);
+  const outerLaneAccent = makeLaneLine(7.42, '#ffffff', 0.35);
+  const innerLaneLine = makeLaneLine(3.25, RINK_LIGHT_THEMES[0].primary, 0.62);
+  const railEdgeLine = makeLaneLine(RINK_OUTER_R - 0.18, RINK_LIGHT_THEMES[0].accent, 0.78);
+  scene.add(outerLaneLine, outerLaneAccent, innerLaneLine, railEdgeLine);
+
+  const centerMedallionTex = createCenterMedallionTexture();
+  const centerMedallionMat = new THREE.MeshStandardMaterial({
+    map: centerMedallionTex,
+    emissive: new THREE.Color('#ffda88'),
+    emissiveMap: centerMedallionTex,
+    emissiveIntensity: 0.34,
+    roughness: 0.24,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.96,
+    depthWrite: false,
+  });
+  const centerMedallion = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.85, 5.85),
+    centerMedallionMat
+  );
+  centerMedallion.rotation.x = -Math.PI / 2;
+  centerMedallion.position.y = 0.007;
+  scene.add(centerMedallion);
+
+  const centerMedallionGlowMat = new THREE.MeshStandardMaterial({
+    color: RINK_LIGHT_THEMES[0].accent,
+    emissive: RINK_LIGHT_THEMES[0].accent,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+    metalness: 0.1,
+  });
+  const centerMedallionRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.86, 0.032, 10, 96),
+    centerMedallionGlowMat
+  );
+  centerMedallionRing.rotation.x = Math.PI / 2;
+  centerMedallionRing.position.y = 0.012;
+  centerMedallionRing.scale.set(1, 1, 0.45);
+  scene.add(centerMedallionRing);
+
+  // Upgraded two-tone padded dasher wall + vertical stanchions + chrome handrail + neon kickplate
+  const railPts = createOvalPathPoints(HALF_STRAIGHT, RINK_OUTER_R, 44);
+  const railVec3 = railPts.map((p) => new THREE.Vector3(p.x, 0, p.y));
+  const railCurve = new THREE.CatmullRomCurve3(railVec3, true, 'catmullrom', 0.06);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x201c2c, roughness: 0.54, metalness: 0.25 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x322b42, roughness: 0.42, metalness: 0.12 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 });
+  const ledStripMat = new THREE.MeshStandardMaterial({
+    color: RINK_LIGHT_THEMES[0].ledColor,
+    emissive: RINK_LIGHT_THEMES[0].ledColor,
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+  });
+  const railGlowMat = new THREE.MeshStandardMaterial({
+    color: RINK_LIGHT_THEMES[0].railGlow,
+    emissive: RINK_LIGHT_THEMES[0].railGlow,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+
+  const wallSegs = railPts.length;
+  for (let i = 0; i < wallSegs; i++) {
+    const a = railPts[i];
+    const b = railPts[(i + 1) % wallSegs];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) + 0.04;
+    const midX = (a.x + b.x) * 0.5;
+    const midZ = (a.y + b.y) * 0.5;
+    const yaw = Math.atan2(b.x - a.x, b.y - a.y);
+
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.02, len), wallMat);
+    panel.position.set(midX, 0.51, midZ);
+    panel.rotation.y = yaw;
+    panel.receiveShadow = true;
+    scene.add(panel);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, len), padMat);
+    cap.position.set(midX, 1.04, midZ);
+    cap.rotation.y = yaw;
+    scene.add(cap);
+
+    // Chrome handrail stanchion every 4 segments
+    if (i % 4 === 0) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.16, 8), chromeMat);
+      post.position.set(a.x, 1.11, a.y);
+      scene.add(post);
+    }
+  }
+
+  const topRail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 128, 0.038, 10, true), chromeMat);
+  topRail.position.y = 1.18;
+  scene.add(topRail);
+
+  const kickLedCurve = new THREE.CatmullRomCurve3(
+    createOvalPathPoints(HALF_STRAIGHT, RINK_OUTER_R - 0.12, 44).map((p) => new THREE.Vector3(p.x, 0.075, p.y)),
+    true,
+    'catmullrom',
+    0.06
+  );
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(kickLedCurve, 128, 0.024, 6, true), ledStripMat));
+
+  const railLedCurve = new THREE.CatmullRomCurve3(
+    createOvalPathPoints(HALF_STRAIGHT, RINK_OUTER_R - 0.12, 44).map((p) => new THREE.Vector3(p.x, 0.96, p.y)),
+    true,
+    'catmullrom',
+    0.06
+  );
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(railLedCurve, 128, 0.018, 6, true), railGlowMat));
+
+  // Urban architectural shell + warm wood slat acoustic wainscoting
+  const arenaMat = new THREE.MeshStandardMaterial({ color: 0x191524, roughness: 0.90, metalness: 0.16, side: THREE.BackSide });
+  const arenaShell = new THREE.Mesh(new THREE.BoxGeometry(58, 13.5, 39), arenaMat);
+  arenaShell.position.y = 6.7;
+  scene.add(arenaShell);
+
+  const slatTex = createWoodSlatTexture();
+  slatTex.repeat.set(10, 1);
+  const slatMat = new THREE.MeshStandardMaterial({ map: slatTex, roughness: 0.72, metalness: 0.08 });
+  const northSlat = new THREE.Mesh(new THREE.BoxGeometry(57.2, 3.2, 0.25), slatMat);
+  northSlat.position.set(0, 1.6, -19.2);
+  scene.add(northSlat);
+  const southSlat = new THREE.Mesh(new THREE.BoxGeometry(57.2, 3.2, 0.25), slatMat);
+  southSlat.position.set(0, 1.6, 19.2);
+  scene.add(southSlat);
+
+  // Structural steel columns & exposed roof trusses with LED light bars
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x262236, metalness: 0.68, roughness: 0.42 });
+  for (let x = -18; x <= 18; x += 6) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 38), trussMat);
+    beam.position.set(x, 10.6, 0);
+    scene.add(beam);
+
+    // Overhead truss LED strip accents
+    const lightBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.08, 18),
+      x % 12 === 0 ? railGlowMat : ledStripMat
+    );
+    lightBar.position.set(x, 10.34, 0);
+    scene.add(lightBar);
+
+    for (const sz of [-18.8, 18.8]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 11.2, 0.45), trussMat);
+      col.position.set(x, 5.6, sz);
+      scene.add(col);
+    }
+  }
+  for (const z of [-11.5, 11.5]) {
+    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(48, 0.36, 0.32), trussMat);
+    sideBeam.position.set(0, 10.6, z);
+    scene.add(sideBeam);
+  }
+
+  // Elevated urban DJ booth (wood slat fascia, dual turntables, live EQ wall, line-array stacks)
+  const djBooth = new THREE.Group();
+  djBooth.position.set(0, 0, -RINK_OUTER_R - 2.35);
+  scene.add(djBooth);
+
+  const djBase = new THREE.Mesh(
+    new THREE.BoxGeometry(7.6, 2.25, 2.8),
+    new THREE.MeshStandardMaterial({ map: slatTex, roughness: 0.62, metalness: 0.16 })
+  );
+  djBase.position.y = 1.125;
+  djBooth.add(djBase);
+
+  const djTrim = new THREE.Mesh(new THREE.BoxGeometry(7.7, 0.08, 0.08), railGlowMat);
+  djTrim.position.set(0, 2.26, 1.42);
+  djBooth.add(djTrim);
+
+  // Dual turntables & mixer silhouette on top
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x161822, metalness: 0.72, roughness: 0.3 });
+  for (const tx of [-1.15, 1.15]) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.72), deckMat);
+    deck.position.set(tx, 2.32, 0.65);
+    djBooth.add(deck);
+    const platter = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 18), chromeMat);
+    platter.position.set(tx, 2.40, 0.65);
+    djBooth.add(platter);
+  }
+  const mixer = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.16, 0.72), deckMat);
+  mixer.position.set(0, 2.33, 0.65);
+  djBooth.add(mixer);
+
+  const djEq = createDjEqDisplay();
+  const djScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.2, 2.25),
+    new THREE.MeshBasicMaterial({ map: djEq.tex })
+  );
+  djScreen.position.set(0, 3.65, 1.38);
+  djBooth.add(djScreen);
+
+  const djScreenFrame = new THREE.Mesh(new THREE.BoxGeometry(6.5, 2.52, 0.16), trussMat);
+  djScreenFrame.position.set(0, 3.65, 1.29);
+  djBooth.add(djScreenFrame);
+
+  for (const sx of [-4.65, 4.65]) {
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.4, 1.15), new THREE.MeshStandardMaterial({ color: 0x14141c, roughness: 0.68 }));
+    stack.position.set(sx, 1.7, 0.2);
+    djBooth.add(stack);
+    const wooferRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.032, 8, 20), railGlowMat);
+    wooferRing.position.set(sx, 2.35, 0.79);
+    djBooth.add(wooferRing);
+    const subRing = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.034, 8, 20), ledStripMat);
+    subRing.position.set(sx, 1.10, 0.79);
+    djBooth.add(subRing);
+  }
+
+  // Urban graffiti / graphic mural panels along east/west/south walls
+  const muralEast = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.5, 4.2),
+    new THREE.MeshBasicMaterial({ map: createUrbanMuralTexture('BOUNCE', '#ff2e93', '#26e6ff') })
+  );
+  muralEast.position.set(28.4, 4.4, -7.2);
+  muralEast.rotation.y = -Math.PI / 2;
+  scene.add(muralEast);
+
+  const muralWest = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.5, 4.2),
+    new THREE.MeshBasicMaterial({ map: createUrbanMuralTexture('GROOVE', '#ffb83a', '#ff2e93') })
+  );
+  muralWest.position.set(-28.4, 4.4, 7.2);
+  muralWest.rotation.y = Math.PI / 2;
+  scene.add(muralWest);
+
+  // Vintage Neon Rink Wall Signs
+  const neonSkate = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.2, 1.9),
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('SKATE', '#ff2e93', 'ROLL & BOUNCE'), transparent: true })
+  );
+  neonSkate.position.set(-24.0, 5.5, -1.5);
+  neonSkate.rotation.y = Math.PI / 2;
+  scene.add(neonSkate);
+
+  const neonJam = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.2, 1.9),
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('JAM', '#26e6ff', 'SHUFFLE SESSION'), transparent: true })
+  );
+  neonJam.position.set(24.0, 5.5, 1.5);
+  neonJam.rotation.y = -Math.PI / 2;
+  scene.add(neonJam);
+
+  const neonRoll = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.8, 1.75),
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('ROLL', '#ffb83a', 'LATE NIGHT RINK'), transparent: true })
+  );
+  neonRoll.position.set(0, 5.6, 18.6);
+  neonRoll.rotation.y = Math.PI;
+  scene.add(neonRoll);
+
+  // Tufted leather spectator benches with steel frames along the south deck
+  const benchLeatherMat = new THREE.MeshStandardMaterial({ color: 0x3b2c3d, roughness: 0.48, metalness: 0.12 });
+  for (const bx of [-8.5, 0, 8.5]) {
+    const bench = new THREE.Group();
+    bench.position.set(bx, 0, RINK_OUTER_R + 2.6);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 0.86), benchLeatherMat);
+    seat.position.y = 0.44;
+    bench.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.56, 0.15), benchLeatherMat);
+    back.position.set(0, 0.78, 0.36);
+    bench.add(back);
+    for (const lx of [-1.65, 1.65]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.74), trussMat);
+      leg.position.set(lx, 0.22, 0);
+      bench.add(leg);
+    }
+    scene.add(bench);
+  }
+
+  // Warm Edison string bulbs draped along south spectator lounge
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffdfaa' });
+  for (let i = -9; i <= 9; i++) {
+    const bx = i * 1.45;
+    const sag = Math.sin(((i + 9) / 18) * Math.PI) * 0.45;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), bulbMat);
+    bulb.position.set(bx, 4.35 - sag, RINK_OUTER_R + 2.6);
+    scene.add(bulb);
+  }
+
+  // Glowing retro-urban arcade cabinets near the north-west corner
+  const arcadeMat = new THREE.MeshStandardMaterial({ color: 0x1e1a2c, roughness: 0.48 });
+  for (let i = 0; i < 6; i++) {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.08, 0.9), arcadeMat);
+    cab.position.set(-14.5 + i * 1.45, 1.04, -17.6);
+    scene.add(cab);
+    const scr = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.52),
+      new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? '#26e6ff' : i % 3 === 1 ? '#ff2e93' : '#ffb83a' })
+    );
+    scr.position.set(-14.5 + i * 1.45, 1.45, -17.13);
+    scene.add(scr);
+  }
+
+  // Faceted rotating mirror disco ball suspended over center rink
+  const discoGroup = new THREE.Group();
+  discoGroup.position.set(0, 7.6, 0);
+  scene.add(discoGroup);
+
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 8), chromeMat);
+  cable.position.y = 2.1;
+  discoGroup.add(cable);
+
+  const discoBall = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.92, 2),
+    new THREE.MeshStandardMaterial({ color: 0xf4f7ff, metalness: 0.96, roughness: 0.12, flatShading: true })
+  );
+  discoGroup.add(discoBall);
+
+  // ── FIX: Soft circular mirror-ball light dots (no sharp squares!) ──
+  const discoDotTex = createDiscoDotTexture();
+  const fleckCount = 190;
+  const fleckPos = new Float32Array(fleckCount * 3);
+  const fleckColors = new Float32Array(fleckCount * 3);
+  const fleckBase = [];
+  for (let i = 0; i < fleckCount; i++) {
+    const ang = (i / fleckCount) * Math.PI * 2 + (i % 7) * 0.21;
+    const rad = 2.2 + ((i * 37) % 100) / 100 * 14.5;
+    fleckBase.push({ ang, rad, speed: 0.14 + ((i * 13) % 10) * 0.011 });
+    fleckPos[i * 3] = Math.cos(ang) * rad;
+    fleckPos[i * 3 + 1] = 0.02;
+    fleckPos[i * 3 + 2] = Math.sin(ang) * rad * 0.72;
+  }
+  const fleckGeo = new THREE.BufferGeometry();
+  fleckGeo.setAttribute('position', new THREE.BufferAttribute(fleckPos, 3));
+  fleckGeo.setAttribute('color', new THREE.BufferAttribute(fleckColors, 3));
+  const fleckMat = new THREE.PointsMaterial({
+    size: 0.56,
+    map: discoDotTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.68,
+    alphaTest: 0.01,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  scene.add(new THREE.Points(fleckGeo, fleckMat));
+
+  // Subtle floating atmospheric arena dust motes catching light
+  const moteCount = 95;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3] = (Math.sin(i * 12.7) * 0.5) * 38;
+    motePos[i * 3 + 1] = 1.2 + ((i * 7.3) % 8.2);
+    motePos[i * 3 + 2] = (Math.cos(i * 9.1) * 0.5) * 24;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    size: 0.14,
+    map: discoDotTex,
+    color: '#ffe8cc',
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  scene.add(new THREE.Points(moteGeo, moteMat));
+
+  // 6 sweeping volumetric spotlight cones from ceiling trusses (4 overhead + 2 cross-rink cosmic lasers)
+  const beamConfigs = [
+    { x: -10, y: 10.4, z: -4, phase: 0.0, cosmicOnly: false },
+    { x: 10, y: 10.4, z: -4, phase: 1.6, cosmicOnly: false },
+    { x: -10, y: 10.4, z: 4, phase: 3.1, cosmicOnly: false },
+    { x: 10, y: 10.4, z: 4, phase: 4.7, cosmicOnly: false },
+    { x: -18, y: 9.8, z: 0, phase: 0.8, cosmicOnly: true },
+    { x: 18, y: 9.8, z: 0, phase: 3.9, cosmicOnly: true },
+  ];
+  const spotBeams = beamConfigs.map((bc) => {
+    const mesh = createVolumetricBeam(RINK_LIGHT_THEMES[0].spotA);
+    const pivot = new THREE.Group();
+    pivot.position.set(bc.x, bc.y, bc.z);
+    pivot.add(mesh);
+    pivot.visible = !bc.cosmicOnly;
+    scene.add(pivot);
+    return { pivot, mesh, phase: bc.phase, cosmicOnly: bc.cosmicOnly };
+  });
+
+  // Dynamic sweeping & flashing PointLights (drive illumination in Cosmic dark mode!)
+  const sweepLights = [0, 1, 2, 3].map((i) => {
+    const pl = new THREE.PointLight(RINK_LIGHT_THEMES[0].spotA, 0, 26, 1.35);
+    pl.position.set(Math.cos(i * Math.PI * 0.5) * 9, 4.4, Math.sin(i * Math.PI * 0.5) * 7);
+    scene.add(pl);
+    return { light: pl, phase: i * 1.57 };
+  });
+  const strobeLight = new THREE.PointLight('#eef6ff', 0, 42, 1.2);
+  strobeLight.position.set(0, 8.2, 0);
+  scene.add(strobeLight);
+
+  // =============================================================================
+  // SKATER CAST: USER FRONT & CENTER + 5 URBAN CREW + 7 INNER CASUAL SKATERS
+  // =============================================================================
+  const shadowTex = createContactShadowTexture();
+  const userShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.08, 1.08),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.58 })
+  );
+  userShadow.rotation.x = -Math.PI / 2;
+  userShadow.position.y = 0.009;
+  scene.add(userShadow);
+
+  const userMount = new THREE.Group();
+  scene.add(userMount);
+
+  const userSkater = {
+    isUser: true,
+    isCrew: true,
+    laneR: USER_LANE_R,
+    dsOffset: 0,
+    s: 5.5,
+    targetSpeed: state.baseCruiseSpeed,
+    speed: 0,
+    motionState: 'idle',
+    stateTimer: 0,
+    pushoffTimer: 0,
+    pushoffBlend: 0,
+    brakeBlend: 0,
+    skateBlend: 0,
+    spinYaw: 0,
+    styleVar: 0,
+    seed: 0.3,
+    personalPhase: 0,
+    reactionDelay: 0,
+    decelRate: 1.95,
+    curvature: 0,
+    pose: {},
+    sample: {},
+  };
+
+  // ── FIX: Crew arranged in a staggered V / trailing diamond so the USER is ALWAYS
+  // front-and-center unobstructed in packHeroFront34! ──
+  const CREW_SPECS = [
+    // Right flank slightly behind user (varsity oxblood / cream sleeves, gold chain, backwards cap)
+    { laneR: 10.15, dsOffset: -1.15, style: 'varsity', skin: 0x7a4e32, top: 0x7f1d2d, sleeve: 0xede7db, accent: 0xf5c451, rib: 0x261c22, pants: 0x2e3b52, boot: 0xf6f3ee, wheelRim: '#ff2e93', hat: 'cap', capBack: true, shades: true, chain: true, goldChain: true, cargo: true, heightScale: 1.02, styleVar: 0.38, seed: 1.1 },
+    // Left flank slightly behind user (oversized slate-blue hoodie, white track stripes, cuffed beanie)
+    { laneR: 8.15, dsOffset: -1.25, style: 'hoodie', skin: 0x99633e, top: 0x2e4a6e, sleeve: 0x2e4a6e, accent: 0x26e6ff, rib: 0x182538, pants: 0x1f2430, boot: 0xf4f6f9, wheelRim: '#26e6ff', hat: 'beanie', chain: true, trackStripe: true, heightScale: 0.98, styleVar: -0.35, seed: 2.3 },
+    // Center rear anchor (camel/tan puffer vest feel, black cargos, locs + shades)
+    { laneR: 9.15, dsOffset: -2.85, style: 'puffer', skin: 0x5c3924, top: 0xc28a49, sleeve: 0x24232c, accent: 0x38d9f5, rib: 0x24232c, pants: 0x262a34, boot: 0xf7f5f0, wheelRim: '#ffb83a', hat: 'locs', shades: true, chain: true, goldChain: true, cargo: true, heightScale: 1.04, styleVar: 0.22, seed: 3.7 },
+    // Deep left wing (cream fleece hoodie, olive cargos, afro puff + hoops)
+    { laneR: 8.05, dsOffset: -3.25, style: 'hoodie', skin: 0xb07c56, top: 0xe6dfd3, sleeve: 0xe6dfd3, accent: 0xff5fa2, rib: 0x383238, pants: 0x454f3b, boot: 0xf5f5f5, wheelRim: '#26e6ff', hat: 'afro', hoops: true, cargo: true, heightScale: 0.95, styleVar: -0.22, seed: 4.5 },
+    // Deep right wing (forest-green varsity, washed denim, durag + shades)
+    { laneR: 10.55, dsOffset: -2.75, style: 'varsity', skin: 0x694128, top: 0x244f42, sleeve: 0xece8df, accent: 0xffb83a, rib: 0x182b25, pants: 0x3b4d6b, boot: 0x24262e, wheelRim: '#ff2e93', hat: 'durag', shades: true, chain: true, heightScale: 1.00, styleVar: 0.28, seed: 5.9 },
+  ];
+
+  const crewSkaters = CREW_SPECS.map((cfg) => {
+    const npc = buildNpcSkater({ ...cfg, isCrew: true }, shadowTex);
+    scene.add(npc.root);
+    return {
+      isUser: false,
+      isCrew: true,
+      npc,
+      laneR: cfg.laneR,
+      dsOffset: cfg.dsOffset,
+      s: userSkater.s + cfg.dsOffset,
+      targetSpeed: state.baseCruiseSpeed,
+      speed: 0,
+      motionState: 'idle',
+      stateTimer: 0,
+      pushoffTimer: 0,
+      pushoffBlend: 0,
+      brakeBlend: 0,
+      skateBlend: 0,
+      spinYaw: 0,
+      styleVar: cfg.styleVar,
+      seed: cfg.seed,
+      personalPhase: 0,
+      reactionDelay: 0.04,
+      decelRate: 1.95,
+      curvature: 0,
+      pose: {},
+      sample: {},
+    };
+  });
+
+  // Upgrade ALL 5 crew skaters seamlessly to their Meshy-generated rigged GLB models!
+  const CREW_GLB_CONFIGS = [
+    { url: './models/skater_varsity.glb', boot: 0x6f1d2b, accent: 0xf0e9dc, wheelRim: '#ff2e93' },
+    { url: './models/skater_hoodie.glb',  boot: 0x2c486b, accent: 0x26e6ff, wheelRim: '#26e6ff' },
+    { url: './models/skater_puffer.glb',  boot: 0xa6743d, accent: 0x1e2028, wheelRim: '#ffb83a' },
+    { url: './models/skater_cream.glb',   boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff' },
+    { url: './models/skater_forest.glb',  boot: 0x214a3e, accent: 0xede8dd, wheelRim: '#ff2e93' },
+  ];
+
+  const gltfLoader = new GLTFLoader();
+  CREW_GLB_CONFIGS.forEach((glbCfg, idx) => {
+    gltfLoader.load(
+      glbCfg.url,
+      (gltf) => {
+        const targetSk = crewSkaters[idx];
+        if (!targetSk || !gltf?.scene) return;
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            obj.frustumCulled = false;
+          }
+        });
+
+        const bones = {};
+        model.traverse((obj) => {
+          if (obj.isBone || obj.type === 'Bone') bones[obj.name] = obj;
+        });
+        const findB = (...names) => names.map((n) => bones[n]).find(Boolean) || null;
+        const pelvis = findB('Hips');
+        const spine = findB('Spine');
+        const head = findB('Head');
+        const leftArm = { shoulder: findB('LeftArm'), elbow: findB('LeftForeArm'), hand: findB('LeftHand') };
+        const rightArm = { shoulder: findB('RightArm'), elbow: findB('RightForeArm'), hand: findB('RightHand') };
+        const leftLeg = { hip: findB('LeftUpLeg'), knee: findB('LeftLeg'), foot: findB('LeftFoot') };
+        const rightLeg = { hip: findB('RightUpLeg'), knee: findB('RightLeg'), foot: findB('RightFoot') };
+        if (!pelvis || !spine || !head || !leftArm.shoulder || !rightArm.shoulder || !leftLeg.hip || !rightLeg.hip) return;
+
+        const root = new THREE.Group();
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.06, 1.06),
+          new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.56 })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.009;
+        root.add(shadow);
+
+        const rig = new THREE.Group();
+        rig.position.y = SKATE_HEIGHT;
+        rig.add(model);
+        root.add(rig);
+
+        root.updateMatrixWorld(true);
+        const allJoints = [
+          pelvis, spine, head,
+          leftArm.shoulder, leftArm.elbow, leftArm.hand,
+          rightArm.shoulder, rightArm.elbow, rightArm.hand,
+          leftLeg.hip, leftLeg.knee, leftLeg.foot,
+          rightLeg.hip, rightLeg.knee, rightLeg.foot,
+        ];
+        for (const b of allJoints) {
+          if (!b) continue;
+          const wq = new THREE.Quaternion();
+          b.getWorldQuaternion(wq);
+          b.userData.restPos = b.position.clone();
+          b.userData.restQuat = b.quaternion.clone();
+          b.userData.restWorldQuat = wq;
+          b.userData.invRestWorldQuat = wq.clone().invert();
+        }
+
+        // Attach outfit-matched high-top quad skates tucked cleanly over both GLB feet
+        const bootMat = new THREE.MeshStandardMaterial({ color: glbCfg.boot, roughness: 0.44, metalness: 0.12 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: glbCfg.accent, roughness: 0.55, metalness: 0.08 });
+        const soleMat = new THREE.MeshStandardMaterial({ color: 0xeaecef, roughness: 0.78 });
+        const rimMat = new THREE.MeshStandardMaterial({
+          color: glbCfg.wheelRim,
+          emissive: glbCfg.wheelRim,
+          emissiveIntensity: 0.95,
+          roughness: 0.25,
+        });
+        const wheels = [];
+        for (const fb of [leftLeg.foot, rightLeg.foot]) {
+          if (!fb) continue;
+          const skObj = buildQuadSkateMesh(bootMat, accentMat, rimMat, soleMat);
+          const wp = new THREE.Vector3();
+          fb.getWorldPosition(wp);
+          const holder = new THREE.Group();
+          holder.quaternion.copy(fb.userData.invRestWorldQuat);
+          const footY = Math.max(0.06, Math.min(0.16, wp.y - SKATE_HEIGHT));
+          skObj.group.position.set(0, -footY + 0.105, -0.004);
+          skObj.group.scale.set(1.18, 1.08, 1.16);
+          holder.add(skObj.group);
+          fb.add(holder);
+          wheels.push(...skObj.wheels);
+        }
+
+        const oldNpc = targetSk.npc;
+        root.position.copy(oldNpc.root.position);
+        root.rotation.copy(oldNpc.root.rotation);
+        rig.rotation.copy(oldNpc.rig.rotation);
+        scene.remove(oldNpc.root);
+        scene.add(root);
+
+        targetSk.npc = {
+          isGlb: true,
+          root,
+          rig,
+          pelvis,
+          spine,
+          head,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+          wheels,
+          rimMat,
+          shadow,
+        };
+      },
+      undefined,
+      (err) => console.warn(`[skateScene] Optional ${glbCfg.url} skipped:`, err)
+    );
+  });
+
+  // 7 slower inner-rink casual skaters with varied urban outfits & independent phases
+  const INNER_SPECS = [
+    { laneR: 6.7, sStart: 2.0, speed: 2.85, style: 'hoodie', skin: 0xc99672, top: 0x385a82, sleeve: 0x385a82, accent: 0x7dd3fc, rib: 0x1f344d, pants: 0x2c3446, boot: 0xf4f4f6, wheelRim: '#60a5fa', hat: 'none', heightScale: 0.94, seed: 7.2 },
+    { laneR: 6.1, sStart: 18.5, speed: 2.55, style: 'varsity', skin: 0x6f452c, top: 0x8a3048, sleeve: 0xebe6dc, accent: 0xfbbf24, rib: 0x291a20, pants: 0x232530, boot: 0xf5f5f5, wheelRim: '#fbbf24', hat: 'afro', hoops: true, heightScale: 0.96, seed: 8.4 },
+    { laneR: 5.5, sStart: 31.0, speed: 2.35, style: 'puffer', skin: 0xe0b596, top: 0x2d6654, sleeve: 0x242830, accent: 0x34d399, rib: 0x1f242c, pants: 0x323846, boot: 0xfafafa, wheelRim: '#34d399', hat: 'beanie', cargo: true, heightScale: 1.01, seed: 9.8 },
+    { laneR: 4.85, sStart: 42.5, speed: 2.15, style: 'hoodie', skin: 0x8b5a3c, top: 0x6b3e78, sleeve: 0x6b3e78, accent: 0xf0abfc, rib: 0x2b1a30, pants: 0x222430, boot: 0xf0f4f8, wheelRim: '#e879f9', hat: 'cap', capBack: true, heightScale: 0.92, seed: 11.1 },
+    { laneR: 4.2, sStart: 9.0, speed: 1.98, style: 'puffer', skin: 0xd6a580, top: 0xb06e35, sleeve: 0xded9cf, accent: 0xffd26b, rib: 0x2d2620, pants: 0x2e3545, boot: 0xf5f2eb, wheelRim: '#ffd26b', hat: 'locs', heightScale: 0.96, seed: 12.6 },
+    { laneR: 5.85, sStart: 50.0, speed: 2.65, style: 'varsity', skin: 0x593622, top: 0x2a455e, sleeve: 0xeae6de, accent: 0x38d9f5, rib: 0x1b2430, pants: 0x232632, boot: 0xf3f4f6, wheelRim: '#38d9f5', hat: 'cap', chain: true, heightScale: 1.02, seed: 14.2 },
+    { laneR: 3.7, sStart: 25.0, speed: 1.85, style: 'hoodie', skin: 0xb9825c, top: 0x7d323e, sleeve: 0x7d323e, accent: 0xfda4af, rib: 0x2b171b, pants: 0x292d38, boot: 0xebeef2, wheelRim: '#fb7185', hat: 'beanie', trackStripe: true, heightScale: 0.90, seed: 15.7 },
+  ];
+
+  const innerSkaters = INNER_SPECS.map((cfg) => {
+    const npc = buildNpcSkater({ ...cfg, isCrew: false }, shadowTex);
+    scene.add(npc.root);
+    return {
+      isUser: false,
+      isCrew: false,
+      npc,
+      laneR: cfg.laneR,
+      dsOffset: 0,
+      s: cfg.sStart,
+      targetSpeed: cfg.speed,
+      speed: 0,
+      motionState: 'idle',
+      stateTimer: 0,
+      pushoffTimer: 0,
+      pushoffBlend: 0,
+      brakeBlend: 0,
+      skateBlend: 0,
+      spinYaw: 0,
+      styleVar: 0,
+      seed: cfg.seed,
+      personalPhase: cfg.seed * 1.4,
+      reactionDelay: 0.14 + (cfg.seed % 0.52),
+      decelRate: 1.35 + (cfg.seed % 0.65),
+      curvature: 0,
+      pose: {},
+      sample: {},
+    };
+  });
+
+  // =============================================================================
+  // LIGHTING THEME APPLICATION (WITH SMOOTH AUTO-CYCLE CROSS-FADE & COSMIC MODE)
+  // =============================================================================
+  const cTmp = new THREE.Color();
+  const cA = new THREE.Color();
+  const cB = new THREE.Color();
+  const lerpCol = (target, hexA, hexB, f) => {
+    cA.set(hexA);
+    cB.set(hexB);
+    target.copy(cA).lerp(cB, f);
+  };
+  const lerpColIntoArr = (arr, offset, hexA, hexB, f) => {
+    cA.set(hexA);
+    cB.set(hexB);
+    cA.lerp(cB, f);
+    arr[offset] = cA.r;
+    arr[offset + 1] = cA.g;
+    arr[offset + 2] = cA.b;
+  };
+  const cosmicAmount = () => {
+    const a = RINK_LIGHT_THEMES[state.blendFromIdx]?.cosmic ? 1 : 0;
+    const b = RINK_LIGHT_THEMES[state.blendToIdx]?.cosmic ? 1 : 0;
+    return THREE.MathUtils.lerp(a, b, state.blendProgress);
+  };
+
+  function applyBlendedTheme(idxA, idxB, rawF) {
+    const f = smoothstep(0, 1, rawF);
+    const tA = RINK_LIGHT_THEMES[idxA];
+    const tB = RINK_LIGHT_THEMES[idxB];
+
+    lerpCol(scene.background, tA.bgColor, tB.bgColor, f);
+    lerpCol(scene.fog.color, tA.fogColor, tB.fogColor, f);
+    lerpCol(hemiLight.color, tA.hemiSky, tB.hemiSky, f);
+    lerpCol(hemiLight.groundColor, tA.hemiGround, tB.hemiGround, f);
+    hemiLight.intensity = THREE.MathUtils.lerp(tA.hemiInt, tB.hemiInt, f);
+    lerpCol(keyLight.color, tA.keyColor, tB.keyColor, f);
+    keyLight.intensity = THREE.MathUtils.lerp(tA.keyInt, tB.keyInt, f);
+    lerpCol(fillLight.color, tA.fillColor, tB.fillColor, f);
+    fillLight.intensity = THREE.MathUtils.lerp(tA.fillInt, tB.fillInt, f);
+    apronFillS.intensity = THREE.MathUtils.lerp(tA.apronS, tB.apronS, f);
+    apronFillN.intensity = THREE.MathUtils.lerp(tA.apronN, tB.apronN, f);
+
+    lerpCol(rimLightA.color, tA.spotA, tB.spotA, f);
+    lerpCol(rimLightB.color, tA.spotB, tB.spotB, f);
+    lerpCol(centerPoolLight.color, tA.spotC, tB.spotC, f);
+    lerpCol(mapleMat.color, tA.woodTint, tB.woodTint, f);
+
+    lerpCol(outerLaneLine.material.color, tA.secondary, tB.secondary, f);
+    lerpCol(innerLaneLine.material.color, tA.primary, tB.primary, f);
+    lerpCol(railEdgeLine.material.color, tA.accent, tB.accent, f);
+    lerpCol(centerMedallionGlowMat.color, tA.accent, tB.accent, f);
+    lerpCol(centerMedallionGlowMat.emissive, tA.accent, tB.accent, f);
+
+    lerpCol(ledStripMat.color, tA.ledColor, tB.ledColor, f);
+    lerpCol(ledStripMat.emissive, tA.ledColor, tB.ledColor, f);
+    lerpCol(railGlowMat.color, tA.railGlow, tB.railGlow, f);
+    lerpCol(railGlowMat.emissive, tA.railGlow, tB.railGlow, f);
+
+    const beamColsA = [tA.spotA, tA.spotB, tA.spotC, tA.spotD];
+    const beamColsB = [tB.spotA, tB.spotB, tB.spotC, tB.spotD];
+    spotBeams.forEach((b, i) => {
+      lerpCol(b.mesh.material.uniforms.uColor.value, beamColsA[i % 4], beamColsB[i % 4], f);
+    });
+    sweepLights.forEach((sl, i) => {
+      lerpCol(sl.light.color, beamColsA[i % 4], beamColsB[i % 4], f);
+    });
+
+    const dColsA = [tA.discoDotA, tA.discoDotB, tA.discoDotC];
+    const dColsB = [tB.discoDotA, tB.discoDotB, tB.discoDotC];
+    const colArr = fleckGeo.attributes.color.array;
+    for (let i = 0; i < fleckCount; i++) {
+      lerpColIntoArr(colArr, i * 3, dColsA[i % 3], dColsB[i % 3], f);
+    }
+    fleckGeo.attributes.color.needsUpdate = true;
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(tA.exposure, tB.exposure, f);
+  }
+
+  function applyLightingTheme(idxOrKey) {
+    if (idxOrKey === 'auto' || idxOrKey === RINK_LIGHT_THEMES.length) {
+      state.autoMode = true;
+      state.autoTimer = 0;
+      state.blendFromIdx = state.themeIndex;
+      state.blendToIdx = state.themeIndex;
+      state.blendProgress = 1;
+      applyBlendedTheme(state.themeIndex, state.themeIndex, 1);
+      return getLightingTheme();
+    }
+    state.autoMode = false;
+    state.autoTimer = 0;
+    let idx = state.themeIndex;
+    if (typeof idxOrKey === 'number') {
+      idx = ((idxOrKey % RINK_LIGHT_THEMES.length) + RINK_LIGHT_THEMES.length) % RINK_LIGHT_THEMES.length;
+    } else if (typeof idxOrKey === 'string') {
+      const found = RINK_LIGHT_THEMES.findIndex((t) => t.key === idxOrKey);
+      if (found >= 0) idx = found;
+    }
+    state.themeIndex = idx;
+    state.blendFromIdx = idx;
+    state.blendToIdx = idx;
+    state.blendProgress = 1;
+    applyBlendedTheme(idx, idx, 1);
+    return getLightingTheme();
+  }
+
+  function getLightingTheme() {
+    const t = RINK_LIGHT_THEMES[state.themeIndex];
+    if (state.autoMode) {
+      return {
+        ...t,
+        key: `auto:${t.key}`,
+        activeKey: t.key,
+        isAuto: true,
+        label: `${AUTO_MODE_LABEL} · ${t.label}`,
+      };
+    }
+    return t;
+  }
+
+  function cycleLightingTheme() {
+    if (state.autoMode) {
+      return applyLightingTheme(0);
+    }
+    if (state.themeIndex === RINK_LIGHT_THEMES.length - 1) {
+      return applyLightingTheme('auto');
+    }
+    return applyLightingTheme(state.themeIndex + 1);
+  }
+
+  // =============================================================================
+  // MOTION STATE MACHINE UPDATE (Natural Stop & Resume)
+  // =============================================================================
+  function stepSkaterKinematics(sk, dt, playing, bpm, targetSpinYaw) {
+    if (playing) {
+      if (sk.motionState === 'idle' || sk.motionState === 'coasting' || sk.motionState === 'braking') {
+        sk.stateTimer += dt;
+        if (sk.stateTimer >= sk.reactionDelay) {
+          sk.motionState = 'pushoff';
+          sk.stateTimer = 0;
+          sk.pushoffTimer = 0;
+        }
+      } else if (sk.motionState === 'pushoff') {
+        sk.pushoffTimer += dt;
+        sk.speed = THREE.MathUtils.lerp(sk.speed, sk.targetSpeed, Math.min(1, dt * 1.95));
+        if (sk.pushoffTimer >= 1.35 && sk.speed > sk.targetSpeed * 0.85) {
+          sk.motionState = 'skating';
+        }
+      } else {
+        const bpmFactor = THREE.MathUtils.clamp((bpm || 120) / 120, 0.78, 1.24);
+        const goal = sk.targetSpeed * bpmFactor;
+        sk.speed += (goal - sk.speed) * Math.min(1, dt * 2.2);
+      }
+    } else {
+      if (sk.motionState === 'skating' || sk.motionState === 'pushoff') {
+        sk.stateTimer += dt;
+        if (sk.stateTimer >= sk.reactionDelay) {
+          sk.motionState = 'coasting';
+          sk.stateTimer = 0;
+        }
+      } else if (sk.motionState === 'coasting') {
+        sk.stateTimer += dt;
+        sk.speed = Math.max(0, sk.speed - sk.decelRate * 0.55 * dt);
+        if (sk.stateTimer > 0.55 || sk.speed < sk.targetSpeed * 0.62) {
+          sk.motionState = 'braking';
+          sk.stateTimer = 0;
+        }
+      } else if (sk.motionState === 'braking') {
+        sk.speed = Math.max(0, sk.speed - sk.decelRate * dt);
+        if (sk.speed < 0.08) {
+          sk.speed = 0;
+          sk.motionState = 'idle';
+          sk.stateTimer = 0;
+        }
+      } else {
+        sk.speed = Math.max(0, sk.speed - dt * 2);
+      }
+    }
+
+    const pushTarget = sk.motionState === 'pushoff' ? 1 : 0;
+    const brakeTarget = sk.motionState === 'braking' && sk.speed > 0.16 ? 1 : 0;
+    const skateTarget = sk.speed > 0.10 ? Math.min(1, sk.speed / Math.max(0.5, sk.targetSpeed * 0.45)) : 0;
+    sk.pushoffBlend += (pushTarget - sk.pushoffBlend) * Math.min(1, dt * 4.5);
+    sk.brakeBlend += (brakeTarget - sk.brakeBlend) * Math.min(1, dt * 5.2);
+    sk.skateBlend += (skateTarget - sk.skateBlend) * Math.min(1, dt * 4.2);
+
+    const spinGoal = playing && sk.motionState === 'skating' ? targetSpinYaw : 0;
+    sk.spinYaw += (spinGoal - sk.spinYaw) * Math.min(1, dt * 3.8);
+
+    if (!sk.isCrew && sk.speed > 0.05) {
+      sk.personalPhase += dt * (sk.speed * 1.45) * Math.PI * 0.65;
+    }
+
+    sk.s = (sk.s + sk.speed * dt) % ovalPerimeter(sk.laneR);
+  }
+
+  // =============================================================================
+  // SHOT SELECTION
+  // =============================================================================
+  const camPosScratch = new THREE.Vector3();
+  const camTargetScratch = new THREE.Vector3();
+  const frameScratch = { x: 0, z: 0, tangentX: 1, tangentZ: 0, inwardX: 0, inwardZ: -1, curvature: 0, pelvisYOffset: 0 };
+
+  function selectShot(index, camera) {
+    state.shotIndex = index;
+    state.shotElapsed = 0;
+    state.currentShot = SKATE_SHOTS[index];
+    const pose = state.currentShot.compute(0, frameScratch, performance.now() * 0.001);
+    camera.position.copy(pose.pos);
+    camera.fov = state.currentShot.fov;
+    camera.updateProjectionMatrix();
+    camera.lookAt(pose.target);
+    return state.currentShot;
+  }
+
+  function pickNextShot(camera) {
+    const next = (state.shotIndex + 1) % SKATE_SHOTS.length;
+    return selectShot(next, camera);
+  }
+
+  // =============================================================================
+  // LIFECYCLE: onEnter / onExit / update
+  // =============================================================================
+  function onEnter(character, camera) {
+    userMount.add(character.group);
+    character.group.position.set(0, SKATE_HEIGHT, 0);
+    character.group.rotation.set(0, 0, 0);
+    character.setSkateMode(true);
+
+    userSkater.s = 5.5;
+    userSkater.speed = 0;
+    userSkater.motionState = 'idle';
+    userSkater.spinYaw = 0;
+    userSkater.stateTimer = 10;
+
+    crewSkaters.forEach((sk) => {
+      sk.s = userSkater.s + sk.dsOffset;
+      sk.speed = 0;
+      sk.motionState = 'idle';
+      sk.spinYaw = 0;
+      sk.stateTimer = 10;
+    });
+
+    innerSkaters.forEach((sk) => {
+      sk.speed = 0;
+      sk.motionState = 'idle';
+      sk.stateTimer = 10;
+    });
+
+    state.beatPhase = 0;
+    state.totalBeats = 0;
+    state.routineIdx = 0;
+    applyLightingTheme(state.themeIndex);
+
+    sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
+    userMount.position.set(userSkater.sample.x, 0, userSkater.sample.z);
+    userMount.rotation.set(0, userSkater.sample.headingY, 0);
+    frameScratch.x = userSkater.sample.x;
+    frameScratch.z = userSkater.sample.z;
+    frameScratch.tangentX = userSkater.sample.tangentX;
+    frameScratch.tangentZ = userSkater.sample.tangentZ;
+    frameScratch.inwardX = userSkater.sample.inwardX;
+    frameScratch.inwardZ = userSkater.sample.inwardZ;
+    frameScratch.curvature = userSkater.sample.curvature;
+    frameScratch.pelvisYOffset = 0;
+
+    const shot = selectShot(0, camera);
+    userMount.visible = !shot.hideSelf;
+    character.setHeadVisible(!shot.hideHead);
+    return shot;
+  }
+
+  function onExit(character, mainScene) {
+    // Clear any curve lean roll & restore visibility before handing avatar back to studio scene!
+    userMount.visible = true;
+    character.group.rotation.set(0, character.group.rotation.y, 0);
+    mainScene.add(character.group);
+    character.setSkateMode(false);
+    character.setHeadVisible(true);
+  }
+
+  function update(dt, now, camera, character, telemetry, musicState) {
+    const theme = RINK_LIGHT_THEMES[state.themeIndex];
+    const playing = Boolean(telemetry?.activated && telemetry?.playing);
+    const beatPulse = playing ? telemetry.beatPulse || 0 : 0;
+    const sub = playing ? telemetry.sub || 0 : 0;
+    const rms = playing ? telemetry.rms || 0 : 0;
+    const bpm =
+      (musicState?.source === 'catalog'
+        ? musicState.catalogTrack?.bpm
+        : musicState?.currentBeat?.bpm) ||
+      telemetry?.bpm ||
+      120;
+
+    // Reset skate step speed back to 1x default whenever a new song starts
+    const songKey = `${musicState?.source || ''}|${musicState?.catalogTrack?.id || musicState?.catalogTrack?.title || ''}|${musicState?.currentBeat?.id || musicState?.currentBeat?.videoId || musicState?.currentBeat?.title || ''}`;
+    if (songKey && songKey !== '||') {
+      if (state.lastSongKey && songKey !== state.lastSongKey) {
+        resetStepSpeed();
+      }
+      state.lastSongKey = songKey;
+    }
+
+    if (playing !== state.wasPlaying) {
+      if (playing) {
+        resetStepSpeed();
+      }
+      state.wasPlaying = playing;
+      userSkater.stateTimer = 0;
+      crewSkaters.forEach((s) => (s.stateTimer = 0));
+      innerSkaters.forEach((s) => (s.stateTimer = 0));
+    }
+
+    if (playing) {
+      const stepSpeed = getStepSpeed().value;
+      const beatsDelta = dt * (bpm / 60) * stepSpeed;
+      state.totalBeats += beatsDelta;
+      state.beatPhase += beatsDelta * Math.PI * 2;
+    }
+
+    const routineIdx = Math.floor(state.totalBeats / 16) % 4;
+    const routineBeat = state.totalBeats % 16;
+    state.routineIdx = routineIdx;
+
+    let crewSpinYaw = 0;
+    if (routineIdx === 2) {
+      if (routineBeat < 2) {
+        crewSpinYaw = smoothstep(0, 2, routineBeat) * Math.PI;
+      } else if (routineBeat < 14) {
+        crewSpinYaw = Math.PI;
+      } else {
+        crewSpinYaw = (1 - smoothstep(14, 16, routineBeat)) * Math.PI;
+      }
+    }
+
+    stepSkaterKinematics(userSkater, dt, playing, bpm, crewSpinYaw);
+    sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
+    userSkater.curvature = userSkater.sample.curvature;
+
+    const userPose = computeSkatePose(
+      userSkater,
+      state.beatPhase,
+      routineIdx,
+      routineBeat,
+      beatPulse,
+      now,
+      dt,
+      theme
+    );
+
+    userMount.position.set(userSkater.sample.x, 0, userSkater.sample.z);
+    userMount.rotation.set(0, userSkater.sample.headingY + userSkater.spinYaw, 0);
+    character.group.position.set(0, SKATE_HEIGHT, 0);
+    character.group.rotation.set(0, 0, userPose.leanRoll || 0);
+    character.setSkatePose(userPose);
+    userMount.visible = !state.currentShot.hideSelf;
+    character.setHeadVisible(!state.currentShot.hideHead);
+
+    userShadow.position.set(userSkater.sample.x, 0.009, userSkater.sample.z);
+
+    const userFrac = userSkater.s / ovalPerimeter(userSkater.laneR);
+    for (const sk of crewSkaters) {
+      stepSkaterKinematics(sk, dt, playing, bpm, crewSpinYaw);
+      const laneLen = ovalPerimeter(sk.laneR);
+      const goalS = (userFrac * laneLen + sk.dsOffset + laneLen) % laneLen;
+      let diffS = goalS - sk.s;
+      if (diffS > laneLen * 0.5) diffS -= laneLen;
+      if (diffS < -laneLen * 0.5) diffS += laneLen;
+      sk.s = (sk.s + diffS * Math.min(1, dt * 3.2) + laneLen) % laneLen;
+
+      sampleOval(sk.s, sk.laneR, sk.sample);
+      sk.curvature = sk.sample.curvature;
+      const pose = computeSkatePose(sk, state.beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme);
+      sk.npc.root.position.set(sk.sample.x, 0, sk.sample.z);
+      sk.npc.root.rotation.set(0, sk.sample.headingY + sk.spinYaw, 0);
+      sk.npc.rig.rotation.set(0, 0, pose.leanRoll || 0);
+      applyPoseToNpc(sk.npc, pose);
+    }
+
+    for (const sk of innerSkaters) {
+      stepSkaterKinematics(sk, dt, playing, bpm, 0);
+      sampleOval(sk.s, sk.laneR, sk.sample);
+      sk.curvature = sk.sample.curvature;
+      const pose = computeSkatePose(sk, state.beatPhase, 0, 0, beatPulse * 0.4, now, dt, theme);
+      sk.npc.root.position.set(sk.sample.x, 0, sk.sample.z);
+      sk.npc.root.rotation.set(0, sk.sample.headingY, 0);
+      sk.npc.rig.rotation.set(0, 0, pose.leanRoll || 0);
+      applyPoseToNpc(sk.npc, pose);
+    }
+
+    // Auto mode: cycle cleanly through all other modes (including Cosmic) with smooth DMX cross-fade
+    if (state.autoMode) {
+      state.autoTimer += dt;
+      if (state.autoTimer >= AUTO_CYCLE_SECONDS) {
+        state.autoTimer = 0;
+        state.blendFromIdx = state.themeIndex;
+        state.themeIndex = (state.themeIndex + 1) % RINK_LIGHT_THEMES.length;
+        state.blendToIdx = state.themeIndex;
+        state.blendProgress = 0;
+      }
+      if (state.blendProgress < 1) {
+        state.blendProgress = Math.min(1, state.blendProgress + dt / AUTO_BLEND_SECONDS);
+        applyBlendedTheme(state.blendFromIdx, state.blendToIdx, state.blendProgress);
+      }
+    }
+
+    const cosmicW = cosmicAmount();
+
+    // Disco ball & soft glowing floor flecks (extra vivid in Cosmic dark mode!)
+    const discoSpeed = playing ? (0.58 + cosmicW * 0.45) + beatPulse * 0.35 : 0.14 + cosmicW * 0.18;
+    discoBall.rotation.y += dt * discoSpeed;
+    const fArr = fleckGeo.attributes.position.array;
+    for (let i = 0; i < fleckCount; i++) {
+      const fb = fleckBase[i];
+      fb.ang += dt * fb.speed * (playing ? 1.35 + cosmicW * 0.8 : 0.25 + cosmicW * 0.35);
+      fArr[i * 3] = Math.cos(fb.ang) * fb.rad;
+      fArr[i * 3 + 2] = Math.sin(fb.ang) * fb.rad * 0.72;
+    }
+    fleckGeo.attributes.position.needsUpdate = true;
+    const baseFleck = playing ? 0.52 + beatPulse * 0.32 : 0.28;
+    fleckMat.opacity = Math.min(1.0, baseFleck + cosmicW * (playing ? 0.38 : 0.46));
+    fleckMat.size = 0.56 + cosmicW * 0.18;
+    moteMat.opacity = (playing ? 0.36 + beatPulse * 0.18 : 0.24) + cosmicW * 0.26;
+
+    // Beat-triggered strobe flashes (most dramatic in Cosmic mode!)
+    const curBeatIdx = Math.floor(state.totalBeats);
+    if (playing && curBeatIdx !== state.lastBeatIdx) {
+      state.lastBeatIdx = curBeatIdx;
+      if (cosmicW > 0.2 && (curBeatIdx % 2 === 0 || beatPulse > 0.62)) {
+        state.strobeFlash = curBeatIdx % 4 === 0 ? 1.0 : 0.65;
+      }
+    }
+    state.strobeFlash = Math.max(0, state.strobeFlash - dt * 5.8);
+
+    // Sweeping volumetric beams (plus 2 extra low-cross laser beams visible in Cosmic mode!)
+    const normalBeamOp = playing ? 0.075 + beatPulse * 0.085 + sub * 0.04 : 0.032;
+    const cosmicBeamOp = playing ? 0.17 + beatPulse * 0.16 + sub * 0.09 + state.strobeFlash * 0.14 : 0.11 + Math.sin(now * 0.9) * 0.03;
+    const beamOpacity = THREE.MathUtils.lerp(normalBeamOp, cosmicBeamOp, cosmicW);
+    spotBeams.forEach((b, i) => {
+      if (b.cosmicOnly) {
+        b.pivot.visible = cosmicW > 0.04;
+      }
+      const spd = playing ? (0.65 + cosmicW * 0.55) + (i % 2) * 0.22 : 0.18 + cosmicW * 0.22;
+      const ampX = b.cosmicOnly ? 0.72 : 0.42 + cosmicW * 0.20;
+      const ampZ = b.cosmicOnly ? 0.56 : 0.36 + cosmicW * 0.18;
+      b.pivot.rotation.x = Math.sin(now * spd + b.phase) * ampX;
+      b.pivot.rotation.z = Math.cos(now * spd * 0.8 + b.phase) * ampZ;
+      const pulseMul = cosmicW > 0.1
+        ? 0.55 + 0.45 * Math.pow(Math.max(0, Math.sin(now * (playing ? 3.8 : 1.1) + i * 1.4)), 2)
+        : 1.0;
+      b.mesh.material.uniforms.uOpacity.value = beamOpacity * (b.cosmicOnly ? cosmicW : 1.0) * pulseMul;
+    });
+
+    // Dynamic sweeping & flashing neon PointLights — illuminate skaters dramatically in dark Cosmic mode!
+    sweepLights.forEach((sl, i) => {
+      const a = now * (playing ? 0.92 + (i % 2) * 0.28 : 0.34) + sl.phase;
+      const rX = 9.5 + Math.sin(now * 0.7 + i) * 3.5;
+      const rZ = 6.2 + Math.cos(now * 0.6 + i) * 3.2;
+      sl.light.position.set(Math.cos(a) * rX, 3.6 + Math.sin(a * 1.7) * 1.4, Math.sin(a) * rZ);
+      const flashWave = Math.pow(Math.max(0, Math.sin(now * (playing ? 5.2 : 1.4) + i * 1.9)), 3.0);
+      sl.light.intensity = cosmicW * (playing ? 46 + beatPulse * 48 + flashWave * 75 : 32 + flashWave * 36);
+    });
+    strobeLight.intensity = cosmicW * state.strobeFlash * 115;
+
+    // Static rim & pool lights react vividly in Cosmic mode
+    const rimBase = THREE.MathUtils.lerp(44, 52 + beatPulse * 62 + state.strobeFlash * 42, cosmicW);
+    const rimPulse = cosmicW > 0.1 ? 0.65 + 0.35 * Math.sin(now * (playing ? 6.4 : 1.2)) : 1.0;
+    rimLightA.intensity = rimBase * rimPulse;
+    rimLightB.intensity = rimBase * (1.5 - rimPulse * 0.5);
+
+    ledStripMat.emissiveIntensity = (playing ? 1.35 + beatPulse * 1.9 + sub * 0.8 : 0.75) + cosmicW * (playing ? 1.6 + state.strobeFlash * 1.8 : 1.1);
+    railGlowMat.emissiveIntensity = (playing ? 1.15 + beatPulse * 1.5 + rms * 0.7 : 0.62) + cosmicW * (playing ? 1.4 + beatPulse * 1.2 : 0.95);
+    centerPoolLight.intensity = (playing ? 34 + beatPulse * 18 : 26) * (1 - cosmicW * 0.58) + cosmicW * (playing ? 28 + beatPulse * 36 : 16);
+
+    // Also boost wheel rim emissives smoothly in Cosmic mode
+    for (const sk of crewSkaters) {
+      if (sk.npc?.rimMat) {
+        sk.npc.rimMat.emissiveIntensity = THREE.MathUtils.lerp(0.95, 2.2 + beatPulse * 1.6, cosmicW);
+      }
+    }
+    for (const sk of innerSkaters) {
+      if (sk.npc?.rimMat) {
+        sk.npc.rimMat.emissiveIntensity = THREE.MathUtils.lerp(0.48, 1.55 + beatPulse * 1.1, cosmicW);
+      }
+    }
+
+    // Center HV Music logo subtly glows under blacklight/Cosmic beams so it stays crisp & iconic
+    centerMedallionMat.emissiveIntensity = THREE.MathUtils.lerp(0.26, 0.78 + beatPulse * 0.32, cosmicW) + (playing ? beatPulse * 0.14 : 0);
+    centerMedallionGlowMat.emissiveIntensity = (playing ? 1.25 + beatPulse * 1.65 : 0.75) + cosmicW * 1.2;
+
+    if (now - state.lastDjUpdate > 0.042) {
+      state.lastDjUpdate = now;
+      const title =
+        musicState?.source === 'catalog'
+          ? musicState.catalogTrack?.title || 'HV Catalog'
+          : musicState?.currentBeat?.title || '∞ Beats';
+      djEq.update(now, title, bpm, telemetry, theme);
+    }
+
+    frameScratch.x = userSkater.sample.x;
+    frameScratch.z = userSkater.sample.z;
+    frameScratch.tangentX = userSkater.sample.tangentX;
+    frameScratch.tangentZ = userSkater.sample.tangentZ;
+    frameScratch.inwardX = userSkater.sample.inwardX;
+    frameScratch.inwardZ = userSkater.sample.inwardZ;
+    frameScratch.curvature = userSkater.sample.curvature;
+    frameScratch.pelvisYOffset = userPose.pelvisYOffset || 0;
+
+    state.shotElapsed += dt;
+    if (state.shotElapsed >= state.currentShot.duration) {
+      pickNextShot(camera);
+      character.setHeadVisible(!state.currentShot.hideHead);
+    }
+    const tNorm = Math.min(1, state.shotElapsed / Math.max(0.1, state.currentShot.duration));
+    const targetPose = state.currentShot.compute(tNorm, frameScratch, now);
+    camPosScratch.copy(targetPose.pos);
+    camTargetScratch.copy(targetPose.target);
+    const camSmooth = state.currentShot.id === 'skaterFpv' ? 14.0 : 5.6;
+    camera.position.lerp(camPosScratch, Math.min(1, dt * camSmooth));
+    camera.lookAt(camTargetScratch);
+  }
+
+  return {
+    scene,
+    onEnter,
+    onExit,
+    update,
+    getShotId: () => state.currentShot.id,
+    getLightingTheme,
+    cycleLightingTheme,
+    setLightingTheme: applyLightingTheme,
+    getStepSpeed,
+    cycleStepSpeed,
+    resetStepSpeed,
+  };
+}
