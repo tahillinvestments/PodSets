@@ -1713,7 +1713,7 @@ export function createSkateScene(renderer) {
 
   const state = {
     themeIndex: 0,
-    autoMode: false,
+    autoMode: true,
     autoTimer: 0,
     blendFromIdx: 0,
     blendToIdx: 0,
@@ -2727,7 +2727,7 @@ export function createSkateScene(renderer) {
     state.beatPhase = 0;
     state.totalBeats = 0;
     state.routineIdx = 0;
-    applyLightingTheme(state.themeIndex);
+    applyLightingTheme(state.autoMode ? 'auto' : state.themeIndex);
 
     sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
     userMount.position.set(userSkater.sample.x, 0, userSkater.sample.z);
