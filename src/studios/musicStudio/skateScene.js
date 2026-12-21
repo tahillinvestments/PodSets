@@ -1371,7 +1371,7 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       p.rShZ = -0.34 - Math.abs(pump) * 0.14;
       p.rElX = -0.68 - downbeatBounce * 0.28;
       p.rElY = 0.18;
-    } else {
+    } else if (routineIdx === 3) {
       // Routine 3: Low Dip & Synced Arm Wave
       const wave = Math.sin(phase * 0.5);
       const dipEnv = 0.5 - 0.5 * Math.cos((routineBeat / 16) * Math.PI * 2);
@@ -1404,6 +1404,149 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       p.rShZ = -0.28 - Math.max(0, -wave) * 0.22;
       p.rElX = -0.92 - Math.cos(phase * 0.5) * 0.30;
       p.rElY = 0.22;
+    } else if (routineIdx === 4) {
+      // Routine 4 (Second Half Opener): Wide Cross-Step Groove & Shoulder Pop
+      const cross = Math.sin(halfPhase);
+      const pop = Math.max(0, beatSin);
+      const pushL = Math.max(0, cross);
+      const pushR = Math.max(0, -cross);
+      drop = 0.042 + downbeatBounce * 0.038 + pop * 0.018;
+
+      p.pelvisRotY = cross * 0.22;
+      p.pelvisRotZ = cross * 0.06;
+      p.spineRotX = 0.11 + downbeatBounce * 0.04;
+      p.spineRotY = -cross * 0.26;
+      p.spineRotZ = -cross * 0.065;
+      p.headRotX = -0.05 + pop * 0.095 + beatPulse * 0.03;
+      p.headRotY = cross * 0.15;
+
+      p.lHipZ = 0.08 + pushL * 0.26 - pushR * 0.10;
+      p.lHipY = 0.12 + pushL * 0.24 - pushR * 0.12;
+      p.lHipX = -0.10 + pushL * 0.22;
+      p.lKneeX = 0.14 + pushL * 0.20;
+      p.lFootX = -pushL * 0.12;
+
+      p.rHipZ = -0.08 - pushR * 0.26 + pushL * 0.10;
+      p.rHipY = -0.12 - pushR * 0.24 + pushL * 0.12;
+      p.rHipX = -0.10 + pushR * 0.22;
+      p.rKneeX = 0.14 + pushR * 0.20;
+      p.rFootX = -pushR * 0.12;
+
+      p.lShX = -0.34 - pop * 0.28 + cross * 0.18;
+      p.lShZ = 0.26 + pushL * 0.22;
+      p.lElX = -0.96 - pushR * 0.22;
+      p.lElY = -0.24;
+      p.lHaX = beatSin * 0.18;
+
+      p.rShX = -0.34 - pop * 0.28 - cross * 0.18;
+      p.rShZ = -0.26 - pushR * 0.22;
+      p.rElX = -0.96 - pushL * 0.22;
+      p.rElY = 0.24;
+      p.rHaX = -beatSin * 0.18;
+    } else if (routineIdx === 5) {
+      // Routine 5: Double-Bounce Funk & Synced Frame
+      const sway = Math.sin(phase * 0.25);
+      const dblBounce = Math.abs(Math.sin(phase));
+      const step = Math.sin(halfPhase);
+      drop = 0.038 + dblBounce * 0.034 + beatPulse * 0.016;
+
+      p.pelvisRotY = sway * 0.18 + step * 0.08;
+      p.pelvisRotZ = step * 0.05;
+      p.spineRotX = 0.09 + dblBounce * 0.04;
+      p.spineRotY = -sway * 0.20;
+      p.spineRotZ = -step * 0.05;
+      p.headRotX = -0.03 + dblBounce * 0.075;
+      p.headRotY = sway * 0.16;
+
+      p.lHipX = -0.08 - Math.max(0, step) * 0.14;
+      p.lHipZ = 0.10 + Math.abs(sway) * 0.08;
+      p.lHipY = 0.10 + step * 0.12;
+      p.lKneeX = 0.14 + dblBounce * 0.12;
+
+      p.rHipX = -0.08 - Math.max(0, -step) * 0.14;
+      p.rHipZ = -0.10 - Math.abs(sway) * 0.08;
+      p.rHipY = -0.10 - step * 0.12;
+      p.rKneeX = 0.14 + dblBounce * 0.12;
+
+      p.lShX = -0.62 + sway * 0.24;
+      p.lShZ = 0.34 + Math.max(0, step) * 0.18;
+      p.lElX = -1.04 + Math.sin(phase) * 0.18;
+      p.lElY = -0.26;
+      p.lHaX = step * 0.12;
+
+      p.rShX = -0.62 - sway * 0.24;
+      p.rShZ = -0.34 - Math.max(0, -step) * 0.18;
+      p.rElX = -1.04 - Math.sin(phase) * 0.18;
+      p.rElY = 0.26;
+      p.rHaX = -step * 0.12;
+    } else if (routineIdx === 6) {
+      // Routine 6: Backward Showcase Pivot -> Reverse Wave -> 180° Pivot Forward
+      const pump = Math.sin(halfPhase);
+      const backActive = Math.sin(sk.spinYaw * 0.5);
+      const wave = Math.sin(phase * 0.5 + 0.6);
+      drop = 0.040 + Math.abs(pump) * 0.036 + beatPulse * 0.014;
+
+      p.pelvisRotY = pump * 0.22;
+      p.pelvisRotZ = -pump * 0.045;
+      p.spineRotX = 0.08 + downbeatBounce * 0.045;
+      p.spineRotY = -pump * 0.16 - backActive * 0.38;
+      p.spineRotZ = pump * 0.055;
+      p.headRotX = -0.04 + beatSin * 0.075;
+      p.headRotY = -backActive * 0.66 + pump * 0.10;
+
+      p.lHipZ = 0.10 + Math.max(0, pump) * 0.24;
+      p.lHipY = -pump * 0.26;
+      p.lHipX = -0.10 - Math.max(0, pump) * 0.12;
+      p.lKneeX = 0.18 + Math.abs(pump) * 0.16;
+
+      p.rHipZ = -0.10 - Math.max(0, -pump) * 0.24;
+      p.rHipY = pump * 0.26;
+      p.rHipX = -0.10 - Math.max(0, -pump) * 0.12;
+      p.rKneeX = 0.18 + Math.abs(pump) * 0.16;
+
+      p.lShX = -0.46 + wave * 0.32;
+      p.lShZ = 0.38 + Math.max(0, pump) * 0.18;
+      p.lElX = -0.84 - downbeatBounce * 0.26;
+      p.lElY = -0.22;
+
+      p.rShX = -0.46 - wave * 0.32;
+      p.rShZ = -0.38 - Math.max(0, -pump) * 0.18;
+      p.rElX = -0.84 - downbeatBounce * 0.26;
+      p.rElY = 0.22;
+    } else {
+      // Routine 7 (Finale): Power Dip, Synced Arm Pump & Smooth Recovery
+      const wave = Math.sin(phase * 0.5);
+      const dipEnv = 0.5 - 0.5 * Math.cos((routineBeat / 16) * Math.PI * 2);
+      const pumpUp = Math.pow(Math.max(0, Math.sin(phase)), 1.3);
+      drop = 0.048 + dipEnv * 0.072 + pumpUp * 0.024;
+
+      p.pelvisRotY = barSway * 0.16;
+      p.pelvisRotZ = wave * 0.065;
+      p.spineRotX = 0.16 + dipEnv * 0.14;
+      p.spineRotY = -barSway * 0.14;
+      p.spineRotZ = -wave * 0.07;
+      p.headRotX = -0.12 + pumpUp * 0.11;
+      p.headRotY = barSway * 0.12;
+
+      p.lHipZ = 0.16;
+      p.lHipX = -0.14 + wave * 0.10;
+      p.lHipY = 0.16;
+      p.lKneeX = 0.24;
+
+      p.rHipZ = -0.16;
+      p.rHipX = 0.08 - wave * 0.10;
+      p.rHipY = -0.16;
+      p.rKneeX = 0.20;
+
+      p.lShX = -0.72 + pumpUp * -0.42 + wave * 0.18;
+      p.lShZ = 0.30 + dipEnv * 0.24;
+      p.lElX = -0.98 + pumpUp * 0.28;
+      p.lElY = -0.24;
+
+      p.rShX = -0.72 + pumpUp * -0.42 - wave * 0.18;
+      p.rShZ = -0.30 - dipEnv * 0.24;
+      p.rElX = -0.98 + pumpUp * 0.28;
+      p.rElY = 0.24;
     }
   } else {
     // Inner-rink casual skater: relaxed glide stride
@@ -1441,7 +1584,7 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
   // Turn crossovers (forward skating around CCW rink curves)
   const forwardFactor = Math.max(0, Math.cos(sk.spinYaw));
   const turnAmt = THREE.MathUtils.clamp((sk.curvature - 0.015) / 0.075, 0, 1);
-  const crossWeight = turnAmt * forwardFactor * speedRatio * (isCrew ? 0.85 : 0.45) * (routineIdx === 3 ? 0.35 : 1.0);
+  const crossWeight = turnAmt * forwardFactor * speedRatio * (isCrew ? 0.85 : 0.45) * (routineIdx === 3 || routineIdx === 7 ? 0.35 : 1.0);
   if (crossWeight > 0.02) {
     const xPhase = Math.sin(halfPhase);
     const rCross = Math.max(0, xPhase);
@@ -1569,7 +1712,7 @@ const SKATE_SHOTS = [
   // 0: Hero Front 3/4 Pack Shot — user unobstructed FRONT AND CENTER with crew trailing in V!
   {
     id: 'packHeroFront34',
-    duration: 8.2,
+    duration: 10.5,
     fov: 46,
     hideHead: false,
     compute: (t, frame, _now) => {
@@ -1592,7 +1735,7 @@ const SKATE_SHOTS = [
   // 1: Low Skate & Wheel Footwork Tracking Shot (maple floor reflections!)
   {
     id: 'skateLowAngle',
-    duration: 6.8,
+    duration: 8.0,
     fov: 44,
     hideHead: false,
     compute: (t, frame, _now) => {
@@ -1614,7 +1757,7 @@ const SKATE_SHOTS = [
   // 2: Rail-Side Profile Roller (shows beat bounce, crossovers & full crew line!)
   {
     id: 'railSideProfile',
-    duration: 7.4,
+    duration: 8.2,
     fov: 40,
     hideHead: false,
     compute: (t, frame, _now) => {
@@ -1636,7 +1779,7 @@ const SKATE_SHOTS = [
   // 3: Rear 3/4 Pack Chase
   {
     id: 'packChaseRear',
-    duration: 7.6,
+    duration: 9.0,
     fov: 48,
     hideHead: false,
     compute: (t, frame, _now) => {
@@ -1658,7 +1801,7 @@ const SKATE_SHOTS = [
   // 4: First-Person Skater POV (clean eye-level view forward of face/headphones — NEVER headless spike!)
   {
     id: 'skaterFpv',
-    duration: 7.0,
+    duration: 5.5,
     fov: 68,
     hideHead: false,
     hideSelf: true,
@@ -1682,7 +1825,7 @@ const SKATE_SHOTS = [
   // 5: Sweeping Elevated Arena Wide
   {
     id: 'arenaWideSweep',
-    duration: 8.5,
+    duration: 4.2,
     fov: 52,
     hideHead: false,
     compute: (t, frame, now) => {
@@ -2850,12 +2993,12 @@ export function createSkateScene(renderer) {
       state.beatPhase += beatsDelta * Math.PI * 2;
     }
 
-    const routineIdx = Math.floor(state.totalBeats / 16) % 4;
+    const routineIdx = Math.floor(state.totalBeats / 16) % 8;
     const routineBeat = state.totalBeats % 16;
     state.routineIdx = routineIdx;
 
     let crewSpinYaw = 0;
-    if (routineIdx === 2) {
+    if (routineIdx === 2 || routineIdx === 6) {
       if (routineBeat < 2) {
         crewSpinYaw = smoothstep(0, 2, routineBeat) * Math.PI;
       } else if (routineBeat < 14) {
