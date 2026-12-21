@@ -1636,6 +1636,191 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // JAM-SKATE MOVE LAYER (cues from Chicago JB / Soul Train rink reference clips)
+  // Style lives in knees, hips and arms; the path stays clean.
+  // ---------------------------------------------------------------------------
+  let carveLean = 0;
+  if (isCrew && activeWeight > 0.05) {
+    const L = THREE.MathUtils.lerp;
+    const bump = (x, c, w) => Math.max(0, 1 - Math.abs(x - c) / w);
+    const fwdW = Math.max(0, Math.cos(sk.spinYaw)) * activeWeight;
+    const rb = routineBeat;
+
+    // 4: BUCKY WALK. Tight alternating crossover steps, small foot lift each beat,
+    // knees pigeon-toe in then out, hip bounce on every beat, arms low pumping opposite the legs.
+    if (routineIdx === 4) {
+      const e = smoothstep(0, 1.5, rb) * (1 - smoothstep(14.5, 16, rb)) * fwdW;
+      if (e > 0.01) {
+        const cL = Math.max(0, Math.sin(phase));
+        const cR = Math.max(0, -Math.sin(phase));
+        const knees = Math.sin(phase);
+        p.lHipX -= 0.26 * cL * e;
+        p.lKneeX += 0.42 * cL * e;
+        p.lHipZ -= 0.16 * cL * e;                 // plant crosses the midline
+        p.lFootY += (-0.16 * knees) * e;
+        p.rHipX -= 0.26 * cR * e;
+        p.rKneeX += 0.42 * cR * e;
+        p.rHipZ += 0.16 * cR * e;
+        p.rFootY += (-0.16 * knees) * e;
+        drop += (0.020 + 0.026 * Math.abs(Math.cos(phase * 0.5 + 0.2))) * e;
+        p.pelvisRotZ += Math.sin(phase) * 0.05 * e;
+        p.spineRotX += 0.07 * e;
+        p.lShX = L(p.lShX, -0.20 + (cR - cL) * 0.26, e * 0.8);
+        p.rShX = L(p.rShX, -0.20 + (cL - cR) * 0.26, e * 0.8);
+        p.lShZ = L(p.lShZ, 0.16, e * 0.7);
+        p.rShZ = L(p.rShZ, -0.16, e * 0.7);
+        p.lElX = L(p.lElX, -0.70, e * 0.7);
+        p.rElX = L(p.rElX, -0.70, e * 0.7);
+      }
+    }
+
+    // 0: SHORT-LONG. Quick catch-step with a high knee snap, then a long single-leg glide.
+    if (routineIdx === 0) {
+      const e = smoothstep(3, 4.5, rb) * (1 - smoothstep(13, 15, rb)) * fwdW;
+      if (e > 0.01) {
+        const c = rb % 4;
+        const side = Math.floor(rb / 4) % 2 === 0 ? 1 : -1;      // +1: left leg snaps up
+        const short = bump(c, 0.25, 0.45);
+        const long = smoothstep(0.7, 1.3, c) * (1 - smoothstep(3.0, 3.9, c));
+        const lS = side > 0 ? 1 : 0;
+        const rS = side > 0 ? 0 : 1;
+        // snapping leg: thigh up on the short step, then reaches long and forward
+        p.lHipX -= (0.80 * short + 0.30 * long) * lS * e;
+        p.lKneeX += (0.95 * short + 0.05 * long) * lS * e;
+        p.rHipX -= (0.80 * short + 0.30 * long) * rS * e;
+        p.rKneeX += (0.95 * short + 0.05 * long) * rS * e;
+        // support leg sinks into the long glide
+        p.lKneeX += 0.18 * long * rS * e;
+        p.rKneeX += 0.18 * long * lS * e;
+        drop += (0.020 * short + 0.060 * long) * e;
+        p.spineRotX += (-0.06 * short + 0.12 * long) * e;
+        p.spineRotZ += side * -0.08 * long * e;
+        p.pelvisRotZ += side * 0.04 * long * e;
+        // one arm high (snap side), opposite arm low and counterbalancing
+        const hi = Math.min(1, short + long) * e;
+        const hiSh = side > 0 ? 'l' : 'r';
+        const loSh = side > 0 ? 'r' : 'l';
+        p[hiSh + 'ShX'] = L(p[hiSh + 'ShX'], -1.45, hi * 0.85);
+        p[hiSh + 'ElX'] = L(p[hiSh + 'ElX'], -1.10, hi * 0.7);
+        p[loSh + 'ShX'] = L(p[loSh + 'ShX'], 0.10, hi * 0.6);
+        p[loSh + 'ElX'] = L(p[loSh + 'ElX'], -0.35, hi * 0.6);
+      }
+    }
+
+    // 5: EDGE-CARVE TRAIN. Whole line leans 20-30 deg onto deep edges, recovers, and
+    // carves the other way, one full lean pair every two beats (while the columns aren't holding).
+    if (routineIdx === 5) {
+      const e = Math.min(1, (1 - smoothstep(2.5, 4, rb)) + smoothstep(12.5, 14, rb)) * fwdW;
+      if (e > 0.01) {
+        const c = Math.sin(phase * 0.5);
+        carveLean = -0.40 * c * e;                // bank of the body toward the edge
+        p.lFootZ += 0.22 * c * e;                 // skates roll onto the same edge
+        p.rFootZ += 0.22 * c * e;
+        p.pelvisRotZ += c * 0.08 * e;
+        p.spineRotZ -= c * 0.05 * e;
+        p.lHipZ += Math.max(0, c) * 0.08 * e;
+        p.rHipZ -= Math.max(0, -c) * 0.08 * e;
+        drop += (0.014 + 0.012 * Math.abs(c)) * e;
+        p.lShZ += c * 0.14 * e;                   // loose arms swing with the tilt
+        p.rShZ += c * 0.14 * e;
+      }
+    }
+
+    // 1: MISSTEP STUTTER (beats 8-14). Sharp hitch, double-tap under the body, glide recovery.
+    if (routineIdx === 1) {
+      const e = smoothstep(7.5, 9, rb) * (1 - smoothstep(13.5, 15, rb)) * fwdW;
+      if (e > 0.01) {
+        const c = rb % 2;
+        const side = Math.floor(rb / 2) % 2 === 0 ? 1 : -1;
+        const hitch = bump(c, 0.12, 0.22);
+        const tap = bump(c, 0.55, 0.12) + bump(c, 0.8, 0.12);
+        const lS = side > 0 ? 1 : 0;
+        const rS = 1 - lS;
+        p.lHipX -= (0.50 * hitch + 0.14 * tap) * lS * e;
+        p.lKneeX += (0.70 * hitch + 0.20 * tap) * lS * e;
+        p.rHipX -= (0.50 * hitch + 0.14 * tap) * rS * e;
+        p.rKneeX += (0.70 * hitch + 0.20 * tap) * rS * e;
+        p.lHipZ -= 0.10 * tap * lS * e;
+        p.rHipZ += 0.10 * tap * rS * e;
+        drop += (0.020 * hitch + 0.034 * tap) * e;
+        p.spineRotX += 0.05 * tap * e;
+        p.headRotX += 0.06 * tap * e;
+        p.lShZ += (0.22 * hitch + 0.10 * tap) * e;     // arms flare to "catch" the balance
+        p.rShZ -= (0.22 * hitch + 0.10 * tap) * e;
+        p.lHaX += 0.30 * tap * e;
+        p.rHaX -= 0.30 * tap * e;
+      }
+    }
+
+    // 3: HIGH-KNEE MARCH (beats 0-5) into a SNARE CLAP (beats 6-8).
+    if (routineIdx === 3) {
+      const m = smoothstep(0, 1, rb) * (1 - smoothstep(5, 6, rb)) * fwdW;
+      if (m > 0.01) {
+        const cL = Math.pow(Math.max(0, Math.sin(phase)), 0.8);
+        const cR = Math.pow(Math.max(0, -Math.sin(phase)), 0.8);
+        p.lHipX -= 0.85 * cL * m;
+        p.lKneeX += 1.00 * cL * m;
+        p.rHipX -= 0.85 * cR * m;
+        p.rKneeX += 1.00 * cR * m;
+        drop += 0.014 * m;
+        p.spineRotX -= 0.05 * m;                  // tall, bouncy carriage
+        p.lShX = L(p.lShX, -1.25 + (cR - cL) * 0.30, m * 0.85);
+        p.rShX = L(p.rShX, -1.25 + (cL - cR) * 0.30, m * 0.85);
+        p.lShZ = L(p.lShZ, 0.30, m * 0.7);
+        p.rShZ = L(p.rShZ, -0.30, m * 0.7);
+        p.lElX = L(p.lElX, -1.35, m * 0.85);
+        p.rElX = L(p.rElX, -1.35, m * 0.85);
+      }
+      const k = smoothstep(5.5, 6.2, rb) * (1 - smoothstep(8, 8.6, rb)) * fwdW;
+      if (k > 0.01) {
+        const hit = Math.pow(Math.max(0, Math.sin(phase * 2 + 0.4)), 3);   // snare on the off-beat
+        drop += 0.020 * hit * k;
+        p.lShX = L(p.lShX, -1.00, k * 0.9);
+        p.rShX = L(p.rShX, -1.00, k * 0.9);
+        p.lShZ = L(p.lShZ, 0.02 - hit * 0.10, k * 0.9);
+        p.rShZ = L(p.rShZ, -0.02 + hit * 0.10, k * 0.9);
+        p.lElX = L(p.lElX, -1.55, k * 0.9);
+        p.rElX = L(p.rElX, -1.55, k * 0.9);
+        p.spineRotX += 0.06 * hit * k;
+      }
+    }
+
+    // 2 & 6: TURNAROUND FINISH while skating backward: leg sweep with a back lean,
+    // deep two-foot squat glide, then rise (beats 9-15).
+    if (routineIdx === 2 || routineIdx === 6) {
+      const back = Math.max(0, -Math.cos(sk.spinYaw)) * activeWeight;
+      const sweep = bump(rb, 10, 1.1) * back;
+      const squat = smoothstep(10.8, 11.8, rb) * (1 - smoothstep(13.4, 14.4, rb)) * back;
+      const sweepL = routineIdx === 6;
+      if (sweep > 0.01) {
+        const ph = sweepL ? 'l' : 'r';
+        p[ph + 'HipX'] -= 0.65 * sweep;
+        p[ph + 'KneeX'] = L(p[ph + 'KneeX'], 0.04, sweep);   // straight leg reaching forward
+        p[ph + 'FootX'] += 0.35 * sweep;
+        p.spineRotX -= 0.20 * sweep;                         // backward lean to counterbalance
+        p.lShX = L(p.lShX, -1.70, sweep * 0.8);              // arms lift overhead
+        p.rShX = L(p.rShX, -1.70, sweep * 0.8);
+        p.lShZ = L(p.lShZ, 0.35, sweep * 0.6);
+        p.rShZ = L(p.rShZ, -0.35, sweep * 0.6);
+      }
+      if (squat > 0.01) {
+        drop = Math.max(drop, 0.145 * squat + drop * (1 - squat));
+        p.lHipZ = L(p.lHipZ, 0.10, squat);                   // feet parallel, shoulder width
+        p.rHipZ = L(p.rHipZ, -0.10, squat);
+        p.lHipY = L(p.lHipY, 0, squat);
+        p.rHipY = L(p.rHipY, 0, squat);
+        p.lHipX = L(p.lHipX, -0.04, squat * 0.6);
+        p.rHipX = L(p.rHipX, -0.04, squat * 0.6);
+        p.spineRotX += 0.10 * squat;
+        p.rShX = L(p.rShX, -0.95, squat * 0.85);             // one arm reaches forward and low
+        p.rElX = L(p.rElX, -0.25, squat * 0.85);
+        p.lShX = L(p.lShX, 0.50, squat * 0.85);              // other trails behind
+        p.lElX = L(p.lElX, -0.30, squat * 0.85);
+      }
+    }
+  }
+
   // Exact geometric knee flexion keeping skate wheels planted flush on y = 0
   const kneeHip = drop > 0.0005 ? Math.sqrt((2 * drop) / 0.765) : 0;
   p.pelvisYOffset = -drop;
@@ -1648,7 +1833,7 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
 
   // Inward curve bank (ALWAYS leans toward rink center forward OR backward)
   const leanMag = Math.min(0.24, sk.speed * sk.speed * sk.curvature * 0.115);
-  p.leanRoll = -leanMag * Math.cos(sk.spinYaw);
+  p.leanRoll = -leanMag * Math.cos(sk.spinYaw) + carveLean;
 
   if (sk.motionState === 'coasting') {
     p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.09, 0.35);
