@@ -13,6 +13,8 @@
 export const USER_LANE = 9.15;
 export const LANE_MIN = 7.7;
 export const LANE_MAX = 10.8;
+export const DS_MIN = -6.0; // keep the group close-knit behind the user
+export const DS_MAX = 0.5;
 export const ALONG_SCALE = 0.87; // conservative arc scale (inner lane / user lane)
 export const MIN_CLEARANCE = 1.0; // metres between body centres (hard floor)
 const TARGET_CLEARANCE = 1.3;
@@ -29,56 +31,44 @@ export const HOME = [
 const permute = (perm) => perm.map((slot) => HOME[slot]);
 const mirror = (form) => form.map(([l, d]) => [2 * USER_LANE - l, d]);
 
+// Compact arrow: wings up front, pair in the middle, tail at the back
 const ARROW = [
-  [10.35, -1.8], // A
-  [7.95, -1.8], // B
-  [9.15, -5.5], // C (tail)
-  [8.55, -3.7], // D
-  [9.75, -3.7], // E
+  [10.1, -1.8], // A
+  [8.2, -1.8], // B
+  [9.15, -4.7], // C (tail)
+  [8.65, -3.3], // D
+  [9.65, -3.3], // E
 ];
-// Diagonal line, left-front to right-back (lanes ascend as ds falls)
+// Tight diagonal line (left-front to right-back), ~1 m apart
 const ECH_L = [
-  [9.4, -4.0], // A
-  [8.0, -1.4], // B
-  [10.1, -5.3], // C
-  [8.7, -2.7], // D
-  [10.8, -6.6], // E
-];
-const ECH_R = [
-  [10.7, -1.4],
-  [9.3, -5.3],
-  [8.6, -6.6], // C
-  [10.0, -2.7],
-  [7.9, -4.0],
+  [9.95, -4.5], // A
+  [8.3, -1.5], // B
+  [9.4, -3.5], // C
+  [8.85, -2.5], // D
+  [10.5, -5.5], // E
 ];
 
 // C drops back to open the centre lane so the rear pair can cross in front of C
 const withC = (form, ds) => form.map((p, i) => (i === 2 ? [p[0], ds] : p));
-const SWAP_FRONT_REAR = withC(permute([1, 0, 2, 4, 3]), -5.0); // A<->B, D<->E cross
-const SWAP_CD = permute([0, 1, 3, 2, 4]);
-const BRAID_2 = permute([1, 0, 3, 2, 4]);
-const ROT_REAR = permute([0, 1, 3, 4, 2]); // C->D, D->E, E->C slot rotation
-const MIRROR_HOME = withC(mirror(HOME), -5.0);
+const SWAP_FRONT_REAR = withC(permute([1, 0, 2, 4, 3]), -4.6); // A<->B, D<->E cross
+const MIRROR_HOME = withC(mirror(HOME), -4.6);
 
-// Keyframes: { b: beat (0..16), f: formation }. Start and end are HOME so
-// routines chain seamlessly.
+// Keyframes: { b: beat (0..16), f: formation }. Moves are long (5-8 beats) so
+// changes read as slow, flowing glides. Start and end are HOME so routines chain.
+const STAY = [{ b: 0, f: HOME }, { b: 16, f: HOME }];
 export const ROUTINE_KEYS = [
-  // 0: front & rear pairs cross (scissor) and cross back
-  [{ b: 0, f: HOME }, { b: 2, f: HOME }, { b: 6, f: SWAP_FRONT_REAR }, { b: 9, f: SWAP_FRONT_REAR }, { b: 13, f: HOME }, { b: 16, f: HOME }],
-  // 1: open into an arrow, hold, close
-  [{ b: 0, f: HOME }, { b: 4, f: ARROW }, { b: 11, f: ARROW }, { b: 15, f: HOME }, { b: 16, f: HOME }],
-  // 2 (backward pivot): calm rear rotation
-  [{ b: 0, f: HOME }, { b: 3, f: HOME }, { b: 7, f: ROT_REAR }, { b: 10, f: ROT_REAR }, { b: 14, f: HOME }, { b: 16, f: HOME }],
-  // 3: diagonal echelon sweeping across
-  [{ b: 0, f: HOME }, { b: 4, f: ECH_L }, { b: 9, f: ECH_L }, { b: 13, f: HOME }, { b: 16, f: HOME }],
-  // 4: braid — pairs swap in sequence
-  [{ b: 0, f: HOME }, { b: 3, f: SWAP_FRONT_REAR }, { b: 6, f: BRAID_2 }, { b: 9, f: BRAID_2 }, { b: 12, f: SWAP_CD }, { b: 14.5, f: HOME }, { b: 16, f: HOME }],
-  // 5: full mirror flip (everyone crosses the lane) and back
-  [{ b: 0, f: HOME }, { b: 4, f: MIRROR_HOME }, { b: 9, f: MIRROR_HOME }, { b: 13, f: HOME }, { b: 16, f: HOME }],
-  // 6 (backward pivot): wide arrow
-  [{ b: 0, f: HOME }, { b: 4, f: ARROW }, { b: 12, f: ARROW }, { b: 16, f: HOME }],
-  // 7 finale: echelon left -> echelon right (crossing) -> arrow -> home
-  [{ b: 0, f: HOME }, { b: 3, f: ECH_L }, { b: 6, f: ECH_L }, { b: 9.5, f: ECH_R }, { b: 11, f: ECH_R }, { b: 14, f: ARROW }, { b: 16, f: HOME }],
+  STAY,
+  // 1: front & rear pairs scissor-cross, hold, flow back
+  [{ b: 0, f: HOME }, { b: 7, f: SWAP_FRONT_REAR }, { b: 9, f: SWAP_FRONT_REAR }, { b: 16, f: HOME }],
+  STAY,
+  // 3: open into a compact arrow, hold, close
+  [{ b: 0, f: HOME }, { b: 7, f: ARROW }, { b: 9, f: ARROW }, { b: 16, f: HOME }],
+  STAY,
+  // 5: tight diagonal line
+  [{ b: 0, f: HOME }, { b: 7, f: ECH_L }, { b: 9, f: ECH_L }, { b: 16, f: HOME }],
+  STAY,
+  // 7 (finale): everyone mirrors across the lane and back
+  [{ b: 0, f: HOME }, { b: 7, f: MIRROR_HOME }, { b: 9, f: MIRROR_HOME }, { b: 16, f: HOME }],
 ];
 
 const smoother = (t) => {
@@ -86,11 +76,10 @@ const smoother = (t) => {
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
 
-const DELAY_OPTS = [0, 0.15, 0.3, 0.45];
+const DELAY_OPTS = [0, 0.1, 0.2, 0.3];
 // Per-skater side-step options: [along-track metres, lateral metres]
 const STEP_OPTS = [
-  [0, 0], [1.2, 0], [-1.2, 0], [2.0, 0], [-2.0, 0], [2.8, 0], [-2.8, 0],
-  [0, 0.9], [0, -0.9], [0, 1.6], [0, -1.6],
+  [0, 0], [0.8, 0], [-0.8, 0], [1.4, 0], [-1.4, 0], [2.0, 0], [-2.0, 0], [0, 0.6], [0, -0.6], [0, 1.0], [0, -1.0],
 ];
 
 function posAt(plan, i, s) {
@@ -114,7 +103,7 @@ export function planClearance(plan, bailBelow = -Infinity) {
     const s = k / SAMPLES;
     const p = [0, 1, 2, 3, 4].map((i) => posAt(plan, i, s));
     for (let i = 0; i < 5; i++) {
-      if (p[i][0] < LANE_MIN || p[i][0] > LANE_MAX) return -1;
+      if (p[i][0] < LANE_MIN || p[i][0] > LANE_MAX || p[i][1] < DS_MIN || p[i][1] > DS_MAX) return -1;
       min = Math.min(min, dist(p[i], USER_POS));
       for (let j = i + 1; j < 5; j++) min = Math.min(min, dist(p[i], p[j]));
       if (min < bailBelow) return min;
