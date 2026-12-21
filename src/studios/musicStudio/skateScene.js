@@ -1629,8 +1629,62 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     p.rShZ = THREE.MathUtils.lerp(p.rShZ, -0.24, 0.25);
   }
 
+  // ---------------------------------------------------------------------------
+  // FLOW LAYER: overlapping follow-through + temporal smoothing for silky motion
+  // ---------------------------------------------------------------------------
+  if (activeWeight > 0.05) {
+    const flowAmt = (isCrew ? 1 : 0.6) * activeWeight;
+    const wv = Math.sin(phase * 0.5 - 0.9);   // delayed wave travels shoulder -> elbow -> hand
+    const wv2 = Math.sin(phase * 0.5 - 1.8);
+    // Hands trail the arms (wrist whip / follow-through)
+    p.lHaX += wv2 * 0.20 * flowAmt;
+    p.rHaX -= wv2 * 0.20 * flowAmt;
+    p.lHaZ += wv * 0.12 * flowAmt;
+    p.rHaZ += wv * 0.12 * flowAmt;
+    p.lElX += (wv - 0.0) * 0.06 * flowAmt;
+    p.rElX -= wv * 0.06 * flowAmt;
+    // Chest leads, head lags: spine -> head wave and hip/shoulder counter-rotation
+    p.headRotY += Math.sin(phase * 0.25 - 0.7) * 0.05 * flowAmt;
+    p.headRotZ += -Math.sin(phase * 0.5 - 0.6) * 0.035 * flowAmt;
+    p.spineRotZ += Math.sin(phase * 0.5 - 0.5) * 0.02 * flowAmt;
+    p.pelvisRotY -= Math.sin(phase * 0.5 - 0.3) * 0.03 * flowAmt;
+    // Soft body-roll through the knees
+    p.lKneeX += Math.max(0, Math.sin(phase - 0.6)) * 0.03 * flowAmt;
+    p.rKneeX += Math.max(0, Math.sin(phase - 0.6 + Math.PI * 0.5)) * 0.03 * flowAmt;
+  }
+
+  // Exponential smoothing per joint; ease longer across routine changes
+  const flow = sk._flow || (sk._flow = { last: null, routine: routineIdx, ease: 0 });
+  if (flow.routine !== routineIdx) {
+    flow.routine = routineIdx;
+    flow.ease = 1.6; // seconds of extra-soft blending
+  }
+  flow.ease = Math.max(0, flow.ease - dt);
+  const tau = 0.055 + 0.22 * Math.min(1, flow.ease / 1.6);
+  const a = 1 - Math.exp(-Math.max(0, dt) / tau);
+  if (!flow.last) {
+    flow.last = {};
+    for (const k of FLOW_KEYS) flow.last[k] = p[k] || 0;
+  } else {
+    for (const k of FLOW_KEYS) {
+      const prev = flow.last[k];
+      const next = prev + ((p[k] || 0) - prev) * a;
+      flow.last[k] = next;
+      p[k] = next;
+    }
+  }
+
   return p;
 }
+
+const FLOW_KEYS = [
+  'pelvisYOffset', 'pelvisZ', 'pelvisRotX', 'pelvisRotY', 'pelvisRotZ',
+  'spineRotX', 'spineRotY', 'spineRotZ', 'headRotX', 'headRotY', 'headRotZ',
+  'lHipX', 'lHipY', 'lHipZ', 'lKneeX', 'lFootX', 'lFootY', 'lFootZ',
+  'rHipX', 'rHipY', 'rHipZ', 'rKneeX', 'rFootX', 'rFootY', 'rFootZ',
+  'lShX', 'lShY', 'lShZ', 'lElX', 'lElY', 'lHaX', 'lHaZ',
+  'rShX', 'rShY', 'rShZ', 'rElX', 'rElY', 'rHaX', 'rHaZ',
+];
 
 // =============================================================================
 // CINEMATIC CUT DIRECTOR (6 TRACK-LOCKED SHOTS)
