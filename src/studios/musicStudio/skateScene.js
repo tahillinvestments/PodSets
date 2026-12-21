@@ -1444,41 +1444,47 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       p.rElY = 0.24;
       p.rHaX = -beatSin * 0.18;
     } else if (routineIdx === 5) {
-      // Routine 5: Double-Bounce Funk & Synced Frame
-      const sway = Math.sin(phase * 0.25);
-      const dblBounce = Math.abs(Math.sin(phase));
-      const step = Math.sin(halfPhase);
-      drop = 0.038 + dblBounce * 0.034 + beatPulse * 0.016;
+      // Routine 5: Smooth Criss-Cross Lean & Half-Time Pocket Glide
+      const carve = Math.sin(phase * 0.25);     // slow 4-beat S-carve across the lane
+      const drift = Math.cos(phase * 0.25);
+      const step = Math.sin(phase * 0.5);       // unhurried 2-beat weight transfer
+      drop = 0.042 + Math.abs(carve) * 0.022 + beatPulse * 0.008;
 
-      p.pelvisRotY = sway * 0.18 + step * 0.08;
-      p.pelvisRotZ = step * 0.05;
-      p.spineRotX = 0.09 + dblBounce * 0.04;
-      p.spineRotY = -sway * 0.20;
-      p.spineRotZ = -step * 0.05;
-      p.headRotX = -0.03 + dblBounce * 0.075;
-      p.headRotY = sway * 0.16;
+      p.pelvisRotY = carve * 0.16;
+      p.pelvisRotZ = carve * 0.065;
+      p.spineRotX = 0.09 + Math.abs(carve) * 0.03;
+      p.spineRotY = -carve * 0.22;
+      p.spineRotZ = -carve * 0.07;
+      p.headRotX = -0.02 + drift * 0.035 + beatPulse * 0.015;
+      p.headRotY = carve * 0.18;
 
-      p.lHipX = -0.08 - Math.max(0, step) * 0.14;
-      p.lHipZ = 0.10 + Math.abs(sway) * 0.08;
-      p.lHipY = 0.10 + step * 0.12;
-      p.lKneeX = 0.14 + dblBounce * 0.12;
+      // Fluid scissor-glide stance with subtle angled edge lean
+      const lLead = Math.max(0, step);
+      const rLead = Math.max(0, -step);
+      p.lHipX = -0.16 * lLead + 0.08 * rLead;
+      p.lHipZ = 0.08 + Math.max(0, carve) * 0.12;
+      p.lHipY = 0.08 + lLead * 0.14;
+      p.lKneeX = 0.14 + lLead * 0.10;
+      p.lFootX = -lLead * 0.06;
 
-      p.rHipX = -0.08 - Math.max(0, -step) * 0.14;
-      p.rHipZ = -0.10 - Math.abs(sway) * 0.08;
-      p.rHipY = -0.10 - step * 0.12;
-      p.rKneeX = 0.14 + dblBounce * 0.12;
+      p.rHipX = -0.16 * rLead + 0.08 * lLead;
+      p.rHipZ = -0.08 - Math.max(0, -carve) * 0.12;
+      p.rHipY = -0.08 - rLead * 0.14;
+      p.rKneeX = 0.14 + rLead * 0.10;
+      p.rFootX = -rLead * 0.06;
 
-      p.lShX = -0.62 + sway * 0.24;
-      p.lShZ = 0.34 + Math.max(0, step) * 0.18;
-      p.lElX = -1.04 + Math.sin(phase) * 0.18;
-      p.lElY = -0.26;
-      p.lHaX = step * 0.12;
+      // Cool, unhurried low-to-mid sweeping arms flowing with the carve
+      p.lShX = -0.32 + carve * 0.22;
+      p.lShZ = 0.30 + Math.max(0, -carve) * 0.18;
+      p.lElX = -0.82 - Math.abs(carve) * 0.14;
+      p.lElY = -0.20;
+      p.lHaX = drift * 0.08;
 
-      p.rShX = -0.62 - sway * 0.24;
-      p.rShZ = -0.34 - Math.max(0, -step) * 0.18;
-      p.rElX = -1.04 - Math.sin(phase) * 0.18;
-      p.rElY = 0.26;
-      p.rHaX = -step * 0.12;
+      p.rShX = -0.32 - carve * 0.22;
+      p.rShZ = -0.30 - Math.max(0, carve) * 0.18;
+      p.rElX = -0.82 - Math.abs(carve) * 0.14;
+      p.rElY = 0.20;
+      p.rHaX = -drift * 0.08;
     } else if (routineIdx === 6) {
       // Routine 6: Backward Showcase Pivot -> Reverse Wave -> 180° Pivot Forward
       const pump = Math.sin(halfPhase);
@@ -1801,7 +1807,7 @@ const SKATE_SHOTS = [
   // 4: First-Person Skater POV (clean eye-level view forward of face/headphones — NEVER headless spike!)
   {
     id: 'skaterFpv',
-    duration: 5.5,
+    duration: 3.6,
     fov: 68,
     hideHead: false,
     hideSelf: true,
