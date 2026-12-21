@@ -1,3 +1,4 @@
+import { sampleFormation, alignedLaneS } from './skateFormation.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -1145,6 +1146,8 @@ function applyPoseToNpc(npc, p) {
 // =============================================================================
 // PHYSICS-GROUNDED ROLLER SKATING BIOMECHANICS
 // =============================================================================
+const formationScratch = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
+
 function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme) {
   const isCrew = sk.isCrew;
   const phase = isCrew ? beatPhase : sk.personalPhase;
@@ -3130,24 +3133,31 @@ export function createSkateScene(renderer) {
 
     userShadow.position.set(userSkater.sample.x, 0.009, userSkater.sample.z);
 
-    const userFrac = userSkater.s / ovalPerimeter(userSkater.laneR);
-    for (const sk of crewSkaters) {
+    // Choreographed formation: lane/along-track targets for each crew member (planned collision-free)
+    sampleFormation(routineIdx, routineBeat, formationScratch);
+    crewSkaters.forEach((sk, ci) => {
       stepSkaterKinematics(sk, dt, playing, bpm, crewSpinYaw);
-      const laneLen = ovalPerimeter(sk.laneR);
-      const goalS = (userFrac * laneLen + sk.dsOffset + laneLen) % laneLen;
-      let diffS = goalS - sk.s;
-      if (diffS > laneLen * 0.5) diffS -= laneLen;
-      if (diffS < -laneLen * 0.5) diffS += laneLen;
-      sk.s = (sk.s + diffS * Math.min(1, dt * 3.2) + laneLen) % laneLen;
+      const [lane, ds] = formationScratch[ci];
+      const prevLane = sk._prevLane === undefined ? lane : sk._prevLane;
+      sk._prevLane = lane;
+      const rawLat = dt > 1e-4 ? (lane - prevLane) / dt : 0;
+      sk._vLat = THREE.MathUtils.lerp(sk._vLat || 0, THREE.MathUtils.clamp(rawLat, -3, 3), Math.min(1, dt * 8));
+      sk.laneR = lane;
+      sk.dsOffset = ds;
+      sk.s = alignedLaneS(userSkater.s + ds, lane, STRAIGHT_LEN, USER_LANE_R);
 
       sampleOval(sk.s, sk.laneR, sk.sample);
       sk.curvature = sk.sample.curvature;
       const pose = computeSkatePose(sk, state.beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme);
+      // Aim along the actual path: blend track tangent with sideways drift (outward = -inward)
+      const fwdV = Math.max(2.0, userSkater.speed);
+      const dirX = sk.sample.tangentX * fwdV - sk.sample.inwardX * sk._vLat;
+      const dirZ = sk.sample.tangentZ * fwdV - sk.sample.inwardZ * sk._vLat;
       sk.npc.root.position.set(sk.sample.x, 0, sk.sample.z);
-      sk.npc.root.rotation.set(0, sk.sample.headingY + sk.spinYaw, 0);
+      sk.npc.root.rotation.set(0, Math.atan2(dirX, dirZ) + sk.spinYaw, 0);
       sk.npc.rig.rotation.set(0, 0, pose.leanRoll || 0);
       applyPoseToNpc(sk.npc, pose);
-    }
+    });
 
     for (const sk of innerSkaters) {
       stepSkaterKinematics(sk, dt, playing, bpm, 0);
