@@ -1539,51 +1539,6 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     p.lShZ += 0.10 * crossWeight;
   }
 
-  // Criss-cross feet: skater scissors one foot over the other on alternating beats,
-  // deep knees, hips counter-rotating, arms sweeping the opposite way.
-  let crissW = 0;
-  if (isCrew) {
-    if (routineIdx === 0) crissW = smoothstep(7, 9, routineBeat);
-    else if (routineIdx === 1) crissW = smoothstep(3, 5, routineBeat) * (1 - smoothstep(11, 13, routineBeat));
-    else if (routineIdx === 4) crissW = 1.0;
-    else if (routineIdx === 5) crissW = (1 - smoothstep(3, 4.5, routineBeat)) * 0.8 + smoothstep(13, 14.5, routineBeat) * 0.8;
-    else if (routineIdx === 3) crissW = smoothstep(10, 12, routineBeat) * 0.6;
-    else if (routineIdx === 7) crissW = smoothstep(2, 4, routineBeat) * (1 - smoothstep(10, 12, routineBeat)) * 0.8;
-  } else {
-    crissW = 0.28; // casual inner-rink skaters toss in a lazy cross-step
-  }
-  crissW *= activeWeight * Math.max(0, Math.cos(sk.spinYaw)) * (isCrew ? 1 : 0.8);
-  if (crissW > 0.02) {
-    const cs = Math.sin(phase);                 // swaps front foot every beat
-    const rFront = Math.pow(Math.max(0, cs), 0.8);
-    const lFront = Math.pow(Math.max(0, -cs), 0.8);
-    const w = crissW;
-
-    // Front foot sweeps across the body line, trailing foot tucks under
-    p.rHipZ = THREE.MathUtils.lerp(p.rHipZ, 0.30 * rFront - 0.04, w);
-    p.rHipX = THREE.MathUtils.lerp(p.rHipX, -0.40 * rFront + 0.10 * lFront, w);
-    p.rHipY = THREE.MathUtils.lerp(p.rHipY, 0.30 * rFront - 0.06, w);
-    p.rKneeX = THREE.MathUtils.lerp(p.rKneeX, 0.22 + 0.40 * rFront + 0.14 * lFront, w);
-    p.rFootY = THREE.MathUtils.lerp(p.rFootY, 0.22 * rFront, w);
-    p.rFootX = THREE.MathUtils.lerp(p.rFootX, -0.10 * rFront, w);
-
-    p.lHipZ = THREE.MathUtils.lerp(p.lHipZ, -0.30 * lFront + 0.04, w);
-    p.lHipX = THREE.MathUtils.lerp(p.lHipX, -0.40 * lFront + 0.10 * rFront, w);
-    p.lHipY = THREE.MathUtils.lerp(p.lHipY, -0.30 * lFront + 0.06, w);
-    p.lKneeX = THREE.MathUtils.lerp(p.lKneeX, 0.22 + 0.40 * lFront + 0.14 * rFront, w);
-    p.lFootY = THREE.MathUtils.lerp(p.lFootY, -0.22 * lFront, w);
-    p.lFootX = THREE.MathUtils.lerp(p.lFootX, -0.10 * lFront, w);
-
-    // Upper body counter-twist and lowered stance sells the weight shift
-    p.pelvisRotY += (lFront - rFront) * 0.14 * w;
-    p.pelvisRotZ += (rFront - lFront) * 0.05 * w;
-    p.spineRotY += (rFront - lFront) * 0.16 * w;
-    p.spineRotZ += (lFront - rFront) * 0.04 * w;
-    p.lShZ += (rFront - lFront) * 0.10 * w;
-    p.rShZ += (rFront - lFront) * 0.10 * w;
-    drop = Math.max(drop, 0.05 * w + drop * (1 - w));
-  }
-
   // Natural push-off acceleration when music resumes
   const pushW = sk.pushoffBlend;
   if (pushW > 0.01) {
