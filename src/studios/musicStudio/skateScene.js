@@ -9,8 +9,8 @@ import { buildQuadSkateMesh } from './skateModel.js';
 // Classic oval honey-maple floor + urban architectural atmosphere, beat-locked
 // synchronized outer crew (user front-and-center + 5 stylish streetwear skaters),
 // 7 slower inner-rink casual skaters, physics-grounded push-off / stride /
-// shuffle / backward-pivot / crossover / T-stop mechanics, and a 6-shot
-// cinematic cut director.
+// shuffle / backward-pivot / crossover / T-stop mechanics, and a 9-shot
+// music-video / action cinematic cut director.
 // =============================================================================
 
 const STRAIGHT_LEN = 18.0;
@@ -1714,108 +1714,204 @@ const FLOW_KEYS = [
 ];
 
 // =============================================================================
-// CINEMATIC CUT DIRECTOR (6 TRACK-LOCKED SHOTS)
+// CINEMATIC CUT DIRECTOR (9 ACTION / MUSIC-VIDEO TRACK-LOCKED SHOTS)
 // =============================================================================
 const SKATE_SHOTS = [
-  // 0: Hero Front 3/4 Pack Shot — user unobstructed FRONT AND CENTER with crew trailing in V!
+  // 0: Hero Front 3/4 Pack Shot — dynamic push-in, user front & center with crew trailing in V!
   {
     id: 'packHeroFront34',
-    duration: 10.5,
+    duration: 5.8,
     fov: 46,
+    roll: 0.035,
+    beatZoom: 2.2,
+    shake: 0.028,
     hideHead: false,
-    compute: (t, frame, _now) => {
-      const fwd = THREE.MathUtils.lerp(4.4, 3.7, t);
-      const inw = THREE.MathUtils.lerp(2.2, 1.55, t);
-      const h = THREE.MathUtils.lerp(0.92, 1.18, t);
+    compute: (t, frame, now) => {
+      const ease = t * t * (3 - 2 * t);
+      const fwd = THREE.MathUtils.lerp(4.7, 3.35, ease);
+      const inw = THREE.MathUtils.lerp(2.4, 1.35, ease) + Math.sin(now * 1.1) * 0.28;
+      const h = THREE.MathUtils.lerp(0.84, 1.16, ease);
       const pos = new THREE.Vector3(
         frame.x + frame.tangentX * fwd + frame.inwardX * inw,
         h,
         frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
       );
       const target = new THREE.Vector3(
-        frame.x - frame.tangentX * 0.75,
-        1.04,
-        frame.z - frame.tangentZ * 0.75
+        frame.x - frame.tangentX * 0.55,
+        1.06,
+        frame.z - frame.tangentZ * 0.55
       );
       return { pos, target };
     },
   },
-  // 1: Low Skate & Wheel Footwork Tracking Shot (maple floor reflections!)
+  // 1: Low Skate & Wheel Whip Tracking Shot (maple floor reflections + kinetic pass!)
   {
     id: 'skateLowAngle',
-    duration: 8.0,
-    fov: 44,
+    duration: 4.8,
+    fov: 50,
+    roll: -0.055,
+    beatZoom: 3.0,
+    shake: 0.022,
     hideHead: false,
     compute: (t, frame, _now) => {
-      const fwd = THREE.MathUtils.lerp(2.4, -0.7, t);
-      const inw = THREE.MathUtils.lerp(2.45, 2.05, t);
+      const fwd = THREE.MathUtils.lerp(2.9, -1.1, t);
+      const inw = THREE.MathUtils.lerp(2.55, 1.75, t);
       const pos = new THREE.Vector3(
         frame.x + frame.tangentX * fwd + frame.inwardX * inw,
-        THREE.MathUtils.lerp(0.34, 0.48, t),
+        THREE.MathUtils.lerp(0.28, 0.44, t),
         frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
       );
       const target = new THREE.Vector3(
-        frame.x + frame.tangentX * 0.1,
-        0.34,
-        frame.z + frame.tangentZ * 0.1
+        frame.x + frame.tangentX * 0.2,
+        0.36,
+        frame.z + frame.tangentZ * 0.2
       );
       return { pos, target };
     },
   },
-  // 2: Rail-Side Profile Roller (shows beat bounce, crossovers & full crew line!)
+  // 2: Gimbal Hero Orbit Sweep (180° music-video arc around the lead skater!)
+  {
+    id: 'orbitHeroSweep',
+    duration: 5.4,
+    fov: 44,
+    roll: 0.04,
+    beatZoom: 2.6,
+    shake: 0.03,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const ease = t * t * (3 - 2 * t);
+      const angle = THREE.MathUtils.lerp(-0.9, 1.95, ease);
+      const radius = THREE.MathUtils.lerp(4.1, 3.3, Math.sin(t * Math.PI));
+      const fwd = Math.cos(angle) * radius;
+      const inw = Math.sin(angle) * radius;
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        THREE.MathUtils.lerp(1.42, 0.92, Math.sin(t * Math.PI)),
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x,
+        1.04,
+        frame.z
+      );
+      return { pos, target };
+    },
+  },
+  // 3: Rail-Side Profile Roller (telephoto parallax + crew line!)
   {
     id: 'railSideProfile',
-    duration: 8.2,
-    fov: 40,
+    duration: 5.0,
+    fov: 38,
+    roll: 0.0,
+    beatZoom: 1.8,
+    shake: 0.02,
     hideHead: false,
     compute: (t, frame, _now) => {
-      const fwd = THREE.MathUtils.lerp(-1.4, 1.0, t);
-      const inw = THREE.MathUtils.lerp(5.2, 4.5, t);
+      const fwd = THREE.MathUtils.lerp(-1.9, 1.4, t);
+      const inw = THREE.MathUtils.lerp(5.4, 4.3, t);
       const pos = new THREE.Vector3(
         frame.x + frame.tangentX * fwd + frame.inwardX * inw,
-        THREE.MathUtils.lerp(1.18, 1.38, t),
+        THREE.MathUtils.lerp(1.12, 1.36, t),
         frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
       );
       const target = new THREE.Vector3(
-        frame.x - frame.tangentX * 0.8,
+        frame.x - frame.tangentX * 0.7,
         0.98,
-        frame.z - frame.tangentZ * 0.8
+        frame.z - frame.tangentZ * 0.7
       );
       return { pos, target };
     },
   },
-  // 3: Rear 3/4 Pack Chase
+  // 4: Dutch-Angle Low Outside Carve (action-film attitude!)
   {
-    id: 'packChaseRear',
-    duration: 9.0,
-    fov: 48,
+    id: 'dutchCornerDrop',
+    duration: 4.4,
+    fov: 54,
+    roll: -0.095,
+    beatZoom: 3.4,
+    shake: 0.04,
     hideHead: false,
     compute: (t, frame, _now) => {
-      const fwd = THREE.MathUtils.lerp(-4.8, -3.9, t);
-      const inw = THREE.MathUtils.lerp(1.85, -0.7, t);
+      const fwd = THREE.MathUtils.lerp(2.6, 0.6, t);
+      const inw = THREE.MathUtils.lerp(-1.55, -1.95, t);
       const pos = new THREE.Vector3(
         frame.x + frame.tangentX * fwd + frame.inwardX * inw,
-        THREE.MathUtils.lerp(1.38, 1.20, t),
+        THREE.MathUtils.lerp(0.62, 0.92, t),
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x - frame.tangentX * 0.6,
+        1.08,
+        frame.z - frame.tangentZ * 0.6
+      );
+      return { pos, target };
+    },
+  },
+  // 5: Rear 3/4 Pack Chase (dynamic lane weave!)
+  {
+    id: 'packChaseRear',
+    duration: 5.2,
+    fov: 50,
+    roll: 0.045,
+    beatZoom: 2.8,
+    shake: 0.032,
+    hideHead: false,
+    compute: (t, frame, now) => {
+      const fwd = THREE.MathUtils.lerp(-4.9, -3.5, t);
+      const inw = THREE.MathUtils.lerp(2.0, -0.95, t) + Math.sin(now * 1.4) * 0.25;
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        THREE.MathUtils.lerp(1.42, 1.05, t),
         frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
       );
       const target = new THREE.Vector3(
         frame.x + frame.tangentX * 3.8,
-        1.08,
+        1.06,
         frame.z + frame.tangentZ * 3.8
       );
       return { pos, target };
     },
   },
-  // 4: First-Person Skater POV (clean eye-level view forward of face/headphones — NEVER headless spike!)
+  // 6: Overhead Crane Dive (swoops down from the rafters toward the lead skater!)
+  {
+    id: 'craneDive',
+    duration: 4.8,
+    fov: 50,
+    roll: 0.03,
+    beatZoom: 2.4,
+    shake: 0.02,
+    hideHead: false,
+    compute: (t, frame, _now) => {
+      const ease = 1 - Math.pow(1 - t, 2.2);
+      const fwd = THREE.MathUtils.lerp(5.8, 2.6, ease);
+      const inw = THREE.MathUtils.lerp(4.6, 1.6, ease);
+      const h = THREE.MathUtils.lerp(5.4, 1.25, ease);
+      const pos = new THREE.Vector3(
+        frame.x + frame.tangentX * fwd + frame.inwardX * inw,
+        h,
+        frame.z + frame.tangentZ * fwd + frame.inwardZ * inw
+      );
+      const target = new THREE.Vector3(
+        frame.x - frame.tangentX * 0.4,
+        THREE.MathUtils.lerp(0.85, 1.08, ease),
+        frame.z - frame.tangentZ * 0.4
+      );
+      return { pos, target };
+    },
+  },
+  // 7: First-Person Skater POV (clean eye-level view forward of face/headphones — NEVER headless spike!)
   {
     id: 'skaterFpv',
-    duration: 3.6,
-    fov: 68,
+    duration: 3.4,
+    fov: 70,
+    roll: 0.0,
+    beatZoom: 3.2,
+    shake: 0.02,
     hideHead: false,
     hideSelf: true,
     compute: (_t, frame, now) => {
       const bob = frame.pelvisYOffset || 0;
-      const sway = Math.sin(now * 2.1) * 0.025;
+      const sway = Math.sin(now * 2.4) * 0.03;
       const pos = new THREE.Vector3(
         frame.x + frame.tangentX * 0.28 + frame.inwardX * sway,
         1.64 + bob + SKATE_HEIGHT,
@@ -1830,20 +1926,23 @@ const SKATE_SHOTS = [
       return { pos, target };
     },
   },
-  // 5: Sweeping Elevated Arena Wide
+  // 8: Sweeping Elevated Arena Wide
   {
     id: 'arenaWideSweep',
-    duration: 4.2,
+    duration: 4.0,
     fov: 52,
+    roll: 0.0,
+    beatZoom: 1.6,
+    shake: 0.012,
     hideHead: false,
     compute: (t, frame, now) => {
-      const a = now * 0.14 + t * 0.35;
+      const a = now * 0.22 + t * 0.48;
       const pos = new THREE.Vector3(
-        Math.cos(a) * 19.5,
-        THREE.MathUtils.lerp(5.8, 7.2, t),
-        Math.sin(a) * 13.8
+        Math.cos(a) * 19.2,
+        THREE.MathUtils.lerp(5.4, 7.0, t),
+        Math.sin(a) * 13.6
       );
-      const target = new THREE.Vector3(frame.x * 0.38, 1.0, frame.z * 0.38);
+      const target = new THREE.Vector3(frame.x * 0.42, 1.0, frame.z * 0.42);
       return { pos, target };
     },
   },
@@ -3323,13 +3422,36 @@ export function createSkateScene(renderer) {
       pickNextShot(camera);
       character.setHeadVisible(!state.currentShot.hideHead);
     }
-    const tNorm = Math.min(1, state.shotElapsed / Math.max(0.1, state.currentShot.duration));
-    const targetPose = state.currentShot.compute(tNorm, frameScratch, now);
+    const shot = state.currentShot;
+    const tNorm = Math.min(1, state.shotElapsed / Math.max(0.1, shot.duration));
+    const targetPose = shot.compute(tNorm, frameScratch, now);
+
+    // Beat-reactive producer camera juice: kick-drum zoom punch, micro Steadicam bounce, & Dutch tilt
+    const pulse = telemetry?.playing ? (telemetry.beatPulse || 0) : (0.12 * (0.5 + 0.5 * Math.sin(now * 2.2)));
+    const shakeAmp = (shot.shake ?? 0.02) * pulse;
+    const shakeX = Math.sin(now * 19.3) * shakeAmp * 0.65;
+    const shakeY = Math.cos(now * 13.7) * shakeAmp;
     camPosScratch.copy(targetPose.pos);
+    camPosScratch.x += shakeX;
+    camPosScratch.y += shakeY;
     camTargetScratch.copy(targetPose.target);
-    const camSmooth = state.currentShot.id === 'skaterFpv' ? 14.0 : 5.6;
+
+    const camSmooth = shot.id === 'skaterFpv' ? 14.0 : 6.4;
     camera.position.lerp(camPosScratch, Math.min(1, dt * camSmooth));
     camera.lookAt(camTargetScratch);
+
+    // Dynamic FOV punch on the beat
+    const targetFov = shot.fov - pulse * (shot.beatZoom ?? 2.0);
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10.5);
+      camera.updateProjectionMatrix();
+    }
+
+    // Subtle Dutch-angle attitude + turn banking for action/music-video feel
+    const baseRoll = shot.roll || 0;
+    const bankRoll = shot.id === 'skaterFpv' ? frameScratch.curvature * 0.85 : frameScratch.curvature * 0.25;
+    const beatSway = Math.sin(now * 2.6) * 0.012 * (0.5 + pulse);
+    camera.rotation.z += baseRoll + bankRoll + beatSway;
   }
 
   return {
