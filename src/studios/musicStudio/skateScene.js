@@ -18,7 +18,6 @@ const HALF_STRAIGHT = STRAIGHT_LEN * 0.5;
 const RINK_OUTER_R = 11.4;
 const USER_LANE_R = 9.15;
 const SKATE_HEIGHT = 0.085;
-const WEAVE_AMP = 0.62; // lateral swing (m) of the figure-8 serpentine carve
 const WHEEL_RADIUS = 0.031;
 
 // 5 curated roller rink lighting themes + Auto mode that cycles all 5 (cycled with [L] or quick-menu button)
@@ -1540,8 +1539,6 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     p.lShZ += 0.10 * crossWeight;
   }
 
-  // Figure-8 weave: crossing foot follows the carve direction instead of the beat
-  const weaveW = Math.min(1, Math.abs(sk.weaveSin || 0) + Math.abs(sk.weaveCos || 0));
   // Criss-cross feet: skater scissors one foot over the other on alternating beats,
   // deep knees, hips counter-rotating, arms sweeping the opposite way.
   let crissW = 0;
@@ -1555,11 +1552,9 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
   } else {
     crissW = 0.28; // casual inner-rink skaters toss in a lazy cross-step
   }
-  crissW = Math.max(crissW, isCrew ? Math.min(1, Math.abs(sk.weaveCos || 0) * 2 + Math.abs(sk.weaveSin || 0) * 0.5) : 0);
   crissW *= activeWeight * Math.max(0, Math.cos(sk.spinYaw)) * (isCrew ? 1 : 0.8);
   if (crissW > 0.02) {
-    // Drifting inward (left carve) -> right foot crosses in front; outward -> left crosses
-    const cs = THREE.MathUtils.lerp(Math.sin(phase), -THREE.MathUtils.clamp((sk.weaveCos || 0) * 1.6, -1, 1), weaveW);
+    const cs = Math.sin(phase);                 // swaps front foot every beat
     const rFront = Math.pow(Math.max(0, cs), 0.8);
     const lFront = Math.pow(Math.max(0, -cs), 0.8);
     const w = crissW;
@@ -1698,7 +1693,7 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
 
   // Inward curve bank (ALWAYS leans toward rink center forward OR backward)
   const leanMag = Math.min(0.24, sk.speed * sk.speed * sk.curvature * 0.115);
-  p.leanRoll = -leanMag * Math.cos(sk.spinYaw) - 0.17 * (sk.weaveSin || 0) * Math.cos(sk.spinYaw);
+  p.leanRoll = -leanMag * Math.cos(sk.spinYaw);
 
   if (sk.motionState === 'coasting') {
     p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.09, 0.35);
@@ -2017,9 +2012,6 @@ export function createSkateScene(renderer) {
     autoMode: true,
     autoTimer: 0,
     blendFromIdx: 0,
-    weaveEnv: 0,
-    prevUserLane: null,
-    userVLat: 0,
     blendToIdx: 0,
     blendProgress: 1,
     shotIndex: 0,
@@ -3290,30 +3282,9 @@ export function createSkateScene(renderer) {
       }
     }
 
-    // FIGURE-8 SERPENTINE CARVE: the whole crew swings lane-to-lane in alternating S-curves
-    // (one full S every 4 beats), so the wheel tracks would trace a figure-8 / snake pattern.
-    const weaveEnv = playing
-      ? (routineIdx === 4
-        ? smoothstep(0, 2, routineBeat) * (1 - smoothstep(14, 16, routineBeat))
-        : routineIdx === 0
-          ? smoothstep(8, 10, routineBeat) * (1 - smoothstep(14, 16, routineBeat))
-          : 0)
-      : 0;
-    state.weaveEnv += (weaveEnv - state.weaveEnv) * Math.min(1, dt * 6);
-    const weavePh = (routineBeat / 4) * Math.PI * 2;
-    const weaveOff = WEAVE_AMP * state.weaveEnv * Math.sin(weavePh);
-    const weaveSin = state.weaveEnv * Math.sin(weavePh);   // + at outer apex (path curves inward)
-    const weaveCos = state.weaveEnv * Math.cos(weavePh);   // + while drifting outward
-    userSkater.weaveSin = weaveSin;
-    userSkater.weaveCos = weaveCos;
-
     stepSkaterKinematics(userSkater, dt, playing, bpm, crewSpinYaw);
-    const userRenderLane = USER_LANE_R + weaveOff;
-    sampleOval(alignedLaneS(userSkater.s, userRenderLane, STRAIGHT_LEN, USER_LANE_R), userRenderLane, userSkater.sample);
+    sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
     userSkater.curvature = userSkater.sample.curvature;
-    const userRawLat = dt > 1e-4 ? (userRenderLane - (state.prevUserLane ?? userRenderLane)) / dt : 0;
-    state.prevUserLane = userRenderLane;
-    state.userVLat = THREE.MathUtils.lerp(state.userVLat || 0, THREE.MathUtils.clamp(userRawLat, -3, 3), Math.min(1, dt * 8));
 
     const userPose = computeSkatePose(
       userSkater,
@@ -3327,9 +3298,7 @@ export function createSkateScene(renderer) {
     );
 
     userMount.position.set(userSkater.sample.x, 0, userSkater.sample.z);
-    const userDirX = userSkater.sample.tangentX * Math.max(2.0, userSkater.speed) - userSkater.sample.inwardX * state.userVLat;
-    const userDirZ = userSkater.sample.tangentZ * Math.max(2.0, userSkater.speed) - userSkater.sample.inwardZ * state.userVLat;
-    userMount.rotation.set(0, Math.atan2(userDirX, userDirZ) + userSkater.spinYaw, 0);
+    userMount.rotation.set(0, userSkater.sample.headingY + userSkater.spinYaw, 0);
     character.group.position.set(0, SKATE_HEIGHT, 0);
     character.group.rotation.set(0, 0, userPose.leanRoll || 0);
     character.setSkatePose(userPose);
@@ -3342,10 +3311,7 @@ export function createSkateScene(renderer) {
     sampleFormation(routineIdx, routineBeat, formationScratch);
     crewSkaters.forEach((sk, ci) => {
       stepSkaterKinematics(sk, dt, playing, bpm, crewSpinYaw);
-      sk.weaveSin = weaveSin;
-      sk.weaveCos = weaveCos;
-      const [formLane, ds] = formationScratch[ci];
-      const lane = formLane + weaveOff;
+      const [lane, ds] = formationScratch[ci];
       const prevLane = sk._prevLane === undefined ? lane : sk._prevLane;
       sk._prevLane = lane;
       const rawLat = dt > 1e-4 ? (lane - prevLane) / dt : 0;
