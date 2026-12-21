@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { buildQuadSkateMesh } from './skateModel.js';
 
 // =============================================================================
 // SKATE MODE — Urban Cinematic American Roller Skating Rink
@@ -736,86 +737,6 @@ function createVolumetricBeam(colorHex) {
 // realistic urban hair/headwear, and detailed high-top suede quad skates.
 // Exact same joint hierarchy & proportions as character.js!
 // =============================================================================
-function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
-  const skate = new THREE.Group();
-  const plateMat = new THREE.MeshStandardMaterial({ color: 0x222630, metalness: 0.72, roughness: 0.28 });
-  const truckMat = new THREE.MeshStandardMaterial({ color: 0xd0d6e0, metalness: 0.9, roughness: 0.2 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e222e, roughness: 0.42, metalness: 0.12 });
-  const laceMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f6, roughness: 0.85 });
-
-  // Rubber outsole (bottom near y=-0.105)
-  const outsole = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.015, 0.268), soleMat);
-  outsole.position.set(0, -0.097, 0.044);
-  skate.add(outsole);
-
-  // Sculpted high-top boot foot + rounded toe vamp
-  const bootMid = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.064, 0.190), bootMat);
-  bootMid.position.set(0, -0.056, 0.022);
-  bootMid.castShadow = true;
-  skate.add(bootMid);
-
-  const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 12, 8), bootMat);
-  toeCap.scale.set(1.0, 0.62, 1.15);
-  toeCap.position.set(0, -0.064, 0.122);
-  skate.add(toeCap);
-
-  // High-top padded ankle collar + contrast stripe
-  const bootCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.057, 0.125, 14), bootMat);
-  bootCuff.position.set(0, 0.016, -0.016);
-  bootCuff.castShadow = true;
-  skate.add(bootCuff);
-
-  const collarRim = new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.010, 8, 16), accentMat);
-  collarRim.rotation.x = Math.PI / 2;
-  collarRim.position.set(0, 0.072, -0.016);
-  skate.add(collarRim);
-
-  // Crisp front lace bars
-  for (let i = 0; i < 3; i++) {
-    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.012), laceMat);
-    lace.position.set(0, -0.018 + i * 0.022, 0.074 - i * 0.015);
-    skate.add(lace);
-  }
-
-  // Chassis plate + aluminum trucks + 4 urethane wheels with glowing rims
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.012, 0.246), plateMat);
-  plate.position.set(0, -0.109, 0.042);
-  skate.add(plate);
-
-  const wheelGeo = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.030, 14);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(WHEEL_RADIUS * 0.64, WHEEL_RADIUS * 0.64, 0.032, 12);
-  rimGeo.rotateZ(Math.PI / 2);
-
-  const wheels = [];
-  for (const tz of [-0.040, 0.118]) {
-    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.148, 8), truckMat);
-    axle.rotation.z = Math.PI / 2;
-    axle.position.set(0, -0.145, tz);
-    skate.add(axle);
-
-    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.018), truckMat);
-    hanger.position.set(0, -0.132, tz);
-    skate.add(hanger);
-
-    for (const sx of [-1, 1]) {
-      const wg = new THREE.Group();
-      wg.position.set(sx * 0.066, -0.145, tz);
-      wg.add(new THREE.Mesh(wheelGeo, wheelMat));
-      wg.add(new THREE.Mesh(rimGeo, wheelRimMat));
-      skate.add(wg);
-      wheels.push(wg);
-    }
-  }
-
-  const toeStop = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.015, 0.024, 12), soleMat);
-  toeStop.position.set(0, -0.133, 0.180);
-  toeStop.rotation.x = 0.25;
-  skate.add(toeStop);
-
-  return { group: skate, wheels };
-}
-
 function buildNpcSkater(cfg, shadowTex) {
   const root = new THREE.Group();
   const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.58, metalness: 0.04 });
@@ -2466,7 +2387,8 @@ export function createSkateScene(renderer) {
     { url: './models/skater_varsity.glb', boot: 0x6f1d2b, accent: 0xf0e9dc, wheelRim: '#ff2e93' },
     { url: './models/skater_hoodie.glb',  boot: 0x2c486b, accent: 0x26e6ff, wheelRim: '#26e6ff' },
     { url: './models/skater_puffer.glb',  boot: 0xa6743d, accent: 0x1e2028, wheelRim: '#ffb83a' },
-    { url: './models/skater_cream.glb',   boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff' },
+    { url: './models/skater_cream.glb',   boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff', stripSneakers: true,
+      face: { url: './models/face_cream.jpg', cx: 0.008, eyeY: 1.467, nx: 0.36, ny: 0.414, vEye: 0.605, yMin: 1.338, yMax: 1.58, halfW: 0.095, maskRx: 0.44, maskRy: 0.54, maskSolid: 0.55 } },
     { url: './models/skater_forest.glb',  boot: 0x214a3e, accent: 0xede8dd, wheelRim: '#ff2e93' },
   ];
 
@@ -2505,6 +2427,117 @@ export function createSkateScene(renderer) {
     return new THREE.BufferAttribute(arr, 1);
   }
 
+  // Remove the baked-in white sneaker triangles (sampled from the base-colour texture) so only the
+  // pants hem remains and the quad skate boot sits cleanly inside it.
+  function stripBakedSneakers(obj, maxY) {
+    const geo = obj.geometry, pos = geo?.attributes?.position, uv = geo?.attributes?.uv;
+    const img = obj.material?.map?.image;
+    if (!geo || !pos || !uv || !img || !geo.index) return null;
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(img, 0, 0);
+    const data = cx.getImageData(0, 0, cv.width, cv.height).data;
+    let minY = Infinity;
+    for (let i = 0; i < pos.count; i++) minY = Math.min(minY, pos.getY(i));
+    const lim = minY + maxY;
+    const idx = geo.index, kept = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      const ya = pos.getY(a), yb = pos.getY(b), yc = pos.getY(c);
+      if (Math.max(ya, yb, yc) < lim) {
+        const u = (uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3;
+        const v = (uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3;
+        const px = Math.min(cv.width - 1, Math.max(0, Math.floor(u * cv.width)));
+        const py = Math.min(cv.height - 1, Math.max(0, Math.floor(v * cv.height)));
+        const o = (py * cv.width + px) * 4;
+        const r = data[o], g = data[o + 1], bl = data[o + 2];
+        const luma = (r + g + bl) / 3;
+        if (luma > 150 && Math.max(r, g, bl) - Math.min(r, g, bl) < 40) continue; // white shoe
+        if (Math.max(ya, yb, yc) < minY + 0.045) continue; // sole
+      }
+      kept.push(a, b, c);
+    }
+    if (kept.length === idx.count) return null;
+    return new THREE.BufferAttribute(pos.count > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1);
+  }
+  // Clean projected face for GLB skaters whose baked face texture is shredded by mesh decimation.
+  // Duplicates the front-face triangles into a skinned overlay (same skeleton => rigid with the head),
+  // planar-maps a clean portrait onto them, and feathers the edges with an alpha mask.
+  function addFaceOverlay(model, cfg) {
+    let src = null;
+    model.traverse((o) => { if (o.isSkinnedMesh && !src && (o.geometry?.attributes?.position?.count || 0) > 5000) src = o; });
+    if (!src) return;
+    const g = src.geometry;
+    const pos = g.attributes.position, nor = g.attributes.normal;
+    const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const idx = g.index;
+    if (!pos || !nor || !si || !sw || !idx) return;
+    const { cx, eyeY, nx, ny, yMin, yMax, halfW } = cfg;
+    const inFace = (i) => {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      return y > yMin && y < yMax && Math.abs(x - cx) < halfW && z > 0.0 && nor.getZ(i) > 0.15;
+    };
+    const remap = new Map();
+    const P = [], N = [], UV = [], SI = [], SW = [], I = [];
+    const take = (i) => {
+      let k = remap.get(i);
+      if (k !== undefined) return k;
+      k = P.length / 3;
+      remap.set(i, k);
+      const off = 0.0014;
+      P.push(pos.getX(i) + nor.getX(i) * off, pos.getY(i) + nor.getY(i) * off, pos.getZ(i) + nor.getZ(i) * off);
+      N.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      const x = pos.getX(i), y = pos.getY(i);
+      UV.push(0.5 + (x - cx) / nx, cfg.vEye + (y - eyeY) / ny);
+      SI.push(si.getX(i), si.getY(i), si.getZ(i), si.getW(i));
+      SW.push(sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i));
+      return k;
+    };
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (inFace(a) && inFace(b) && inFace(c)) I.push(take(a), take(b), take(c));
+    }
+    if (I.length < 30) return;
+    const og = new THREE.BufferGeometry();
+    og.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    og.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    og.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    og.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+    og.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+    og.setIndex(I);
+
+    const mc = document.createElement('canvas');
+    mc.width = mc.height = 256;
+    const mx = mc.getContext('2d');
+    mx.fillStyle = '#000';
+    mx.fillRect(0, 0, 256, 256);
+    const grd = mx.createRadialGradient(128, 110, 10, 128, 110, 128);
+    grd.addColorStop(0.0, '#fff');
+    grd.addColorStop(cfg.maskSolid, '#fff');
+    grd.addColorStop(1.0, '#000');
+    mx.save();
+    mx.translate(128, 110);
+    mx.scale(cfg.maskRx, cfg.maskRy);
+    mx.translate(-128, -110);
+    mx.fillStyle = grd;
+    mx.fillRect(0, 0, 256, 256);
+    mx.restore();
+    const maskTex = new THREE.CanvasTexture(mc);
+    const faceTex = new THREE.TextureLoader().load(cfg.url, undefined, undefined, () => {});
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    faceTex.anisotropy = 4;
+    const mat = new THREE.MeshStandardMaterial({
+      map: faceTex, alphaMap: maskTex, transparent: true, depthWrite: false,
+      roughness: 0.62, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const ov = new THREE.SkinnedMesh(og, mat);
+    ov.name = 'FaceOverlay';
+    ov.frustumCulled = false;
+    ov.renderOrder = 2;
+    src.parent.add(ov);
+    ov.bind(src.skeleton, src.bindMatrix);
+  }
   function upgradeNpcSkaterToGlb(targetSk, glbCfg) {
     gltfLoader.load(
       glbCfg.url,
@@ -2517,10 +2550,14 @@ export function createSkateScene(renderer) {
             obj.receiveShadow = true;
             obj.frustumCulled = false;
             // Trim original GLB sneakers below ankle cuff so they NEVER poke out of the quad skates!
-            const trimmedIdx = buildNpcShoeFreeIndex(obj, 0.132);
+            const trimmedIdx = glbCfg.stripSneakers
+              ? (stripBakedSneakers(obj, 0.2) || buildNpcShoeFreeIndex(obj, 0.05))
+              : buildNpcShoeFreeIndex(obj, 0.132);
             if (trimmedIdx) obj.geometry.setIndex(trimmedIdx);
           }
         });
+
+        if (glbCfg.face) addFaceOverlay(model, glbCfg.face);
 
         const bones = {};
         model.traverse((obj) => {

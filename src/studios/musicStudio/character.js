@@ -15,6 +15,7 @@ import {
   computeNavPath,
 } from './studioNav.js';
 import { getOutfitColorPreset, loadCustomAvatars } from './avatarCreator.js';
+import { buildQuadSkateMesh } from './skateModel.js';
 
 export const CHARACTER_SPECS = {
   style: 'stylized-semi-real-lowpoly',
@@ -3848,54 +3849,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       stripe: '#c8cdd6',
       heel: '#121318',
     };
-    const skate = new THREE.Group();
-    skate.name = 'attachable_quad_skate';
-
-    const bootMat = new THREE.MeshStandardMaterial({
-      color: pal.boot,
-      roughness: 0.42,
-      metalness: 0.14,
-    });
-    const collarMat = new THREE.MeshStandardMaterial({
-      color: pal.collar,
-      roughness: 0.56,
-      metalness: 0.08,
-    });
-    const stripeMat = new THREE.MeshStandardMaterial({
-      color: pal.stripe,
-      roughness: 0.38,
-      metalness: 0.25,
-    });
-    const soleMat = new THREE.MeshStandardMaterial({
-      color: pal.sole,
-      roughness: 0.78,
-      metalness: 0.04,
-    });
-    const heelMat = new THREE.MeshStandardMaterial({
-      color: pal.heel,
-      roughness: 0.52,
-      metalness: 0.12,
-    });
-    const laceMat = new THREE.MeshStandardMaterial({
-      color: pal.laces,
-      roughness: 0.85,
-      metalness: 0.02,
-    });
-    const plateMat = new THREE.MeshStandardMaterial({
-      color: 0x20242f,
-      metalness: 0.78,
-      roughness: 0.24,
-    });
-    const truckMat = new THREE.MeshStandardMaterial({
-      color: 0xd8dee8,
-      metalness: 0.92,
-      roughness: 0.18,
-    });
-    const urethaneMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1e28,
-      metalness: 0.12,
-      roughness: 0.40,
-    });
+    const bootMat = new THREE.MeshStandardMaterial({ color: pal.boot, roughness: 0.42, metalness: 0.14 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: pal.collar, roughness: 0.56, metalness: 0.08 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: pal.sole, roughness: 0.78, metalness: 0.04 });
     const rimMat = new THREE.MeshStandardMaterial({
       color: accentHex,
       emissive: accentHex,
@@ -3903,112 +3859,16 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       metalness: 0.25,
       roughness: 0.22,
     });
-    const stopMat = new THREE.MeshStandardMaterial({
-      color: 0x252a34,
-      roughness: 0.86,
-      metalness: 0.04,
-    });
-
-    // ── SLEEK CREW-MATCHED HIGH-TOP QUAD ROLLER SKATE BOOT ──
-    // Matches the exact proportions of the crew skaters' buildQuadSkateMesh in skateScene.js,
-    // colored dynamically from each user's active outfit base!
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.015, 0.268), soleMat);
-    sole.position.set(0, 0.008, 0.044);
-    sole.castShadow = true;
-    skate.add(sole);
-
-    // Subtle stacked heel lift
-    const heelBlock = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.014, 0.088), heelMat);
-    heelBlock.position.set(0, 0.012, -0.044);
-    skate.add(heelBlock);
-
-    // Sleek boot mid + rounded toe vamp (exact match to crew silhouette)
-    const bootUpper = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.064, 0.190), bootMat);
-    bootUpper.position.set(0, 0.048, 0.022);
-    bootUpper.castShadow = true;
-    skate.add(bootUpper);
-
-    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 14, 10), bootMat);
-    toeCap.scale.set(1.0, 0.62, 1.15);
-    toeCap.position.set(0, 0.040, 0.122);
-    toeCap.castShadow = true;
-    skate.add(toeCap);
-
-    // Slim heritage side stripes
-    for (const sx of [-1, 1]) {
-      const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.012, 0.118), stripeMat);
-      s1.position.set(sx * 0.052, 0.052, 0.022);
-      s1.rotation.x = 0.16;
-      skate.add(s1);
-    }
-
-    // Tailored high-top ankle cuff + contrast collar rim
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.057, 0.125, 16), bootMat);
-    cuff.position.set(0, 0.120, -0.016);
-    cuff.castShadow = true;
-    skate.add(cuff);
-
-    const cuffTrim = new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.010, 8, 18), collarMat);
-    cuffTrim.rotation.x = Math.PI / 2;
-    cuffTrim.position.set(0, 0.178, -0.016);
-    skate.add(cuffTrim);
-
-    // Crisp front laces (3 clean bars matching crew skates)
-    for (let i = 0; i < 3; i++) {
-      const lace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.012), laceMat);
-      lace.position.set(0, 0.086 + i * 0.022, 0.074 - i * 0.015);
-      skate.add(lace);
-    }
-
-    // Chassis plate sits immediately under the boot outsole (top at y = 0)
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.012, 0.246), plateMat);
-    plate.position.set(0, -0.006, 0.042);
-    plate.castShadow = true;
-    skate.add(plate);
-
-    // Front & rear aluminum trucks + axle rods + 4 urethane wheels with glowing rims
-    const wheelR = 0.031;
-    const wheelW = 0.030;
-    const axleY = -0.041;
-    const truckZs = [-0.040, 0.118];
-    const wheels = [];
-    const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(wheelR * 0.64, wheelR * 0.64, wheelW + 0.002, 14);
-    rimGeo.rotateZ(Math.PI / 2);
-
-    for (const tz of truckZs) {
-      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.110, 0.014, 0.018), truckMat);
-      hanger.position.set(0, axleY + 0.013, tz);
-      skate.add(hanger);
-
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.148, 8), truckMat);
-      axle.rotation.z = Math.PI / 2;
-      axle.position.set(0, axleY, tz);
-      skate.add(axle);
-
-      for (const sx of [-1, 1]) {
-        const wGroup = new THREE.Group();
-        wGroup.position.set(sx * 0.066, axleY, tz);
-        const tire = new THREE.Mesh(wheelGeo, urethaneMat);
-        tire.castShadow = true;
-        wGroup.add(tire);
-        const rim = new THREE.Mesh(rimGeo, rimMat);
-        wGroup.add(rim);
-        skate.add(wGroup);
-        wheels.push(wGroup);
-      }
-    }
-
-    // Front rubber toe stop angled forward slightly
-    const toeStop = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.015, 0.024, 12), stopMat);
-    toeStop.position.set(0, -0.029, 0.180);
-    toeStop.rotation.x = 0.25;
-    toeStop.castShadow = true;
-    skate.add(toeStop);
-
-    return { group: skate, wheels, rimMat };
+    // Same sculpted quad skate the crew wear (skateModel.js). Its origin is the ankle;
+    // this attachable is anchored at the chassis-plate top, so shift it up to match.
+    const built = buildQuadSkateMesh(bootMat, collarMat, rimMat, soleMat);
+    const skate = new THREE.Group();
+    skate.name = 'attachable_quad_skate';
+    built.group.position.y = 0.1105;
+    skate.add(built.group);
+    return { group: skate, wheels: built.wheels, rimMat };
   }
+
 
   function buildGlbShoeFreeIndex(mesh, cutHeight = 0.132) {
     const geo = mesh?.geometry;
