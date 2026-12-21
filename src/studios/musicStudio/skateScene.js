@@ -1083,7 +1083,12 @@ function applyPoseToNpc(npc, p) {
     // Keep torso/spine/arm ranges natural & fabric-safe for puffy Meshy hoodies & vests
     pelvis.rotation.set((p.pelvisRotX || 0) * 0.65, (p.pelvisRotY || 0) * 0.60, (p.pelvisRotZ || 0) * 0.65);
     spine.rotation.set((p.spineRotX || 0) * 0.52, (p.spineRotY || 0) * 0.55, (p.spineRotZ || 0) * 0.55);
-    head.rotation.set(p.headRotX || 0, p.headRotY || 0, p.headRotZ || 0);
+    // Limit head twist on skinned GLBs: big neck yaw (looking over the shoulder while skating backwards) distorts the face
+    head.rotation.set(
+      THREE.MathUtils.clamp((p.headRotX || 0) * 0.8, -0.3, 0.3),
+      THREE.MathUtils.clamp((p.headRotY || 0) * 0.55, -0.32, 0.32),
+      THREE.MathUtils.clamp((p.headRotZ || 0) * 0.6, -0.15, 0.15)
+    );
 
     leftLeg.hip.rotation.set((p.lHipX || 0) * 0.78, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75);
     leftLeg.knee.rotation.set((p.lKneeX || 0) * 0.80, 0, 0);
@@ -1610,6 +1615,25 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     p.rElY = THREE.MathUtils.lerp(p.rElY, 0, idleW);
 
     drop = THREE.MathUtils.lerp(drop, 0.008 + Math.abs(breath) * 0.003, idleW);
+  }
+
+  // Soul Train line groove (routine 5): bounce, hip sway and a beat clap while the columns hold
+  if (isCrew && routineIdx === 5) {
+    const soul = smoothstep(3, 6.5, routineBeat) * (1 - smoothstep(9.5, 13, routineBeat)) * activeWeight;
+    if (soul > 0.01) {
+      const clap = Math.pow(Math.max(0, Math.sin(phase + 0.4)), 2);
+      const sway = Math.sin(phase * 0.5);
+      drop += soul * (0.024 + clap * 0.026);
+      p.pelvisRotZ += sway * 0.07 * soul;
+      p.spineRotZ -= sway * 0.05 * soul;
+      p.headRotZ += sway * 0.04 * soul;
+      p.lShX = THREE.MathUtils.lerp(p.lShX, -0.95 + clap * 0.22, soul * 0.85);
+      p.rShX = THREE.MathUtils.lerp(p.rShX, -0.95 + clap * 0.22, soul * 0.85);
+      p.lShZ = THREE.MathUtils.lerp(p.lShZ, 0.05 - clap * 0.08, soul * 0.85);
+      p.rShZ = THREE.MathUtils.lerp(p.rShZ, -0.05 + clap * 0.08, soul * 0.85);
+      p.lElX = THREE.MathUtils.lerp(p.lElX, -1.25, soul * 0.85);
+      p.rElX = THREE.MathUtils.lerp(p.rElX, -1.25, soul * 0.85);
+    }
   }
 
   // Exact geometric knee flexion keeping skate wheels planted flush on y = 0
@@ -2535,6 +2559,11 @@ export function createSkateScene(renderer) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       return y > yMin && y < yMax && Math.abs(x - cx) < halfW && z > 0.0 && nor.getZ(i) > 0.15;
     };
+    // Wrap the portrait around the head (cylindrical) instead of flat-projecting it, so it doesn't smear at oblique angles
+    let zMax = -Infinity;
+    for (let i = 0; i < pos.count; i++) if (inFace(i) && pos.getZ(i) > zMax) zMax = pos.getZ(i);
+    const headR = Math.max(0.08, halfW * 1.05);
+    const zc = zMax - headR;
     const remap = new Map();
     const P = [], N = [], UV = [], SI = [], SW = [], I = [];
     const take = (i) => {
@@ -2546,7 +2575,8 @@ export function createSkateScene(renderer) {
       P.push(pos.getX(i) + nor.getX(i) * off, pos.getY(i) + nor.getY(i) * off, pos.getZ(i) + nor.getZ(i) * off);
       N.push(nor.getX(i), nor.getY(i), nor.getZ(i));
       const x = pos.getX(i), y = pos.getY(i);
-      UV.push(0.5 + (x - cx) / nx, cfg.vEye + (y - eyeY) / ny);
+      const arc = Math.atan2(x - cx, Math.max(0.02, pos.getZ(i) - zc));
+      UV.push(0.5 + (arc * headR) / nx, cfg.vEye + (y - eyeY) / ny);
       SI.push(si.getX(i), si.getY(i), si.getZ(i), si.getW(i));
       SW.push(sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i));
       return k;

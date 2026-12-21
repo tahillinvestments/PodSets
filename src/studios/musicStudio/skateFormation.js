@@ -39,13 +39,13 @@ const ARROW = [
   [8.65, -3.3], // D
   [9.65, -3.3], // E
 ];
-// Tight diagonal line (left-front to right-back), ~1 m apart
-const ECH_L = [
-  [9.95, -4.5], // A
-  [8.3, -1.5], // B
-  [9.4, -3.5], // C
-  [8.85, -2.5], // D
-  [10.5, -5.5], // E
+// Soul Train line: two facing columns with an open aisle; C is the dancer in the aisle
+const SOUL_TRAIN = [
+  [10.1, -1.8], // A (right column)
+  [8.2, -1.8], // B (left column)
+  [9.15, -5.0], // C (aisle)
+  [8.2, -3.3], // D (left column)
+  [10.1, -3.3], // E (right column)
 ];
 
 // C drops back to open the centre lane so the rear pair can cross in front of C
@@ -56,19 +56,17 @@ const MIRROR_HOME = withC(mirror(HOME), -4.6);
 // Keyframes: { b: beat (0..16), f: formation }. Moves are long (5-8 beats) so
 // changes read as slow, flowing glides. Start and end are HOME so routines chain.
 const STAY = [{ b: 0, f: HOME }, { b: 16, f: HOME }];
+// One continuous 8-beat glide out and 8-beat glide back (no dwell, no snap)
+const glide = (f) => [{ b: 0, f: HOME }, { b: 8, f }, { b: 16, f: HOME }];
 export const ROUTINE_KEYS = [
   STAY,
-  // 1: front & rear pairs scissor-cross, hold, flow back
-  [{ b: 0, f: HOME }, { b: 7, f: SWAP_FRONT_REAR }, { b: 9, f: SWAP_FRONT_REAR }, { b: 16, f: HOME }],
+  glide(SWAP_FRONT_REAR), // 1: front & rear pairs scissor-cross
   STAY,
-  // 3: open into a compact arrow, hold, close
-  [{ b: 0, f: HOME }, { b: 7, f: ARROW }, { b: 9, f: ARROW }, { b: 16, f: HOME }],
+  glide(ARROW), // 3: compact arrow
   STAY,
-  // 5: tight diagonal line
-  [{ b: 0, f: HOME }, { b: 7, f: ECH_L }, { b: 9, f: ECH_L }, { b: 16, f: HOME }],
+  glide(SOUL_TRAIN), // 5: Soul Train line (columns + aisle)
   STAY,
-  // 7 (finale): everyone mirrors across the lane and back
-  [{ b: 0, f: HOME }, { b: 7, f: MIRROR_HOME }, { b: 9, f: MIRROR_HOME }, { b: 16, f: HOME }],
+  glide(MIRROR_HOME), // 7 (finale): everyone mirrors across the lane
 ];
 
 const smoother = (t) => {
