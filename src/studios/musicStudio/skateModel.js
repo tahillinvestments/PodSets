@@ -11,11 +11,13 @@ export function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
   const laceMat = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.80 });
   const cushionMat = new THREE.MeshStandardMaterial({ color: 0x15171d, roughness: 0.70 });
   const linerMat = new THREE.MeshStandardMaterial({ color: 0x20222a, roughness: 0.9 });
+  const boot = new THREE.Group();
+  let cur = boot;
   const mk = (geo, mat, x, y, z, shadow) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     if (shadow) m.castShadow = true;
-    skate.add(m);
+    cur.add(m);
     return m;
   };
 
@@ -33,7 +35,7 @@ export function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
   P.quadraticCurveTo(-0.090, -0.020, -0.086, -0.062); // heel counter
   P.lineTo(-0.082, -0.098);
   const upperGeo = new THREE.ExtrudeGeometry(P, {
-    depth: 0.060, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.020, bevelSegments: 4, curveSegments: 10,
+    depth: 0.030, bevelEnabled: true, bevelThickness: 0.030, bevelSize: 0.026, bevelSegments: 8, curveSegments: 16,
   });
   upperGeo.rotateY(-Math.PI / 2);     // extrude axis -> x, profile z stays forward
   upperGeo.translate(0, 0, 0);
@@ -80,11 +82,15 @@ export function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
   }
 
   // Sole slab + raised heel block
-  mk(new THREE.BoxGeometry(0.116, 0.013, 0.282), soleMat, 0, -0.1045, 0.050, false);
-  mk(new THREE.BoxGeometry(0.108, 0.020, 0.070), soleMat, 0, -0.092, -0.056, false);
+  const soleG = new THREE.CapsuleGeometry(0.052, 0.17, 6, 16); soleG.rotateX(Math.PI / 2); const sl = mk(soleG, soleMat, 0, -0.1045, 0.044, false); sl.scale.set(1.0, 0.16, 1.0);
+
+  cur = skate;
+  boot.scale.setScalar(0.9);
+  boot.position.set(0, -0.01, 0.003);
+  skate.add(boot);
 
   // Aluminium chassis plate, riser pads, trucks, kingpins and cushions
-  mk(new THREE.BoxGeometry(0.086, 0.010, 0.250), plateMat, 0, -0.1155, 0.046, false);
+  const plG = new THREE.CapsuleGeometry(0.038, 0.17, 4, 12); plG.rotateX(Math.PI / 2); const pl = mk(plG, plateMat, 0, -0.1155, 0.046, false); pl.scale.set(1.0, 0.14, 1.0);
   const wheelGeo = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.032, 18);
   wheelGeo.rotateZ(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(WHEEL_RADIUS * 0.58, WHEEL_RADIUS * 0.58, 0.034, 14);
@@ -113,14 +119,11 @@ export function buildQuadSkateMesh(bootMat, accentMat, wheelRimMat, soleMat) {
     }
   }
 
-  // Adjustable toe stops (rubber stem + stopper)
-  for (const sx of [-1, 1]) {
-    const stem = mk(new THREE.CylinderGeometry(0.0045, 0.0045, 0.040, 6), truckMat, sx * 0.028, -0.1265, 0.176, false);
-    stem.rotation.x = 0.55;
-    const stop = mk(new THREE.CylinderGeometry(0.014, 0.012, 0.026, 12), soleMat, sx * 0.028, -0.1435, 0.200, false);
-    stop.rotation.x = 0.20;
-  }
-
+  // Single centred toe stop (threaded stem + rubber stopper)
+  const stem = mk(new THREE.CylinderGeometry(0.0055, 0.0055, 0.046, 8), truckMat, 0, -0.1255, 0.178, false);
+  stem.rotation.x = 0.55;
+  const stop = mk(new THREE.CylinderGeometry(0.019, 0.016, 0.030, 14), soleMat, 0, -0.1450, 0.202, false);
+  stop.rotation.x = 0.20;
   return { group: skate, wheels };
 }
 
