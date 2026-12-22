@@ -1640,7 +1640,6 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
   // JAM-SKATE MOVE LAYER (cues from Chicago JB / Soul Train rink reference clips)
   // Style lives in knees, hips and arms; the path stays clean.
   // ---------------------------------------------------------------------------
-  let carveLean = 0;
   if (isCrew && activeWeight > 0.05) {
     const L = THREE.MathUtils.lerp;
     const bump = (x, c, w) => Math.max(0, 1 - Math.abs(x - c) / w);
@@ -1705,25 +1704,6 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
         p[hiSh + 'ElX'] = L(p[hiSh + 'ElX'], -1.10, hi * 0.7);
         p[loSh + 'ShX'] = L(p[loSh + 'ShX'], 0.10, hi * 0.6);
         p[loSh + 'ElX'] = L(p[loSh + 'ElX'], -0.35, hi * 0.6);
-      }
-    }
-
-    // 5: EDGE-CARVE TRAIN. Whole line leans 20-30 deg onto deep edges, recovers, and
-    // carves the other way, one full lean pair every two beats (while the columns aren't holding).
-    if (routineIdx === 5) {
-      const e = Math.min(1, (1 - smoothstep(2.5, 4, rb)) + smoothstep(12.5, 14, rb)) * fwdW;
-      if (e > 0.01) {
-        const c = Math.sin(phase * 0.5);
-        carveLean = -0.40 * c * e;                // bank of the body toward the edge
-        p.lFootZ += 0.22 * c * e;                 // skates roll onto the same edge
-        p.rFootZ += 0.22 * c * e;
-        p.pelvisRotZ += c * 0.08 * e;
-        p.spineRotZ -= c * 0.05 * e;
-        p.lHipZ += Math.max(0, c) * 0.08 * e;
-        p.rHipZ -= Math.max(0, -c) * 0.08 * e;
-        drop += (0.014 + 0.012 * Math.abs(c)) * e;
-        p.lShZ += c * 0.14 * e;                   // loose arms swing with the tilt
-        p.rShZ += c * 0.14 * e;
       }
     }
 
@@ -1833,7 +1813,7 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
 
   // Inward curve bank (ALWAYS leans toward rink center forward OR backward)
   const leanMag = Math.min(0.24, sk.speed * sk.speed * sk.curvature * 0.115);
-  p.leanRoll = -leanMag * Math.cos(sk.spinYaw) + carveLean;
+  p.leanRoll = -leanMag * Math.cos(sk.spinYaw);
 
   if (sk.motionState === 'coasting') {
     p.spineRotX = THREE.MathUtils.lerp(p.spineRotX, 0.09, 0.35);
