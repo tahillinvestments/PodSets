@@ -85,6 +85,12 @@ const CAMERA_PRESETS = {
     target: [0.15, 0.95, -0.15],
     fov: 54,
   },
+  fpv: {
+    label: '1st Person',
+    pos: [0.0, 1.62, 0.0],
+    target: [0.0, 1.56, -2.0],
+    fov: 68,
+  },
   cinematic: {
     label: 'Cinematic',
     pos: [1.85, 1.48, 2.35],
@@ -357,6 +363,61 @@ function init() {
   let followYaw = character.getRotationY();
   let walkingBackward = false;
   const prevFollowCharPos = character.getPosition().clone();
+  let fpvYaw = character.getRotationY();
+  let fpvPitch = -0.04;
+  let prevNonFpvCamKey = 'follow';
+  const fpvHeadScratch = new THREE.Vector3();
+  const fpvPosScratch = new THREE.Vector3();
+  const fpvLookScratch = new THREE.Vector3();
+  const fpvDrag = { active: false, pointerId: null, x: 0, y: 0 };
+
+  function getFpvFov() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (aspect < 0.85) return 76;
+    if (aspect < 1.15 || window.innerWidth <= 900) return 72;
+    return 68;
+  }
+
+  function getFpvPose() {
+    const p = character.getPosition();
+    let eyeY = p.y + 1.62;
+    if (typeof character.getHeadWorldPosition === 'function') {
+      character.getHeadWorldPosition(fpvHeadScratch);
+      if (Number.isFinite(fpvHeadScratch.y) && fpvHeadScratch.y > 0.35 && fpvHeadScratch.y < 2.6) {
+        eyeY = fpvHeadScratch.y + 0.03;
+      }
+    }
+    const cp = Math.cos(fpvPitch);
+    const lx = Math.sin(fpvYaw) * cp;
+    const ly = Math.sin(fpvPitch);
+    const lz = Math.cos(fpvYaw) * cp;
+    fpvPosScratch.set(
+      p.x + Math.sin(fpvYaw) * 0.06,
+      eyeY,
+      p.z + Math.cos(fpvYaw) * 0.06
+    );
+    fpvLookScratch.set(
+      fpvPosScratch.x + lx * 2.0,
+      fpvPosScratch.y + ly * 2.0,
+      fpvPosScratch.z + lz * 2.0
+    );
+    return { pos: fpvPosScratch, target: fpvLookScratch, fov: getFpvFov() };
+  }
+
+  function applyFpvCamera(blend = 1.0) {
+    const pose = getFpvPose();
+    if (blend >= 0.999) {
+      camera.position.copy(pose.pos);
+    } else {
+      camera.position.lerp(pose.pos, blend);
+    }
+    controls.target.copy(pose.target);
+    camera.lookAt(pose.target);
+    if (Math.abs(camera.fov - pose.fov) > 0.05) {
+      camera.fov = blend >= 0.999 ? pose.fov : THREE.MathUtils.lerp(camera.fov, pose.fov, Math.min(1, blend));
+      camera.updateProjectionMatrix();
+    }
+  }
 
   function clampCamera() {
     // Camera may enter the A&R suite only while its door is open, and HV Lab south of z = 4.1
@@ -1026,6 +1087,8 @@ function init() {
       controlsTarget: controls.target.clone(),
       prevFollowYaw: followYaw,
       prevFollowOrbitFree: followOrbitFree,
+      prevFpvYaw: fpvYaw,
+      prevFpvPitch: fpvPitch,
       explicitOverrideKey: null,
     };
   }
@@ -1040,10 +1103,11 @@ function init() {
     camera.up.set(0, 1, 0);
     camera.far = 140;
     renderer.toneMappingExposure = snap.prevExposure;
-    controls.enabled = true;
     state.shadowRefreshUntil = performance.now() * 0.001 + 1.5;
 
     if (snap.explicitOverrideKey) {
+      controls.enabled = true;
+      if (typeof character.setVisible === 'function') character.setVisible(true);
       setCamera(snap.explicitOverrideKey);
       return;
     }
@@ -1051,17 +1115,27 @@ function init() {
     state.cameraKey = snap.prevCamKey || 'wide';
     followYaw = snap.prevFollowYaw;
     followOrbitFree = snap.prevFollowOrbitFree;
-    camera.position.copy(snap.camPos);
-    controls.target.copy(snap.controlsTarget);
-    camera.fov = snap.camFov;
-    camera.quaternion.copy(snap.camQuat);
-    camera.updateProjectionMatrix();
-    prevFollowCharPos.copy(character.getPosition());
-    controls.update();
-    // Re-apply exact orientation in case OrbitControls damping nudged anything
-    camera.position.copy(snap.camPos);
-    controls.target.copy(snap.controlsTarget);
-    camera.quaternion.copy(snap.camQuat);
+    if (typeof snap.prevFpvYaw === 'number') fpvYaw = snap.prevFpvYaw;
+    if (typeof snap.prevFpvPitch === 'number') fpvPitch = snap.prevFpvPitch;
+    if (state.cameraKey === 'fpv') {
+      controls.enabled = false;
+      if (typeof character.setVisible === 'function') character.setVisible(false);
+      applyFpvCamera(1.0);
+    } else {
+      controls.enabled = true;
+      if (typeof character.setVisible === 'function') character.setVisible(true);
+      camera.position.copy(snap.camPos);
+      controls.target.copy(snap.controlsTarget);
+      camera.fov = snap.camFov;
+      camera.quaternion.copy(snap.camQuat);
+      camera.updateProjectionMatrix();
+      prevFollowCharPos.copy(character.getPosition());
+      controls.update();
+      // Re-apply exact orientation in case OrbitControls damping nudged anything
+      camera.position.copy(snap.camPos);
+      controls.target.copy(snap.controlsTarget);
+      camera.quaternion.copy(snap.camQuat);
+    }
     syncHUD();
   }
 
@@ -1081,6 +1155,7 @@ function init() {
     state.cameraKey = 'ride';
     transition.active = false;
     controls.enabled = false;
+    if (typeof character.setVisible === 'function') character.setVisible(true);
     keysDown.clear();
     resetJoystick();
     if (renderPass) renderPass.scene = rideScene.scene;
@@ -1144,6 +1219,7 @@ function init() {
     state.cameraKey = 'skate';
     transition.active = false;
     controls.enabled = false;
+    if (typeof character.setVisible === 'function') character.setVisible(true);
     keysDown.clear();
     resetJoystick();
     if (renderPass) renderPass.scene = skateScene.scene;
@@ -1212,11 +1288,46 @@ function init() {
       exitSkateMode();
       return;
     }
+    const wasFpv = state.cameraKey === 'fpv';
+    if (wasFpv && key !== 'fpv') {
+      controls.enabled = true;
+      if (typeof character.setVisible === 'function') character.setVisible(true);
+      fpvDrag.active = false;
+      fpvDrag.pointerId = null;
+    } else if (key !== 'fpv' && key !== 'ride' && key !== 'skate') {
+      prevNonFpvCamKey = key;
+    }
     state.cameraKey = key;
 
     let destPos = new THREE.Vector3(...preset.pos);
     let destTarget = new THREE.Vector3(...preset.target);
     let destFov = preset.fov;
+    if (key === 'fpv') {
+      controls.enabled = false;
+      if (typeof character.setVisible === 'function') character.setVisible(false);
+      fpvYaw = character.getRotationY();
+      fpvPitch = -0.04;
+      const pose = getFpvPose();
+      destPos = pose.pos.clone();
+      destTarget = pose.target.clone();
+      destFov = pose.fov;
+      if (slowMode || wasFpv) {
+        transition.active = false;
+        applyFpvCamera(1.0);
+        requestRender({ forceScreens: true });
+      } else {
+        transition.active = true;
+        transition.progress = 0;
+        transition.fromPos.copy(camera.position);
+        transition.toPos.copy(destPos);
+        transition.fromTarget.copy(controls.target);
+        transition.toTarget.copy(destTarget);
+        transition.fromFov = camera.fov;
+        transition.toFov = destFov;
+      }
+      syncHUD();
+      return;
+    }
     if (key === 'cinematic') {
       cinematic.moodElapsed = 0;
       advanceCinematicShot({ immediate: false });
@@ -1271,6 +1382,8 @@ function init() {
     );
     const destTarget = new THREE.Vector3(p.x, p.y + targetHeight, p.z);
     state.cameraKey = 'follow';
+    controls.enabled = true;
+    if (typeof character.setVisible === 'function') character.setVisible(true);
     followOrbitFree = false;
     prevFollowCharPos.copy(character.getPosition());
 
@@ -1443,7 +1556,48 @@ function init() {
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
     pointerDownPos = { x: e.clientX, y: e.clientY };
+    if (state.cameraKey === 'fpv' && !rideState.active && !skateState.active) {
+      fpvDrag.active = true;
+      fpvDrag.pointerId = e.pointerId;
+      fpvDrag.x = e.clientX;
+      fpvDrag.y = e.clientY;
+      transition.active = false;
+      state.userInteracting = true;
+      state.lastUserAction = performance.now() * 0.001;
+    }
   });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!fpvDrag.active || e.pointerId !== fpvDrag.pointerId) return;
+    if (state.cameraKey !== 'fpv' || rideState.active || skateState.active) {
+      fpvDrag.active = false;
+      fpvDrag.pointerId = null;
+      return;
+    }
+    const dx = e.clientX - fpvDrag.x;
+    const dy = e.clientY - fpvDrag.y;
+    fpvDrag.x = e.clientX;
+    fpvDrag.y = e.clientY;
+    const sens = 0.0046;
+    fpvYaw -= dx * sens;
+    fpvPitch = THREE.MathUtils.clamp(fpvPitch - dy * sens, -1.12, 1.12);
+    state.lastUserAction = performance.now() * 0.001;
+    if (slowMode) {
+      applyFpvCamera(1.0);
+      requestRender();
+    }
+  });
+
+  function endFpvDrag(e) {
+    if (!fpvDrag.active) return;
+    if (e && fpvDrag.pointerId !== null && e.pointerId !== fpvDrag.pointerId) return;
+    fpvDrag.active = false;
+    fpvDrag.pointerId = null;
+    state.userInteracting = false;
+    state.lastUserAction = performance.now() * 0.001;
+  }
+  window.addEventListener('pointerup', endFpvDrag);
+  window.addEventListener('pointercancel', endFpvDrag);
 
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!pointerDownPos) return;
@@ -3645,8 +3799,10 @@ function init() {
       }
       return;
     }
-    if (e.key >= '1' && e.key <= String(keys.length)) {
+    if (e.key >= '1' && e.key <= String(Math.min(9, keys.length))) {
       setCamera(keys[Number(e.key) - 1]);
+    } else if (lower === 'v') {
+      setCamera(state.cameraKey === 'fpv' ? (prevNonFpvCamKey || 'follow') : 'fpv');
     } else if (lower === 'c') {
       setCamera('cinematic');
     } else if (lower === 'h') {
@@ -4040,8 +4196,9 @@ function init() {
       wasKeyWalking = true;
       character.moveByDirection(mx, mz, dt);
       if (
-        (wasSeatedOrPerforming && state.cameraKey !== 'follow') ||
-        (startingKeyWalk && (state.cameraKey !== 'follow' || followOrbitFree))
+        state.cameraKey !== 'fpv' &&
+        ((wasSeatedOrPerforming && state.cameraKey !== 'follow') ||
+          (startingKeyWalk && (state.cameraKey !== 'follow' || followOrbitFree)))
       ) {
         setCamera('follow');
       }
@@ -4061,6 +4218,8 @@ function init() {
     camera.aspect = w / h;
     if (state.cameraKey === 'follow' && !transition.active) {
       camera.fov = getFollowMetrics().fov;
+    } else if (state.cameraKey === 'fpv' && !transition.active) {
+      camera.fov = getFpvFov();
     }
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
@@ -4089,6 +4248,7 @@ function init() {
       requestRender({ refreshShadows: true });
     },
     focusCharacter,
+    toggleFirstPerson: () => setCamera(state.cameraKey === 'fpv' ? (prevNonFpvCamKey || 'follow') : 'fpv'),
     activateConsole,
     deactivateConsole,
     setMusicSource: (src) => {
@@ -4255,6 +4415,8 @@ function init() {
         camera.updateProjectionMatrix();
       }
       if (t >= 1) transition.active = false;
+    } else if (state.cameraKey === 'fpv') {
+      applyFpvCamera(Math.min(1, dt * 14));
     } else if (state.cameraKey === 'follow' && !state.userInteracting) {
       if (followOrbitFree) {
         const curPos = character.getPosition();
@@ -4310,7 +4472,9 @@ function init() {
     }
     prevFollowCharPos.copy(character.getPosition());
 
-    controls.update();
+    if (state.cameraKey !== 'fpv') {
+      controls.update();
+    }
     clampCamera();
 
     const telemetry = stepWorld(dt, now);

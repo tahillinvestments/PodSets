@@ -5476,6 +5476,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       charState.rideHeadVisible = Boolean(visible);
       applyHeadVisibility();
     },
+    setVisible: (visible) => {
+      root.visible = Boolean(visible);
+    },
     isRideActive: () => charState.rideActive,
     setSkateMode: (active) => {
       const next = Boolean(active);

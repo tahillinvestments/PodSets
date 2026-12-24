@@ -16,7 +16,7 @@ const STUDIOS = [
     statusBtnId: 'btn-rec',
     statusLabel: 'RECORDING',
     statusTitle: 'Toggle RECORDING status [Space]',
-    hintText: 'WASD / Click floor to walk · E Console · P Play/Pause · [ ] Prev/Next · 1–8 Cams',
+    hintText: 'WASD / Click floor to walk · V 1st Person · E Console · P Play/Pause · [ ] Prev/Next · 1–9 Cams',
     accent: '#38d9f5',
     description:
       'Urban masculine minimalist music studio with selectable 3D producer avatars (HV & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
@@ -29,6 +29,7 @@ const STUDIOS = [
       { key: 'gear', label: 'Rack & Gear' },
       { key: 'overview', label: 'Overview' },
       { key: 'follow', label: 'Follow' },
+      { key: 'fpv', label: '1st Person' },
       { key: 'cinematic', label: 'Cinematic' },
       { key: 'ar', label: 'A&R Room' },
       { key: 'hvlab', label: 'HV Lab' },
