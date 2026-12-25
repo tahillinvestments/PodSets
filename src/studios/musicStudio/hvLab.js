@@ -940,7 +940,11 @@ export function createHvLab(textures) {
   let lastScreenDraw = -1;
   let wasPlayingScreens = false;
 
-  function update(time, { dt = 0.016, telemetry = null, characterInHvLab = false, characterSeatedAtHvDesk = false } = {}) {
+  function update(time, { dt = 0.016, telemetry = null, characterInHvLab = false, characterSeatedAtHvDesk = false, lightsActive = true } = {}) {
+    if (mainLight.visible !== lightsActive) {
+      mainLight.visible = lightsActive;
+      warmFill.visible = lightsActive;
+    }
     const playing = Boolean(telemetry && telemetry.activated && telemetry.playing);
     const beat = playing ? telemetry.beatPulse || 0 : 0;
     const step = playing ? telemetry.stepIndex || 0 : 0;

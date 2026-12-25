@@ -16,7 +16,7 @@ const STUDIOS = [
     statusBtnId: 'btn-rec',
     statusLabel: 'RECORDING',
     statusTitle: 'Toggle RECORDING status [Space]',
-    hintText: 'WASD / Click floor to walk · V 1st Person · E Console · P Play/Pause · [ ] Prev/Next · 1–9 Cams',
+    hintText: 'WASD / Click floor to walk · E Console · P Play/Pause · [ ] Prev/Next · 1–8 Cams',
     accent: '#38d9f5',
     description:
       'Urban masculine minimalist music studio with selectable 3D producer avatars (HV & AC), animated digital LEDs, 24-ch real-music reactive mixing console & outboard racks (You-Mix Beats & HV Catalog), cozy lounge, and glass recording booth.',
@@ -29,7 +29,6 @@ const STUDIOS = [
       { key: 'gear', label: 'Rack & Gear' },
       { key: 'overview', label: 'Overview' },
       { key: 'follow', label: 'Follow' },
-      { key: 'fpv', label: '1st Person' },
       { key: 'cinematic', label: 'Cinematic' },
       { key: 'ar', label: 'A&R Room' },
       { key: 'hvlab', label: 'HV Lab' },
@@ -2694,6 +2693,13 @@ function renderStudioHtml(studio, bundledJs) {
       <div class="dock-group">
         <button id="btn-haze" class="pill-btn active" type="button">Haze</button>
         <button id="btn-drift" class="pill-btn active" type="button">Drift</button>
+      </div>
+      <div class="dock-sep"></div>
+      <div class="dock-group" role="group" aria-label="Graphics quality">
+        <span class="dock-label">GFX</span>
+        <button class="pill-btn" type="button" data-quality="performance" title="Performance mode: 1x DPR max, shadows &amp; bloom off">Perf</button>
+        <button class="pill-btn" type="button" data-quality="balanced" title="Balanced mode: adaptive DPR, shadows &amp; bloom on">Bal</button>
+        <button class="pill-btn" type="button" data-quality="high" title="High mode: max crispness with adaptive DPR">High</button>
       </div>
     </nav>
   </div>

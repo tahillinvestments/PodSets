@@ -85,12 +85,6 @@ const CAMERA_PRESETS = {
     target: [0.15, 0.95, -0.15],
     fov: 54,
   },
-  fpv: {
-    label: '1st Person',
-    pos: [0.0, 1.62, 0.0],
-    target: [0.0, 1.56, -2.0],
-    fov: 68,
-  },
   cinematic: {
     label: 'Cinematic',
     pos: [1.85, 1.48, 2.35],
@@ -165,12 +159,38 @@ function init() {
     document.body.classList.add('perf-lite');
   }
 
-  renderer.setPixelRatio(slowMode ? 0.75 : Math.min(window.devicePixelRatio || 1, 2));
+  const isCoarsePointer =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const QUALITY_KEY = 'studio05_quality';
+  function getSavedQuality() {
+    try {
+      const v = localStorage.getItem(QUALITY_KEY);
+      if (v === 'performance' || v === 'balanced' || v === 'high') return v;
+    } catch (_) {}
+    return isCoarsePointer ? 'balanced' : 'high';
+  }
+  function qualityDprBounds(q) {
+    if (slowMode) return { min: 0.75, max: 0.75 };
+    if (q === 'performance') return { min: 0.85, max: 1.0 };
+    if (q === 'balanced') return { min: isCoarsePointer ? 0.85 : 1.0, max: isCoarsePointer ? 1.5 : 1.75 };
+    return { min: isCoarsePointer ? 0.9 : 1.0, max: isCoarsePointer ? 1.75 : 2.0 };
+  }
+  let currentQuality = getSavedQuality();
+  let { min: minDpr, max: maxDpr } = qualityDprBounds(currentQuality);
+  let currentDpr = slowMode ? 0.75 : Math.min(window.devicePixelRatio || 1, maxDpr);
+  if (currentQuality === 'performance') {
+    lowPowerRender = true;
+    document.body.classList.add('perf-lite');
+  }
+
+  renderer.setPixelRatio(currentDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = currentQuality !== 'performance';
   renderer.shadowMap.type = slowMode ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -260,13 +280,17 @@ function init() {
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
       type: THREE.HalfFloatType,
-      samples: isWebGL2 ? 4 : 0,
+      samples: isWebGL2 && !isCoarsePointer ? 4 : 0,
     });
     composer = new EffectComposer(renderer, rt);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
+    const bloomScale = isCoarsePointer ? 0.5 : 1.0;
     bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      new THREE.Vector2(
+        Math.max(1, Math.floor(window.innerWidth * bloomScale)),
+        Math.max(1, Math.floor(window.innerHeight * bloomScale))
+      ),
       0.28,
       0.46,
       0.82
@@ -363,61 +387,6 @@ function init() {
   let followYaw = character.getRotationY();
   let walkingBackward = false;
   const prevFollowCharPos = character.getPosition().clone();
-  let fpvYaw = character.getRotationY();
-  let fpvPitch = -0.04;
-  let prevNonFpvCamKey = 'follow';
-  const fpvHeadScratch = new THREE.Vector3();
-  const fpvPosScratch = new THREE.Vector3();
-  const fpvLookScratch = new THREE.Vector3();
-  const fpvDrag = { active: false, pointerId: null, x: 0, y: 0 };
-
-  function getFpvFov() {
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    if (aspect < 0.85) return 76;
-    if (aspect < 1.15 || window.innerWidth <= 900) return 72;
-    return 68;
-  }
-
-  function getFpvPose() {
-    const p = character.getPosition();
-    let eyeY = p.y + 1.62;
-    if (typeof character.getHeadWorldPosition === 'function') {
-      character.getHeadWorldPosition(fpvHeadScratch);
-      if (Number.isFinite(fpvHeadScratch.y) && fpvHeadScratch.y > 0.35 && fpvHeadScratch.y < 2.6) {
-        eyeY = fpvHeadScratch.y + 0.03;
-      }
-    }
-    const cp = Math.cos(fpvPitch);
-    const lx = Math.sin(fpvYaw) * cp;
-    const ly = Math.sin(fpvPitch);
-    const lz = Math.cos(fpvYaw) * cp;
-    fpvPosScratch.set(
-      p.x + Math.sin(fpvYaw) * 0.06,
-      eyeY,
-      p.z + Math.cos(fpvYaw) * 0.06
-    );
-    fpvLookScratch.set(
-      fpvPosScratch.x + lx * 2.0,
-      fpvPosScratch.y + ly * 2.0,
-      fpvPosScratch.z + lz * 2.0
-    );
-    return { pos: fpvPosScratch, target: fpvLookScratch, fov: getFpvFov() };
-  }
-
-  function applyFpvCamera(blend = 1.0) {
-    const pose = getFpvPose();
-    if (blend >= 0.999) {
-      camera.position.copy(pose.pos);
-    } else {
-      camera.position.lerp(pose.pos, blend);
-    }
-    controls.target.copy(pose.target);
-    camera.lookAt(pose.target);
-    if (Math.abs(camera.fov - pose.fov) > 0.05) {
-      camera.fov = blend >= 0.999 ? pose.fov : THREE.MathUtils.lerp(camera.fov, pose.fov, Math.min(1, blend));
-      camera.updateProjectionMatrix();
-    }
-  }
 
   function clampCamera() {
     // Camera may enter the A&R suite only while its door is open, and HV Lab south of z = 4.1
@@ -502,11 +471,14 @@ function init() {
       telemetry,
       characterSeatedAtAr: character.isSeatedAtAr(),
     });
+    const hvLightsActive =
+      inHvLabNow || state.cameraKey === 'hvlab' || camera.position.z > 3.2;
     hvLab.update(now, {
       dt,
       telemetry,
       characterInHvLab: inHvLabNow,
       characterSeatedAtHvDesk: character.isSeatedAtHvDesk(),
+      lightsActive: hvLightsActive,
     });
     consoleAndGear.update(dt, now, telemetry, {
       characterSeatedAtConsole: character.isSeatedAtConsole(),
@@ -1087,8 +1059,6 @@ function init() {
       controlsTarget: controls.target.clone(),
       prevFollowYaw: followYaw,
       prevFollowOrbitFree: followOrbitFree,
-      prevFpvYaw: fpvYaw,
-      prevFpvPitch: fpvPitch,
       explicitOverrideKey: null,
     };
   }
@@ -1103,11 +1073,10 @@ function init() {
     camera.up.set(0, 1, 0);
     camera.far = 140;
     renderer.toneMappingExposure = snap.prevExposure;
+    controls.enabled = true;
     state.shadowRefreshUntil = performance.now() * 0.001 + 1.5;
 
     if (snap.explicitOverrideKey) {
-      controls.enabled = true;
-      if (typeof character.setVisible === 'function') character.setVisible(true);
       setCamera(snap.explicitOverrideKey);
       return;
     }
@@ -1115,27 +1084,17 @@ function init() {
     state.cameraKey = snap.prevCamKey || 'wide';
     followYaw = snap.prevFollowYaw;
     followOrbitFree = snap.prevFollowOrbitFree;
-    if (typeof snap.prevFpvYaw === 'number') fpvYaw = snap.prevFpvYaw;
-    if (typeof snap.prevFpvPitch === 'number') fpvPitch = snap.prevFpvPitch;
-    if (state.cameraKey === 'fpv') {
-      controls.enabled = false;
-      if (typeof character.setVisible === 'function') character.setVisible(false);
-      applyFpvCamera(1.0);
-    } else {
-      controls.enabled = true;
-      if (typeof character.setVisible === 'function') character.setVisible(true);
-      camera.position.copy(snap.camPos);
-      controls.target.copy(snap.controlsTarget);
-      camera.fov = snap.camFov;
-      camera.quaternion.copy(snap.camQuat);
-      camera.updateProjectionMatrix();
-      prevFollowCharPos.copy(character.getPosition());
-      controls.update();
-      // Re-apply exact orientation in case OrbitControls damping nudged anything
-      camera.position.copy(snap.camPos);
-      controls.target.copy(snap.controlsTarget);
-      camera.quaternion.copy(snap.camQuat);
-    }
+    camera.position.copy(snap.camPos);
+    controls.target.copy(snap.controlsTarget);
+    camera.fov = snap.camFov;
+    camera.quaternion.copy(snap.camQuat);
+    camera.updateProjectionMatrix();
+    prevFollowCharPos.copy(character.getPosition());
+    controls.update();
+    // Re-apply exact orientation in case OrbitControls damping nudged anything
+    camera.position.copy(snap.camPos);
+    controls.target.copy(snap.controlsTarget);
+    camera.quaternion.copy(snap.camQuat);
     syncHUD();
   }
 
@@ -1155,7 +1114,6 @@ function init() {
     state.cameraKey = 'ride';
     transition.active = false;
     controls.enabled = false;
-    if (typeof character.setVisible === 'function') character.setVisible(true);
     keysDown.clear();
     resetJoystick();
     if (renderPass) renderPass.scene = rideScene.scene;
@@ -1219,7 +1177,6 @@ function init() {
     state.cameraKey = 'skate';
     transition.active = false;
     controls.enabled = false;
-    if (typeof character.setVisible === 'function') character.setVisible(true);
     keysDown.clear();
     resetJoystick();
     if (renderPass) renderPass.scene = skateScene.scene;
@@ -1288,46 +1245,11 @@ function init() {
       exitSkateMode();
       return;
     }
-    const wasFpv = state.cameraKey === 'fpv';
-    if (wasFpv && key !== 'fpv') {
-      controls.enabled = true;
-      if (typeof character.setVisible === 'function') character.setVisible(true);
-      fpvDrag.active = false;
-      fpvDrag.pointerId = null;
-    } else if (key !== 'fpv' && key !== 'ride' && key !== 'skate') {
-      prevNonFpvCamKey = key;
-    }
     state.cameraKey = key;
 
     let destPos = new THREE.Vector3(...preset.pos);
     let destTarget = new THREE.Vector3(...preset.target);
     let destFov = preset.fov;
-    if (key === 'fpv') {
-      controls.enabled = false;
-      if (typeof character.setVisible === 'function') character.setVisible(false);
-      fpvYaw = character.getRotationY();
-      fpvPitch = -0.04;
-      const pose = getFpvPose();
-      destPos = pose.pos.clone();
-      destTarget = pose.target.clone();
-      destFov = pose.fov;
-      if (slowMode || wasFpv) {
-        transition.active = false;
-        applyFpvCamera(1.0);
-        requestRender({ forceScreens: true });
-      } else {
-        transition.active = true;
-        transition.progress = 0;
-        transition.fromPos.copy(camera.position);
-        transition.toPos.copy(destPos);
-        transition.fromTarget.copy(controls.target);
-        transition.toTarget.copy(destTarget);
-        transition.fromFov = camera.fov;
-        transition.toFov = destFov;
-      }
-      syncHUD();
-      return;
-    }
     if (key === 'cinematic') {
       cinematic.moodElapsed = 0;
       advanceCinematicShot({ immediate: false });
@@ -1382,8 +1304,6 @@ function init() {
     );
     const destTarget = new THREE.Vector3(p.x, p.y + targetHeight, p.z);
     state.cameraKey = 'follow';
-    controls.enabled = true;
-    if (typeof character.setVisible === 'function') character.setVisible(true);
     followOrbitFree = false;
     prevFollowCharPos.copy(character.getPosition());
 
@@ -1556,48 +1476,7 @@ function init() {
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
     pointerDownPos = { x: e.clientX, y: e.clientY };
-    if (state.cameraKey === 'fpv' && !rideState.active && !skateState.active) {
-      fpvDrag.active = true;
-      fpvDrag.pointerId = e.pointerId;
-      fpvDrag.x = e.clientX;
-      fpvDrag.y = e.clientY;
-      transition.active = false;
-      state.userInteracting = true;
-      state.lastUserAction = performance.now() * 0.001;
-    }
   });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!fpvDrag.active || e.pointerId !== fpvDrag.pointerId) return;
-    if (state.cameraKey !== 'fpv' || rideState.active || skateState.active) {
-      fpvDrag.active = false;
-      fpvDrag.pointerId = null;
-      return;
-    }
-    const dx = e.clientX - fpvDrag.x;
-    const dy = e.clientY - fpvDrag.y;
-    fpvDrag.x = e.clientX;
-    fpvDrag.y = e.clientY;
-    const sens = 0.0046;
-    fpvYaw -= dx * sens;
-    fpvPitch = THREE.MathUtils.clamp(fpvPitch - dy * sens, -1.12, 1.12);
-    state.lastUserAction = performance.now() * 0.001;
-    if (slowMode) {
-      applyFpvCamera(1.0);
-      requestRender();
-    }
-  });
-
-  function endFpvDrag(e) {
-    if (!fpvDrag.active) return;
-    if (e && fpvDrag.pointerId !== null && e.pointerId !== fpvDrag.pointerId) return;
-    fpvDrag.active = false;
-    fpvDrag.pointerId = null;
-    state.userInteracting = false;
-    state.lastUserAction = performance.now() * 0.001;
-  }
-  window.addEventListener('pointerup', endFpvDrag);
-  window.addEventListener('pointercancel', endFpvDrag);
 
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!pointerDownPos) return;
@@ -1654,6 +1533,7 @@ function init() {
   // Wire Standard HUD Controls
   const camButtons = document.querySelectorAll('[data-cam]');
   const moodButtons = document.querySelectorAll('[data-mood]');
+  const qualityButtons = document.querySelectorAll('[data-quality]');
   const btnRec = document.getElementById('btn-rec');
   const btnHaze = document.getElementById('btn-haze');
   const btnDrift = document.getElementById('btn-drift');
@@ -1996,6 +1876,7 @@ function init() {
     btnRec.querySelector('.onair-text').textContent = state.isRecording ? 'RECORDING' : 'STANDBY';
     btnHaze.classList.toggle('active', state.haze);
     btnDrift.classList.toggle('active', state.drift);
+    qualityButtons.forEach((b) => b.classList.toggle('active', b.dataset.quality === currentQuality));
     if (compactCam && compactCam.value !== state.cameraKey) compactCam.value = state.cameraKey;
     if (compactMood && compactMood.value !== state.moodKey) compactMood.value = state.moodKey;
     const isCinema = state.cameraKey === 'cinematic';
@@ -3023,9 +2904,40 @@ function init() {
     updateBoothLiveMeter(vocalBooth.getVocalTelemetry());
   }
 
+  function setQuality(q) {
+    if (q !== 'performance' && q !== 'balanced' && q !== 'high') return;
+    currentQuality = q;
+    try { localStorage.setItem(QUALITY_KEY, q); } catch (_) {}
+    const bounds = qualityDprBounds(q);
+    minDpr = bounds.min;
+    maxDpr = bounds.max;
+    const isPerf = q === 'performance';
+    lowPowerRender = isPerf;
+    document.body.classList.toggle('perf-lite', isPerf || slowMode);
+    renderer.shadowMap.enabled = !isPerf;
+    if (!isPerf) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+    controls.enableDamping = !slowMode && !isPerf;
+    currentDpr = slowMode ? 0.75 : Math.min(window.devicePixelRatio || 1, maxDpr);
+    renderer.setPixelRatio(currentDpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (composer && !slowMode && !lowPowerRender) {
+      const bloomScale = isCoarsePointer ? 0.5 : 1.0;
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(window.innerWidth * bloomScale)),
+        Math.max(1, Math.floor(window.innerHeight * bloomScale))
+      );
+    }
+    syncHUD();
+    requestRender();
+  }
+
   // Event bindings
   camButtons.forEach((b) => b.addEventListener('click', () => setCamera(b.dataset.cam)));
   moodButtons.forEach((b) => b.addEventListener('click', () => setMood(b.dataset.mood)));
+  qualityButtons.forEach((b) => b.addEventListener('click', () => setQuality(b.dataset.quality)));
   btnRec.addEventListener('click', () => setRecording(!state.isRecording));
   btnHaze.addEventListener('click', () => setHaze(!state.haze));
   btnDrift.addEventListener('click', () => setDrift(!state.drift));
@@ -3799,10 +3711,8 @@ function init() {
       }
       return;
     }
-    if (e.key >= '1' && e.key <= String(Math.min(9, keys.length))) {
+    if (e.key >= '1' && e.key <= String(keys.length)) {
       setCamera(keys[Number(e.key) - 1]);
-    } else if (lower === 'v') {
-      setCamera(state.cameraKey === 'fpv' ? (prevNonFpvCamKey || 'follow') : 'fpv');
     } else if (lower === 'c') {
       setCamera('cinematic');
     } else if (lower === 'h') {
@@ -4196,9 +4106,8 @@ function init() {
       wasKeyWalking = true;
       character.moveByDirection(mx, mz, dt);
       if (
-        state.cameraKey !== 'fpv' &&
-        ((wasSeatedOrPerforming && state.cameraKey !== 'follow') ||
-          (startingKeyWalk && (state.cameraKey !== 'follow' || followOrbitFree)))
+        (wasSeatedOrPerforming && state.cameraKey !== 'follow') ||
+        (startingKeyWalk && (state.cameraKey !== 'follow' || followOrbitFree))
       ) {
         setCamera('follow');
       }
@@ -4218,14 +4127,17 @@ function init() {
     camera.aspect = w / h;
     if (state.cameraKey === 'follow' && !transition.active) {
       camera.fov = getFollowMetrics().fov;
-    } else if (state.cameraKey === 'fpv' && !transition.active) {
-      camera.fov = getFpvFov();
     }
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(currentDpr);
     renderer.setSize(w, h);
     if (composer && !slowMode && !lowPowerRender) {
+      const bloomScale = isCoarsePointer ? 0.5 : 1.0;
       composer.setSize(w, h);
-      bloomPass.resolution.set(w, h);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(w * bloomScale)),
+        Math.max(1, Math.floor(h * bloomScale))
+      );
     }
     requestRender();
   }
@@ -4237,6 +4149,7 @@ function init() {
     setRecording,
     setHaze,
     setDrift,
+    setQuality,
     toggleUI,
     setCharacter: setActiveCharacter,
     getCharacterId: () => character.getCharacterId(),
@@ -4248,7 +4161,6 @@ function init() {
       requestRender({ refreshShadows: true });
     },
     focusCharacter,
-    toggleFirstPerson: () => setCamera(state.cameraKey === 'fpv' ? (prevNonFpvCamKey || 'follow') : 'fpv'),
     activateConsole,
     deactivateConsole,
     setMusicSource: (src) => {
@@ -4321,25 +4233,75 @@ function init() {
   let prevRafStart = 0;
   let slowFrames = 0;
   let lastUiProgressSync = 0;
+  let rafId = 0;
+  let avgFrameMs = 16.6;
+  let lastDprAdjust = 0;
 
-  function animate() {
-    if (slowMode) return;
+  function applyDynamicDpr(nextDpr) {
+    const clamped = Math.max(minDpr, Math.min(maxDpr, Math.round(nextDpr * 20) / 20));
+    if (Math.abs(clamped - currentDpr) < 0.04) return;
+    currentDpr = clamped;
+    renderer.setPixelRatio(currentDpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (composer && !lowPowerRender) {
+      const bloomScale = isCoarsePointer ? 0.5 : 1.0;
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(window.innerWidth * bloomScale)),
+        Math.max(1, Math.floor(window.innerHeight * bloomScale))
+      );
+    }
+  }
+
+  function scheduleNextFrame() {
+    if (slowMode || document.hidden || rafId) return;
+    rafId = requestAnimationFrame(animate);
+  }
+
+  document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       prevRafStart = 0;
       slowFrames = 0;
-      requestAnimationFrame(animate);
+    } else if (!slowMode) {
+      lastTime = performance.now() * 0.001;
+      scheduleNextFrame();
+    }
+  });
+
+  function animate() {
+    rafId = 0;
+    if (slowMode || document.hidden) {
+      prevRafStart = 0;
+      slowFrames = 0;
       return;
     }
 
     const t0 = performance.now();
     if (prevRafStart > 0 && t0 - initStartMs > 2500) {
       const gap = t0 - prevRafStart;
+      if (gap > 4 && gap < 500) {
+        avgFrameMs = avgFrameMs * 0.92 + gap * 0.08;
+        if (t0 - lastDprAdjust > 1500) {
+          if (avgFrameMs > 24 && currentDpr > minDpr + 0.04) {
+            applyDynamicDpr(currentDpr - 0.15);
+            lastDprAdjust = t0;
+          } else if (avgFrameMs < 14.5 && currentDpr < maxDpr - 0.04) {
+            applyDynamicDpr(currentDpr + 0.1);
+            lastDprAdjust = t0;
+          }
+        }
+      }
       if (gap > 140 && gap < 1000) {
         slowFrames++;
         if (slowFrames >= 10 && !lowPowerRender) {
           lowPowerRender = true;
           document.body.classList.add('perf-lite');
-          renderer.setPixelRatio(1);
+          currentDpr = Math.min(currentDpr, 1);
+          renderer.setPixelRatio(currentDpr);
           renderer.setSize(window.innerWidth, window.innerHeight);
           controls.enableDamping = false;
           state.drift = false;
@@ -4368,7 +4330,7 @@ function init() {
       } else {
         renderer.render(rideScene.scene, camera);
       }
-      requestAnimationFrame(animate);
+      scheduleNextFrame();
       return;
     }
 
@@ -4397,7 +4359,7 @@ function init() {
       } else {
         renderer.render(skateScene.scene, camera);
       }
-      requestAnimationFrame(animate);
+      scheduleNextFrame();
       return;
     }
 
@@ -4415,8 +4377,6 @@ function init() {
         camera.updateProjectionMatrix();
       }
       if (t >= 1) transition.active = false;
-    } else if (state.cameraKey === 'fpv') {
-      applyFpvCamera(Math.min(1, dt * 14));
     } else if (state.cameraKey === 'follow' && !state.userInteracting) {
       if (followOrbitFree) {
         const curPos = character.getPosition();
@@ -4472,9 +4432,7 @@ function init() {
     }
     prevFollowCharPos.copy(character.getPosition());
 
-    if (state.cameraKey !== 'fpv') {
-      controls.update();
-    }
+    controls.update();
     clampCamera();
 
     const telemetry = stepWorld(dt, now);
@@ -4489,9 +4447,9 @@ function init() {
       renderer.render(scene, camera);
     }
     updateWorldTags();
-    requestAnimationFrame(animate);
+    scheduleNextFrame();
   }
-  requestAnimationFrame(animate);
+  scheduleNextFrame();
 }
 
 if (document.readyState === 'complete') {

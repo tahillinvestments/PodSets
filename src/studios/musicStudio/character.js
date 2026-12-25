@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { getSharedDracoLoader } from '../../scene/draco.js';
 import {
   ROOM_BOUNDS,
   CHAR_RADIUS,
@@ -3487,15 +3487,9 @@ registerCharacter({
   build: buildACRig,
 });
 
-let _sharedDracoLoader = null;
-
 async function loadGlbCharacterRig(descriptor, sharedMats) {
   const loader = new GLTFLoader();
-  if (!_sharedDracoLoader) {
-    _sharedDracoLoader = new DRACOLoader();
-    _sharedDracoLoader.setDecoderPath(descriptor.dracoDecoderPath || '/draco/');
-  }
-  loader.setDRACOLoader(_sharedDracoLoader);
+  loader.setDRACOLoader(getSharedDracoLoader(descriptor.dracoDecoderPath || '/draco/'));
 
   const gltf = await loader.loadAsync(descriptor.glbUrl);
   const group = gltf.scene;
@@ -5475,9 +5469,6 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     setHeadVisible: (visible) => {
       charState.rideHeadVisible = Boolean(visible);
       applyHeadVisibility();
-    },
-    setVisible: (visible) => {
-      root.visible = Boolean(visible);
     },
     isRideActive: () => charState.rideActive,
     setSkateMode: (active) => {

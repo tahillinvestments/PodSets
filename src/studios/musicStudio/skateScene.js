@@ -1,7 +1,7 @@
 import { sampleFormation, alignedLaneS } from './skateFormation.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { getSharedDracoLoader } from '../../scene/draco.js';
 import { buildQuadSkateMesh } from './skateModel.js';
 
 // =============================================================================
@@ -2738,9 +2738,7 @@ export function createSkateScene(renderer) {
   ];
 
   const gltfLoader = new GLTFLoader();
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
-  gltfLoader.setDRACOLoader(dracoLoader);
+  gltfLoader.setDRACOLoader(getSharedDracoLoader('./draco/'));
 
   function buildNpcShoeFreeIndex(mesh, cutHeight = 0.132) {
     const geo = mesh?.geometry;

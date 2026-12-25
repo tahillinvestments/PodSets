@@ -543,6 +543,14 @@ export function createArRoom(textures) {
     doorT = THREE.MathUtils.lerp(doorT, open ? 1 : 0, Math.min(1, dt * 3.2));
     if (Math.abs(doorT - (open ? 1 : 0)) < 0.002) doorT = open ? 1 : 0;
     leaf.position.z = doorCz - doorT * slide;
+    // Skip evaluating A&R interior lights when the sliding door is fully shut
+    const lightsOn = open || doorT > 0.01;
+    if (warm.visible !== lightsOn) {
+      warm.visible = lightsOn;
+      cool.visible = lightsOn;
+      fill.visible = lightsOn;
+      hemi.visible = lightsOn;
+    }
     const blink = open ? 1 : 0.55 + 0.45 * Math.sin(time * 4.0);
     ledMatLocked.emissiveIntensity = 1.4 + blink * 1.4;
     const beat = telemetry && telemetry.activated && telemetry.playing ? telemetry.beatPulse || 0 : 0;

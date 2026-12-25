@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { getSharedDracoLoader } from '../../scene/draco.js';
 
 // =============================================================================
 // HV-69 RIDE — 1969 Pro-Touring Muscle Coupe (Camaro-inspired restomod)
@@ -2833,10 +2833,8 @@ export function createRideScene(renderer) {
   scene.add(carObj.group);
 
   // Lazy Draco-compressed GLB upgrade (700 KB, ~54.7k tris, hollowed cabin, spinning Meshy wheels!)
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
   const gltfLoader = new GLTFLoader();
-  gltfLoader.setDRACOLoader(dracoLoader);
+  gltfLoader.setDRACOLoader(getSharedDracoLoader('./draco/'));
 
   function loadMeshyGlb() {
     gltfLoader.load(

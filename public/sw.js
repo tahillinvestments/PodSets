@@ -1,9 +1,18 @@
 // Studio service worker: makes the app installable and gives it offline shell support.
-const CACHE = 'podsets-shell-v2';
+const CACHE = 'podsets-shell-v3';
 const SHELL = [
   './', './index.html', './music_studio.html',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
 ];
+
+function isCacheFirstAsset(pathname) {
+  return (
+    pathname.endsWith('.glb') ||
+    pathname.endsWith('.wasm') ||
+    pathname.includes('/draco/') ||
+    pathname.includes('/models/')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -19,7 +28,8 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for same-origin GETs (always fresh when online), cache fallback when offline.
+// Cache-first for heavy static 3D assets (.glb, .wasm, /draco/*, /models/*).
+// Network-first for HTML shell & dynamic JSON so updates deploy cleanly.
 // Cross-origin requests (YouTube, audio hosts) and media range requests are left to the network.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -27,6 +37,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.headers.has('range')) return;
+
+  if (isCacheFirstAsset(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.ok) {
+              cache.put(req, res.clone()).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(req)
       .then((res) => {
