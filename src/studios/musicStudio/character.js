@@ -16,6 +16,11 @@ import {
 } from './studioNav.js';
 import { getOutfitColorPreset, loadCustomAvatars } from './avatarCreator.js';
 import { buildQuadSkateMesh } from './skateModel.js';
+import {
+  settleWeight,
+  applyWorldPelvisIsolation,
+  computeFlatFootCompensation,
+} from './skaterMechanics.js';
 
 export const CHARACTER_SPECS = {
   style: 'stylized-semi-real-lowpoly',
@@ -4568,18 +4573,18 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       const steer = charState.rideSteer || 0;
 
       // Low bucket-seat driving posture (character faces local +Z; rotated Math.PI in car facing -Z)
-      // Seated deep in the bucket cushion so head & cap have clean headroom below the headliner!
-      pelvis.position.y = 0.36;
-      pelvis.position.z = -0.02;
+      // Seated deep in the bucket cushion with subtle live bass bounce & groove!
+      pelvis.position.y = 0.36 - beatBounce * 0.016 * m - pulse * 0.008 * m;
+      pelvis.position.z = -0.02 + beat * 0.006 * m;
 
       // Expressive head & upper-body music rocking (arm/hand stay stabilized on wheel via 2-bone IK below!)
-      spine.rotation.x = -0.22 + (beat * 0.042 + pulse * 0.022) * m;
-      spine.rotation.y = (barSway * 0.068 * m) + steer * 0.05;
-      spine.rotation.z = (barSway * 0.034 * m) - steer * 0.04;
+      spine.rotation.x = -0.22 + (beat * 0.072 + pulse * 0.036) * m;
+      spine.rotation.y = (barSway * 0.095 * m) + steer * 0.05;
+      spine.rotation.z = (barSway * 0.052 * m) - steer * 0.04;
 
-      head.rotation.x = 0.07 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.12 + pulse * 0.06) * m;
-      head.rotation.y = -steer * 0.20 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.09 * m;
-      head.rotation.z = -barSway * 0.04 * m;
+      head.rotation.x = 0.07 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.17 + pulse * 0.085) * m;
+      head.rotation.y = -steer * 0.20 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.12 * m;
+      head.rotation.z = -barSway * 0.06 * m;
 
       jawGroup.rotation.x = 0;
       if (dreadFrontL && dreadFrontR && dreadBack) {
@@ -4627,22 +4632,22 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         rightArm.thumb.rotation.x = 0;
       }
 
-      // LOWERED, relaxed right cruising arm (unified posture across every user, counter-damped from torso rock!)
-      const rightSpineComp = -spine.rotation.x * 0.45;
+      // LOWERED, relaxed right cruising arm (unified posture across every user, with light beat bounce!)
+      const rightSpineComp = -spine.rotation.x * 0.35;
       if (activeRig.isGlb) {
-        rightArm.shoulder.rotation.x = -0.14 - beatBounce * 0.012 * m + rightSpineComp;
-        rightArm.shoulder.rotation.z = 0.36;
+        rightArm.shoulder.rotation.x = -0.14 - beatBounce * 0.032 * m + rightSpineComp;
+        rightArm.shoulder.rotation.z = 0.36 + barSway * 0.025 * m;
         rightArm.shoulder.rotation.y = -0.08;
-        rightArm.elbow.rotation.x = -0.28 - beatBounce * 0.010 * m;
+        rightArm.elbow.rotation.x = -0.28 - beatBounce * 0.028 * m - pulse * 0.02 * m;
         rightArm.elbow.rotation.y = 0.16;
-        rightArm.hand.rotation.x = 0.06 - beat * 0.025 * m;
+        rightArm.hand.rotation.x = 0.06 - beat * 0.055 * m;
       } else {
-        rightArm.shoulder.rotation.x = -0.16 - beatBounce * 0.012 * m + rightSpineComp;
-        rightArm.shoulder.rotation.z = -0.12;
+        rightArm.shoulder.rotation.x = -0.16 - beatBounce * 0.032 * m + rightSpineComp;
+        rightArm.shoulder.rotation.z = -0.12 + barSway * 0.025 * m;
         rightArm.shoulder.rotation.y = 0;
-        rightArm.elbow.rotation.x = -0.30 - beatBounce * 0.010 * m;
+        rightArm.elbow.rotation.x = -0.30 - beatBounce * 0.028 * m - pulse * 0.02 * m;
         rightArm.elbow.rotation.y = 0.16;
-        rightArm.hand.rotation.x = 0.06 - beat * 0.025 * m;
+        rightArm.hand.rotation.x = 0.06 - beat * 0.055 * m;
       }
 
       // First apply torso, head, legs, and right arm (including GLB restQuat frame conversion!)
@@ -4865,21 +4870,32 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
         rightArm.thumb.rotation.x = 0;
       }
 
+      const pelvisRotX = p.pelvisRotX || 0;
+      const pelvisRotY = p.pelvisRotY || 0;
+      const pelvisRotZ = settleWeight(p.pelvisRotZ || 0, 0.18, 1.85);
       pelvis.position.y = 0.92 + (p.pelvisYOffset || 0);
       pelvis.position.z = p.pelvisZ || 0;
-      pelvis.rotation.set(p.pelvisRotX || 0, p.pelvisRotY || 0, p.pelvisRotZ || 0);
+      pelvis.rotation.set(pelvisRotX, pelvisRotY, pelvisRotZ);
 
-      spine.rotation.set(p.spineRotX || 0, p.spineRotY || 0, p.spineRotZ || 0);
-      head.rotation.set(p.headRotX || 0, p.headRotY || 0, p.headRotZ || 0);
+      spine.rotation.set(p.spineRotX || 0, p.spineRotY || 0, (p.spineRotZ || 0) * 0.85);
+      head.rotation.set(p.headRotX || 0, p.headRotY || 0, (p.headRotZ || 0) * 0.45);
       jawGroup.rotation.x = 0;
 
       leftLeg.hip.rotation.set(p.lHipX || 0, p.lHipY || 0, p.lHipZ || 0);
       leftLeg.knee.rotation.set(p.lKneeX || 0, 0, 0);
-      leftLeg.foot.rotation.set(p.lFootX || 0, p.lFootY || 0, p.lFootZ || 0);
+      leftLeg.foot.rotation.set(
+        computeFlatFootCompensation(pelvisRotX, p.lHipX || 0, p.lKneeX || 0, p.lFootX || 0, 0.72),
+        p.lFootY || 0,
+        p.lFootZ || 0
+      );
 
       rightLeg.hip.rotation.set(p.rHipX || 0, p.rHipY || 0, p.rHipZ || 0);
       rightLeg.knee.rotation.set(p.rKneeX || 0, 0, 0);
-      rightLeg.foot.rotation.set(p.rFootX || 0, p.rFootY || 0, p.rFootZ || 0);
+      rightLeg.foot.rotation.set(
+        computeFlatFootCompensation(pelvisRotX, p.rHipX || 0, p.rKneeX || 0, p.rFootX || 0, 0.72),
+        p.rFootY || 0,
+        p.rFootZ || 0
+      );
 
       // Relaxed, lower skating arm carriage (hands hang naturally near hip/waist level)
       leftArm.shoulder.rotation.set((p.lShX || 0) * 0.55 + 0.06, p.lShY || 0, (p.lShZ || 0) * 0.65);
@@ -4947,6 +4963,8 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
           qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
           j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
         }
+        // OurWorld pelvis tilt isolation so hip rolls/yaws keep skates grounded instead of double-tilting legs
+        applyWorldPelvisIsolation(pelvis, leftLeg.hip, rightLeg.hip, 0.72);
       }
 
       // Spin attached quad skate wheels & sync accent rim color
@@ -5014,14 +5032,16 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       ? Math.abs(Math.cos(charState.walkCycle)) * 0.032
       : Math.sin(time * 1.9) * 0.005 * (1 - m);
 
-    const walkBounce = beatBounce * (0.028 + pulse * 0.018) * standingIdle * m;
-    const perfBounce = beatBounce * (0.032 + pulse * 0.020) * m;
+    const walkBounce = beatBounce * (0.036 + pulse * 0.022) * standingIdle * m;
+    const perfBounce = beatBounce * (0.038 + pulse * 0.024) * m;
     const walkKneeHip = walkBounce > 0.0005 ? Math.sqrt((2 * walkBounce) / 0.765) : 0;
     const perfKneeHip = perfBounce > 0.0005 ? Math.sqrt((2 * perfBounce) / 0.765) : 0;
+    // Keep subtle head/shoulder rhythm even while walking across the studio
+    const grooveW = charState.isMoving ? 0.38 : 1.0;
 
     const walkPelvisY = 0.92 + bobWalk - walkBounce;
-    const loungePelvisY = 0.485;
-    const consolePelvisY = 0.55 - beatBounce * 0.010 * m;
+    const loungePelvisY = 0.485 - beatBounce * 0.015 * m - pulse * 0.006 * m;
+    const consolePelvisY = 0.55 - beatBounce * 0.018 * m - pulse * 0.007 * m;
     const performPelvisY = 0.92 - perfBounce + (1 - m) * Math.sin(time * 2.1) * 0.006;
 
     pelvis.position.y =
@@ -5034,10 +5054,10 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
 
     const spineWalkX =
       (charState.isMoving ? 0.05 : 0.01) +
-      (0.04 + beatBounce * 0.04 + pulse * 0.03) * standingIdle * m;
-    const spineLoungeX = -0.22 + (beat * 0.045 + pulse * 0.025) * m;
-    const spineConsoleX = 0.14 + (beat * 0.065 + pulse * 0.03) * m;
-    const spinePerformX = 0.04 + (beatBounce * 0.06 + pulse * 0.04) * m;
+      (0.04 + beatBounce * 0.055 + pulse * 0.038) * grooveW * m;
+    const spineLoungeX = -0.22 + (beat * 0.068 + pulse * 0.035) * m;
+    const spineConsoleX = 0.14 + (beat * 0.088 + pulse * 0.042) * m;
+    const spinePerformX = 0.04 + (beatBounce * 0.082 + pulse * 0.052) * m;
 
     spine.rotation.x =
       spineWalkX * wWalk +
@@ -5046,37 +5066,37 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       spinePerformX * wPerform;
 
     spine.rotation.y =
-      ((charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) + barSway * 0.08 * standingIdle * m) * wWalk +
-      (-0.10 + barSway * 0.07 * m) * wLounge +
-      (barSway * 0.13 * m) * wConsole +
-      (barSway * 0.11 * m) * wPerform;
+      ((charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) + barSway * 0.095 * grooveW * m) * wWalk +
+      (-0.10 + barSway * 0.095 * m) * wLounge +
+      (barSway * 0.14 * m) * wConsole +
+      (barSway * 0.13 * m) * wPerform;
 
     spine.rotation.z =
-      (barSway * 0.045 * standingIdle * m) * wWalk +
-      (barSway * 0.035 * m) * wLounge +
-      (barSway * 0.055 * m) * wConsole +
-      (barSway * 0.045 * m) * wPerform;
+      (barSway * 0.055 * grooveW * m) * wWalk +
+      (barSway * 0.048 * m) * wLounge +
+      (barSway * 0.068 * m) * wConsole +
+      (barSway * 0.058 * m) * wPerform;
 
     const headNod =
-      wPerform * (0.04 + (1 - m) * Math.sin(time * 2.6) * 0.03 + (beat * 0.11 + pulse * 0.06) * m) +
-      wConsole * (0.12 + (beat * 0.15 + pulse * 0.07) * m) +
-      wLounge * (0.08 + (1 - m) * Math.sin(time * 1.2) * 0.02 + (beat * 0.13 + pulse * 0.06) * m) +
+      wPerform * (0.04 + (1 - m) * Math.sin(time * 2.6) * 0.03 + (beat * 0.15 + pulse * 0.075) * m) +
+      wConsole * (0.12 + (beat * 0.18 + pulse * 0.085) * m) +
+      wLounge * (0.08 + (1 - m) * Math.sin(time * 1.2) * 0.02 + (beat * 0.16 + pulse * 0.075) * m) +
       wWalk * (
         (1 - m) * Math.sin(time * 1.6) * 0.012 +
-        Math.sin(phase) * 0.045 * (1 - standingIdle) * m +
-        (0.03 + beat * 0.11 + pulse * 0.05) * standingIdle * m
+        Math.sin(phase) * 0.065 * (1 - standingIdle) * m +
+        (0.03 + beat * 0.15 + pulse * 0.07) * standingIdle * m
       );
     head.rotation.x = headNod;
     head.rotation.y =
-      wLounge * (0.14 + barSway * 0.11 * m) +
-      wPerform * ((1 - m) * Math.sin(time * 1.5) * 0.08 + barSway * 0.12 * m) +
-      wConsole * ((1 - m) * Math.sin(time * 0.85) * 0.04 + barSway * 0.16 * m) +
-      wWalk * (barSway * 0.10 * standingIdle * m);
+      wLounge * (0.14 + barSway * 0.13 * m) +
+      wPerform * ((1 - m) * Math.sin(time * 1.5) * 0.08 + barSway * 0.14 * m) +
+      wConsole * ((1 - m) * Math.sin(time * 0.85) * 0.04 + barSway * 0.18 * m) +
+      wWalk * (barSway * 0.12 * grooveW * m);
     head.rotation.z =
-      wWalk * (-barSway * 0.04 * standingIdle * m) +
-      wLounge * (-barSway * 0.04 * m) +
-      wConsole * (-barSway * 0.05 * m) +
-      wPerform * (-barSway * 0.04 * m);
+      wWalk * (-barSway * 0.045 * grooveW * m) +
+      wLounge * (-barSway * 0.048 * m) +
+      wConsole * (-barSway * 0.058 * m) +
+      wPerform * (-barSway * 0.048 * m);
 
     const soundGate = Math.max(m, vocalEnergy > 0.02 ? 1 : 0);
     const liveSing = vocalEnergy > 0.02 ? vocalEnergy * 0.28 : 0;
@@ -5261,13 +5281,23 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     lastTelemetry = telemetry;
 
     const activePlay = Boolean(
-      (telemetry && telemetry.activated && telemetry.playing) ||
+      (telemetry && telemetry.playing) ||
         (telemetry && (telemetry.vocalLevel > 0.02 || telemetry.isPlayingVocal))
     );
-    const bpm = activePlay && telemetry?.bpm ? telemetry.bpm : 96;
-    charState.musicBlend += ((activePlay ? 1 : 0) - charState.musicBlend) * Math.min(1, dt * 4.5);
+    const rawBpm = Number(telemetry?.bpm);
+    const bpm = activePlay && Number.isFinite(rawBpm) && rawBpm > 20 ? rawBpm : 96;
+    charState.musicBlend += ((activePlay ? 1 : 0) - charState.musicBlend) * Math.min(1, dt * 5.2);
     if (activePlay || charState.musicBlend > 0.01) {
       charState.musicPhase = (charState.musicPhase + dt * (bpm / 60) * Math.PI * 2) % (Math.PI * 16);
+      // Softly phase-lock to actual audio beatPhase so main studio & car scene never drift off-beat
+      if (activePlay && telemetry && Number.isFinite(telemetry.beatPhase)) {
+        const targetMod = telemetry.beatPhase * Math.PI * 2;
+        const curMod = charState.musicPhase % (Math.PI * 2);
+        let diff = targetMod - curMod;
+        if (diff > Math.PI) diff -= Math.PI * 2;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        charState.musicPhase = (charState.musicPhase + diff * Math.min(1, dt * 6.0) + Math.PI * 16) % (Math.PI * 16);
+      }
     }
 
     if (charState.rideActive || charState.skateActive) {

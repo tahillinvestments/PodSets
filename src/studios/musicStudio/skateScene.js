@@ -3,6 +3,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getSharedDracoLoader } from '../../scene/draco.js';
 import { buildQuadSkateMesh } from './skateModel.js';
+import {
+  settleWeight,
+  captureSkaterFootAnchors,
+  groundSkaterToLowestFoot,
+  applyWorldPelvisIsolation,
+  computeFlatFootCompensation,
+} from './skaterMechanics.js';
 
 // =============================================================================
 // SKATE MODE — Urban Cinematic American Roller Skating Rink
@@ -1081,22 +1088,39 @@ function applyPoseToNpc(npc, p) {
       pelvis.userData.restPos.z + (p.pelvisZ || 0)
     );
     // Keep torso/spine/arm ranges natural & fabric-safe for puffy Meshy hoodies & vests
-    pelvis.rotation.set((p.pelvisRotX || 0) * 0.65, (p.pelvisRotY || 0) * 0.60, (p.pelvisRotZ || 0) * 0.65);
-    spine.rotation.set((p.spineRotX || 0) * 0.52, (p.spineRotY || 0) * 0.55, (p.spineRotZ || 0) * 0.55);
-    // Limit head twist on skinned GLBs: big neck yaw (looking over the shoulder while skating backwards) distorts the face
+    // Shape lateral pelvis roll with OurWorld's hold-and-shift settle curve & stabilize head horizon
+    const pelvisRotX = (p.pelvisRotX || 0) * 0.65;
+    const pelvisRotY = (p.pelvisRotY || 0) * 0.60;
+    const pelvisRotZ = settleWeight((p.pelvisRotZ || 0) * 0.68, 0.16, 1.85);
+    pelvis.rotation.set(pelvisRotX, pelvisRotY, pelvisRotZ);
+    spine.rotation.set((p.spineRotX || 0) * 0.52, (p.spineRotY || 0) * 0.55, (p.spineRotZ || 0) * 0.50);
+    // Limit head twist on skinned GLBs & stabilize roll (headZ * 0.30) like OurWorld dance studio
     head.rotation.set(
       THREE.MathUtils.clamp((p.headRotX || 0) * 0.8, -0.3, 0.3),
       THREE.MathUtils.clamp((p.headRotY || 0) * 0.55, -0.32, 0.32),
-      THREE.MathUtils.clamp((p.headRotZ || 0) * 0.6, -0.15, 0.15)
+      THREE.MathUtils.clamp((p.headRotZ || 0) * 0.32, -0.12, 0.12)
     );
 
-    leftLeg.hip.rotation.set((p.lHipX || 0) * 0.78, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75);
-    leftLeg.knee.rotation.set((p.lKneeX || 0) * 0.80, 0, 0);
-    leftLeg.foot.rotation.set((p.lFootX || 0) * 0.75, (p.lFootY || 0) * 0.65, (p.lFootZ || 0) * 0.75);
+    const lHipX = (p.lHipX || 0) * 0.78;
+    const lKneeX = (p.lKneeX || 0) * 0.80;
+    const rHipX = (p.rHipX || 0) * 0.78;
+    const rKneeX = (p.rKneeX || 0) * 0.80;
 
-    rightLeg.hip.rotation.set((p.rHipX || 0) * 0.78, (p.rHipY || 0) * 0.72, (p.rHipZ || 0) * 0.75);
-    rightLeg.knee.rotation.set((p.rKneeX || 0) * 0.80, 0, 0);
-    rightLeg.foot.rotation.set((p.rFootX || 0) * 0.75, (p.rFootY || 0) * 0.65, (p.rFootZ || 0) * 0.75);
+    leftLeg.hip.rotation.set(lHipX, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75);
+    leftLeg.knee.rotation.set(lKneeX, 0, 0);
+    leftLeg.foot.rotation.set(
+      computeFlatFootCompensation(pelvisRotX, lHipX, lKneeX, (p.lFootX || 0) * 0.75, 0.72),
+      (p.lFootY || 0) * 0.65,
+      (p.lFootZ || 0) * 0.75
+    );
+
+    rightLeg.hip.rotation.set(rHipX, (p.rHipY || 0) * 0.72, (p.rHipZ || 0) * 0.75);
+    rightLeg.knee.rotation.set(rKneeX, 0, 0);
+    rightLeg.foot.rotation.set(
+      computeFlatFootCompensation(pelvisRotX, rHipX, rKneeX, (p.rFootX || 0) * 0.75, 0.72),
+      (p.rFootY || 0) * 0.65,
+      (p.rFootZ || 0) * 0.75
+    );
 
     // Relaxed natural skating arm swing (keeps sleeves clear of hoodie torso & prevents armpit/forearm spikes)
     leftArm.shoulder.rotation.set((p.lShX || 0) * 0.44, (p.lShY || 0) * 0.40, (p.lShZ || 0) * 0.42 - 0.04);
@@ -1114,6 +1138,14 @@ function applyPoseToNpc(npc, p) {
       qChar.setFromEuler(j.rotation);
       qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
       j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
+    }
+
+    // World-space pelvis tilt isolation so hip rolls/yaws never double-tilt legs sideways
+    applyWorldPelvisIsolation(pelvis, leftLeg.hip, rightLeg.hip, 0.72);
+
+    // Dynamic lowest-skate grounding so bent knees drop the body flush onto the maple floor
+    if (npc.footAnchors) {
+      groundSkaterToLowestFoot(npc.rig, npc.footAnchors, SKATE_HEIGHT, 0, 0.85);
     }
     if (p.wheelSpinDelta) {
       for (const w of npc.wheels) w.rotation.x += p.wheelSpinDelta;
@@ -2987,10 +3019,13 @@ export function createSkateScene(renderer) {
         scene.remove(oldNpc.root);
         scene.add(root);
 
+        const footAnchors = captureSkaterFootAnchors(rig, leftLeg.foot, rightLeg.foot, 0);
+
         targetSk.npc = {
           isGlb: true,
           root,
           rig,
+          footAnchors,
           pelvis,
           spine,
           head,

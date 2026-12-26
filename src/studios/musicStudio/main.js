@@ -400,7 +400,7 @@ function init() {
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, -3.75, HV_LAB.maxZ - 0.25);
   }
 
-  function stepWorld(dt, now, { instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
+  function getMergedTelemetry(now) {
     const telemetry = musicEngine.getTelemetry(now);
     const vocalTel = vocalBooth.getVocalTelemetry();
     telemetry.vocalLevel = vocalTel.vocalLevel;
@@ -435,6 +435,11 @@ function init() {
       telemetry.vuLeft = Math.min(1, Math.max(telemetry.vuLeft, v * 0.82));
       telemetry.vuRight = Math.min(1, Math.max(telemetry.vuRight, v * 0.80));
     }
+    return { telemetry, vocalTel };
+  }
+
+  function stepWorld(dt, now, { instantLight = false, refreshShadows = false, forceScreens = false } = {}) {
+    const { telemetry, vocalTel } = getMergedTelemetry(now);
 
     character.update(dt, now, telemetry);
     const doorOpen = character.isNearBoothDoor();
@@ -4335,7 +4340,7 @@ function init() {
     lastTime = now;
 
     if (rideState.active && rideScene) {
-      const telemetry = musicEngine.getTelemetry(now);
+      const { telemetry } = getMergedTelemetry(now);
       character.update(dt, now, telemetry);
       rideScene.update(dt, now, camera, character, telemetry, musicEngine.getState());
       if (telemetry.activated && now - lastUiProgressSync > 0.16) {
@@ -4352,7 +4357,7 @@ function init() {
     }
 
     if (skateState.active && skateScene) {
-      const telemetry = musicEngine.getTelemetry(now);
+      const { telemetry } = getMergedTelemetry(now);
       character.update(dt, now, telemetry);
       skateScene.update(dt, now, camera, character, telemetry, musicEngine.getState());
       const curSkateTheme = skateScene.getLightingTheme ? skateScene.getLightingTheme() : null;

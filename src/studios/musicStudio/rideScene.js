@@ -3342,6 +3342,14 @@ export function createRideScene(renderer) {
     }
     const tNorm = Math.min(1, state.shotElapsed / Math.max(0.1, state.currentShot.duration));
     const localPose = state.currentShot.compute(tNorm, steer, laneSway, now);
+    // Subtle beat-synced driver-seat micro-nod in FPV so the vibe reads even when the head mesh is hidden
+    if (state.currentShot.id === 'fpv' && telemetry?.playing) {
+      const bpm = Number(telemetry?.bpm) > 20 ? Number(telemetry.bpm) : 96;
+      const bp = (Number.isFinite(telemetry.beatPhase) ? telemetry.beatPhase : ((now * bpm / 60) % 1)) * Math.PI * 2;
+      const fpvNod = Math.sin(bp) * 0.010 + beatPulse * 0.008;
+      localPose.pos.y -= fpvNod;
+      localPose.target.y -= fpvNod * 12.0;
+    }
     camPosScratch.copy(localPose.pos).add(carObj.group.position);
     camTargetScratch.copy(localPose.target).add(carObj.group.position);
     camera.position.lerp(camPosScratch, Math.min(1, dt * 8.5));
