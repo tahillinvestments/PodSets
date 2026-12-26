@@ -2320,7 +2320,7 @@ function renderStudioHtml(studio, bundledJs) {
   </header>
 
   <div id="hud-corner-tools">
-    <button id="btn-gfx-quick" class="icon-btn" type="button" title="Cycle graphics quality (Perf / Bal / High)">GFX: Bal</button>
+    <button id="btn-gfx-quick" class="icon-btn" type="button" title="Cycle graphics quality (Auto / Perf / Bal / High)">GFX: Auto</button>
     <button id="btn-show" class="icon-btn" type="button">Show HUD [H]</button>
   </div>
   <button id="btn-ride-exit" class="ride-exit-btn" type="button" title="Return to Studio [Esc]">&#8592; Return to Studio</button>
@@ -2742,6 +2742,7 @@ function renderStudioHtml(studio, bundledJs) {
       <div class="dock-sep"></div>
       <div class="dock-group" role="group" aria-label="Graphics quality">
         <span class="dock-label">GFX</span>
+        <button class="pill-btn" type="button" data-quality="auto" title="Auto mode: detect device performance and adapt quality">Auto</button>
         <button class="pill-btn" type="button" data-quality="performance" title="Performance mode: 1x DPR max, shadows &amp; bloom off">Perf</button>
         <button class="pill-btn" type="button" data-quality="balanced" title="Balanced mode: adaptive DPR, shadows &amp; bloom on">Bal</button>
         <button class="pill-btn" type="button" data-quality="high" title="High mode: max crispness with adaptive DPR">High</button>

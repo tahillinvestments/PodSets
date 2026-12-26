@@ -28,6 +28,7 @@ import { createConsoleAndGear } from './consoleAndGear.js';
 import { createLoungeSpace } from './lounge.js';
 import { createMusicLighting } from './lighting.js';
 import { createStudioCharacter } from './character.js';
+import { detectDevicePerformance, QUALITY_LABEL, QUALITY_SHORT } from './devicePerf.js';
 import { HV_CATALOG } from './hvCatalog.js';
 import {
   createStudioMusicEngine,
@@ -163,13 +164,19 @@ function init() {
     typeof window !== 'undefined' &&
     window.matchMedia &&
     window.matchMedia('(pointer: coarse)').matches;
+  const perfProbe = detectDevicePerformance({ gl, coarse: isCoarsePointer });
   const QUALITY_KEY = 'studio05_quality';
-  function getSavedQuality() {
+  const QUALITY_MANUAL_KEY = 'studio05_quality_manual';
+  function getInitialQualityState() {
     try {
-      const v = localStorage.getItem(QUALITY_KEY);
-      if (v === 'performance' || v === 'balanced' || v === 'high') return v;
+      const manualFlag = localStorage.getItem(QUALITY_MANUAL_KEY);
+      const saved = localStorage.getItem(QUALITY_KEY);
+      const validSaved = saved === 'performance' || saved === 'balanced' || saved === 'high';
+      if (manualFlag !== '0' && validSaved) {
+        return { quality: saved, manual: true };
+      }
     } catch (_) {}
-    return isCoarsePointer ? 'balanced' : 'high';
+    return { quality: perfProbe.tier, manual: false };
   }
   function qualityDprBounds(q) {
     if (slowMode) return { min: 0.75, max: 0.75 };
@@ -177,7 +184,9 @@ function init() {
     if (q === 'balanced') return { min: isCoarsePointer ? 0.85 : 1.0, max: isCoarsePointer ? 1.5 : 1.75 };
     return { min: isCoarsePointer ? 0.9 : 1.0, max: isCoarsePointer ? 1.75 : 2.0 };
   }
-  let currentQuality = getSavedQuality();
+  const initialQ = getInitialQualityState();
+  let currentQuality = initialQ.quality;
+  let qualityManual = initialQ.manual;
   let { min: minDpr, max: maxDpr } = qualityDprBounds(currentQuality);
   let currentDpr = slowMode ? 0.75 : Math.min(window.devicePixelRatio || 1, maxDpr);
   if (currentQuality === 'performance') {
@@ -1991,10 +2000,19 @@ function init() {
     btnRec.querySelector('.onair-text').textContent = state.isRecording ? 'RECORDING' : 'STANDBY';
     btnHaze.classList.toggle('active', state.haze);
     btnDrift.classList.toggle('active', state.drift);
-    qualityButtons.forEach((b) => b.classList.toggle('active', b.dataset.quality === currentQuality));
+    qualityButtons.forEach((b) => {
+      const active = qualityManual
+        ? b.dataset.quality === currentQuality
+        : b.dataset.quality === 'auto';
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
     if (btnGfxQuick) {
-      const qLabel = currentQuality === 'performance' ? 'Perf' : currentQuality === 'balanced' ? 'Bal' : 'High';
-      btnGfxQuick.textContent = `GFX: ${qLabel}`;
+      const qShort = QUALITY_SHORT[currentQuality] || 'Bal';
+      btnGfxQuick.textContent = qualityManual ? `GFX: ${qShort}` : `GFX: Auto · ${qShort}`;
+      btnGfxQuick.title = qualityManual
+        ? `Manual ${QUALITY_LABEL[currentQuality] || qShort} — click to cycle (Auto / Perf / Bal / High)`
+        : `Auto · ${QUALITY_LABEL[currentQuality] || qShort} (${perfProbe.reason}) — click to cycle`;
       btnGfxQuick.classList.toggle('is-perf', currentQuality === 'performance');
     }
     if (compactCam && compactCam.value !== state.cameraKey) compactCam.value = state.cameraKey;
@@ -3024,10 +3042,26 @@ function init() {
     updateBoothLiveMeter(vocalBooth.getVocalTelemetry());
   }
 
-  function setQuality(q) {
-    if (q !== 'performance' && q !== 'balanced' && q !== 'high') return;
+  function setQuality(q, { manual = true } = {}) {
+    if (q === 'auto') {
+      qualityManual = false;
+      try {
+        localStorage.removeItem(QUALITY_KEY);
+        localStorage.setItem(QUALITY_MANUAL_KEY, '0');
+      } catch (_) {}
+      q = perfProbe.tier;
+    } else if (q === 'performance' || q === 'balanced' || q === 'high') {
+      if (manual) {
+        qualityManual = true;
+        try {
+          localStorage.setItem(QUALITY_KEY, q);
+          localStorage.setItem(QUALITY_MANUAL_KEY, '1');
+        } catch (_) {}
+      }
+    } else {
+      return;
+    }
     currentQuality = q;
-    try { localStorage.setItem(QUALITY_KEY, q); } catch (_) {}
     const bounds = qualityDprBounds(q);
     minDpr = bounds.min;
     maxDpr = bounds.max;
@@ -3060,12 +3094,13 @@ function init() {
   qualityButtons.forEach((b) => b.addEventListener('click', () => setQuality(b.dataset.quality)));
   if (btnGfxQuick) {
     btnGfxQuick.addEventListener('click', () => {
-      const next =
-        currentQuality === 'performance'
+      const next = !qualityManual
+        ? 'performance'
+        : currentQuality === 'performance'
           ? 'balanced'
           : currentQuality === 'balanced'
             ? 'high'
-            : 'performance';
+            : 'auto';
       setQuality(next);
     });
   }
@@ -4346,7 +4381,7 @@ function init() {
     nudgeVocalSync: (ms, takeId) => vocalBooth.nudgeTakeMs(takeId, ms),
     snapVocalToBeat: (takeId) => vocalBooth.toggleSnapToBeat(takeId),
     deleteVocalTake: (takeId) => vocalBooth.deleteTake(takeId),
-    getState: () => ({ ...state, slowMode, lowPowerRender }),
+    getState: () => ({ ...state, slowMode, lowPowerRender, quality: currentQuality, qualityManual, perfProbe }),
   };
 
   syncHUD();
@@ -4367,6 +4402,7 @@ function init() {
   let rafId = 0;
   let avgFrameMs = 16.6;
   let lastDprAdjust = 0;
+  let slowWindows = 0;
 
   function applyDynamicDpr(nextDpr) {
     const clamped = Math.max(minDpr, Math.min(maxDpr, Math.round(nextDpr * 20) / 20));
@@ -4420,9 +4456,21 @@ function init() {
           if (avgFrameMs > 24 && currentDpr > minDpr + 0.04) {
             applyDynamicDpr(currentDpr - 0.15);
             lastDprAdjust = t0;
+            slowWindows = 0;
           } else if (avgFrameMs < 14.5 && currentDpr < maxDpr - 0.04) {
             applyDynamicDpr(currentDpr + 0.1);
             lastDprAdjust = t0;
+            slowWindows = 0;
+          } else if (!qualityManual && currentDpr <= minDpr + 0.04 && avgFrameMs > 36 && currentQuality !== 'performance') {
+            slowWindows++;
+            lastDprAdjust = t0;
+            if (slowWindows >= 3) {
+              slowWindows = 0;
+              const nextTier = currentQuality === 'high' ? 'balanced' : 'performance';
+              setQuality(nextTier, { manual: false });
+            }
+          } else if (avgFrameMs < 30) {
+            slowWindows = 0;
           }
         }
       }
