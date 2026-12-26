@@ -2765,7 +2765,7 @@ export function createSkateScene(renderer) {
     { url: './models/skater_varsity.glb', boot: 0x6f1d2b, accent: 0xf0e9dc, wheelRim: '#ff2e93' },
     { url: './models/skater_hoodie.glb',  boot: 0x2c486b, accent: 0x26e6ff, wheelRim: '#26e6ff' },
     { url: './models/skater_puffer.glb',  boot: 0xa6743d, accent: 0x1e2028, wheelRim: '#ffb83a' },
-    { url: './models/skater_cream.glb?v=2',  boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff' },
+    { url: './models/skater_cream.glb?v=3',  boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff' },
     { url: './models/skater_forest.glb?v=2', boot: 0x214a3e, accent: 0xede8dd, wheelRim: '#ff2e93' },
   ];
 

@@ -3472,7 +3472,7 @@ registerCharacter({
   shortLabel: 'HV',
   aliases: ['hv'],
   style: CHARACTER_SPECS.style,
-  glbUrl: '/models/hv.glb?v=3',
+  glbUrl: '/models/hv.glb?v=4',
   build: buildTroyRig,
 });
 
