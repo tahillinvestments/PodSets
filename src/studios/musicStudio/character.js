@@ -221,24 +221,21 @@ function createCapEmblemTexture() {
   const [c, ctx] = makeCanvas(256, 256);
   ctx.clearRect(0, 0, 256, 256);
 
-  // Subtle dark embroidered circular patch backing
-  ctx.fillStyle = '#14161c';
-  ctx.beginPath();
-  ctx.arc(128, 128, 108, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(244, 246, 250, 0.92)';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.arc(128, 128, 98, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Crisp stitched white 'HV' monogram on rear-facing crown panel
+  // Slanted white-outline Indiana Pacers-inspired 'P' emblem
+  ctx.save();
+  ctx.translate(128, 130);
+  ctx.transform(1, 0, -0.20, 1, 0, 0);
   ctx.fillStyle = '#f5f7fb';
-  ctx.font = '900 104px Georgia, serif';
+  ctx.strokeStyle = '#f5f7fb';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'round';
+  ctx.font = '900 185px Arial Black, Impact, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('HV', 128, 134);
+  ctx.strokeText('P', 0, 4);
+  ctx.fillStyle = '#14161c';
+  ctx.fillText('P', 0, 4);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2060,9 +2057,9 @@ function buildTroyRig(sharedMats) {
   topButton.position.set(0, 0.101, 0);
   capGroup.add(topButton);
 
-  // Rear-facing embroidered 'HV' monogram emblem on crown above backwards brim (-Z)
+  // Front-facing embroidered white-outline Pacers 'P' emblem on crown above brim (+Z)
   const emblemPatch = new THREE.Mesh(
-    new THREE.CircleGeometry(0.032, 24),
+    new THREE.PlaneGeometry(0.068, 0.068),
     new THREE.MeshStandardMaterial({
       map: createCapEmblemTexture(),
       transparent: true,
@@ -2070,12 +2067,11 @@ function buildTroyRig(sharedMats) {
       metalness: 0.05,
     })
   );
-  emblemPatch.position.set(0, 0.042, -0.114);
-  emblemPatch.rotation.y = Math.PI;
-  emblemPatch.rotation.x = -0.35;
+  emblemPatch.position.set(0, 0.044, 0.114);
+  emblemPatch.rotation.x = -0.32;
   capGroup.add(emblemPatch);
 
-  // Sculpted Backwards Brim extending straight toward -Z (rear of head)
+  // Sculpted Front Brim extending straight toward +Z (front of head)
   const billShape = new THREE.Shape();
   billShape.moveTo(-0.088, 0.0);
   billShape.quadraticCurveTo(-0.092, 0.092, -0.052, 0.128);
@@ -2083,7 +2079,7 @@ function buildTroyRig(sharedMats) {
   billShape.quadraticCurveTo(0.092, 0.092, 0.088, 0.0);
   billShape.quadraticCurveTo(0.0, 0.028, -0.088, 0.0);
 
-  const billGeoRear = new THREE.ExtrudeGeometry(billShape, {
+  const billGeoFront = new THREE.ExtrudeGeometry(billShape, {
     depth: 0.0055,
     bevelEnabled: true,
     bevelThickness: 0.0018,
@@ -2091,34 +2087,32 @@ function buildTroyRig(sharedMats) {
     bevelSegments: 2,
     curveSegments: 16,
   });
-  billGeoRear.rotateX(-Math.PI / 2); // maps (x, y, z) -> (x, z, -y): +Y shape points toward -Z!
-  const bPos = billGeoRear.attributes.position;
+  billGeoFront.rotateX(Math.PI / 2); // maps (x, y, z) -> (x, -z, +y): +Y shape points toward +Z!
+  const bPos = billGeoFront.attributes.position;
   for (let i = 0; i < bPos.count; i++) {
     const bx = bPos.getX(i);
     const by = bPos.getY(i);
     const bz = bPos.getZ(i);
-    // Gentle authentic curved baseball bill arch across X + slight downward slope toward tip
     const edgeDrop = -(bx * bx) * 1.45;
-    const tipDrop = bz * 0.08;
+    const tipDrop = -bz * 0.08;
     bPos.setY(i, by + edgeDrop + tipDrop);
   }
-  billGeoRear.computeVertexNormals();
+  billGeoFront.computeVertexNormals();
 
-  const capBill = new THREE.Mesh(billGeoRear, capTwillMat);
-  capBill.position.set(0, -0.006, -0.082);
+  const capBill = new THREE.Mesh(billGeoFront, capTwillMat);
+  capBill.position.set(0, -0.006, 0.082);
   capBill.castShadow = true;
   capGroup.add(capBill);
 
-  // Subtle dark slate underbill + circular gold cap sticker on top of backwards bill
   const underBill = new THREE.Mesh(new THREE.CircleGeometry(0.072, 18), capUnderbillMat);
   underBill.rotation.x = Math.PI / 2;
   underBill.scale.set(1.05, 0.92, 1);
-  underBill.position.set(0, -0.015, -0.154);
+  underBill.position.set(0, -0.015, 0.154);
   capGroup.add(underBill);
 
   const capSticker = new THREE.Mesh(new THREE.CircleGeometry(0.015, 16), goldMat);
   capSticker.rotation.x = -Math.PI / 2;
-  capSticker.position.set(0.036, -0.004, -0.168);
+  capSticker.position.set(0.036, -0.004, 0.168);
   capGroup.add(capSticker);
 
   head.add(capGroup);
@@ -3473,7 +3467,7 @@ registerCharacter({
   shortLabel: 'HV',
   aliases: ['hv'],
   style: CHARACTER_SPECS.style,
-  glbUrl: '/models/hv.glb',
+  glbUrl: '/models/hv.glb?v=2',
   build: buildTroyRig,
 });
 
