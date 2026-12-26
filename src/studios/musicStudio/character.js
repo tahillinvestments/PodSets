@@ -3776,6 +3776,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     blinkProgress: 0,
     musicBlend: 0,
     musicPhase: 0,
+    grooveBeats: 0,
     poseBlend: {
       lounge: 0,
       perform: 0,
@@ -5023,6 +5024,35 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     const vocalEnergy = telemetry?.vocalLevel || 0;
     const standingIdle = charState.isMoving ? 0 : 1;
 
+    // ── 4 MILD CYCLING DANCE GROOVES (standing & sitting, 16 beats each, 2-beat smooth crossfade) ──
+    // Groove 0: Classic Bounce (steady nod + knee dip)
+    // Groove 1: Shoulder Rock (alternating shoulder lift, side tilt & pocket roll)
+    // Groove 2: Pocket Sway & Tap (half-time torso twist, wider sway & alternating heel/toe tap)
+    // Groove 3: Chest Pop & Dip (crisp up-beat chest lean, lagged head bob & light forearm pump)
+    const GROOVE_LEN = 16;
+    const GROOVE_FADE = 2;
+    const gCycle = ((charState.grooveBeats % (GROOVE_LEN * 4)) + GROOVE_LEN * 4) % (GROOVE_LEN * 4);
+    const gIdx = Math.floor(gCycle / GROOVE_LEN);
+    const gLocal = gCycle - gIdx * GROOVE_LEN;
+    const gFadeT = gLocal > GROOVE_LEN - GROOVE_FADE
+      ? (gLocal - (GROOVE_LEN - GROOVE_FADE)) / GROOVE_FADE
+      : 0;
+    const gSmooth = gFadeT * gFadeT * (3 - 2 * gFadeT);
+    const gW = [0, 0, 0, 0];
+    gW[gIdx] += 1 - gSmooth;
+    gW[(gIdx + 1) % 4] += gSmooth;
+    const gShoulder = gW[1];
+    const gPocket = gW[2];
+    const gChestPop = gW[3];
+
+    const alt = Math.sin(phase * 0.5);       // -1..+1 alternating every 2 beats
+    const altCos = Math.cos(phase * 0.5);    // 90° lagged alternating wave
+    const twoStep = Math.sin(phase * 0.25);  // slower 4-beat pocket sway
+    const popBeat = Math.pow(Math.max(0, Math.sin(phase)), 1.8);
+    const popLag = Math.sin(phase - 0.55);
+    const sitG = wLounge + wConsole;
+    const standG = wWalk * standingIdle + wPerform;
+
     const strideScale = activeRig.isGlb ? 0.28 : 0.52;
     const kneeFlexScale = activeRig.isGlb ? 0.36 : 0.65;
     const stride = charState.isMoving ? Math.sin(charState.walkCycle) * strideScale : 0;
@@ -5039,10 +5069,10 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     // Keep subtle head/shoulder rhythm even while walking across the studio
     const grooveW = charState.isMoving ? 0.38 : 1.0;
 
-    const walkPelvisY = 0.92 + bobWalk - walkBounce;
-    const loungePelvisY = 0.485 - beatBounce * 0.015 * m - pulse * 0.006 * m;
-    const consolePelvisY = 0.55 - beatBounce * 0.018 * m - pulse * 0.007 * m;
-    const performPelvisY = 0.92 - perfBounce + (1 - m) * Math.sin(time * 2.1) * 0.006;
+    const walkPelvisY = 0.92 + bobWalk - walkBounce - (gShoulder * Math.abs(alt) * 0.010 + gChestPop * popBeat * 0.012) * standingIdle * m;
+    const loungePelvisY = 0.485 - beatBounce * 0.015 * m - pulse * 0.006 * m - gChestPop * popBeat * 0.008 * m;
+    const consolePelvisY = 0.55 - beatBounce * 0.018 * m - pulse * 0.007 * m - gChestPop * popBeat * 0.009 * m;
+    const performPelvisY = 0.92 - perfBounce + (1 - m) * Math.sin(time * 2.1) * 0.006 - (gShoulder * Math.abs(alt) * 0.012 + gChestPop * popBeat * 0.014) * m;
 
     pelvis.position.y =
       walkPelvisY * wWalk +
@@ -5052,12 +5082,16 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
 
     pelvis.position.z = 0 * wWalk + (-0.02) * wLounge + (-0.02) * wConsole + 0 * wPerform;
 
+    // Subtle lateral weight shift on hips/pelvis for Shoulder Rock & Pocket Sway (standing only)
+    const hipRollGroove = (gShoulder * alt * 0.055 + gPocket * twoStep * 0.045) * standG * m;
+    pelvis.rotation.z = hipRollGroove;
+
     const spineWalkX =
       (charState.isMoving ? 0.05 : 0.01) +
-      (0.04 + beatBounce * 0.055 + pulse * 0.038) * grooveW * m;
-    const spineLoungeX = -0.22 + (beat * 0.068 + pulse * 0.035) * m;
-    const spineConsoleX = 0.14 + (beat * 0.088 + pulse * 0.042) * m;
-    const spinePerformX = 0.04 + (beatBounce * 0.082 + pulse * 0.052) * m;
+      (0.04 + beatBounce * 0.055 + pulse * 0.038 + gChestPop * popBeat * 0.075 - gPocket * Math.abs(alt) * 0.02) * grooveW * m;
+    const spineLoungeX = -0.22 + (beat * 0.068 + pulse * 0.035 + gChestPop * popBeat * 0.065) * m;
+    const spineConsoleX = 0.14 + (beat * 0.088 + pulse * 0.042 + gChestPop * popBeat * 0.08) * m;
+    const spinePerformX = 0.04 + (beatBounce * 0.082 + pulse * 0.052 + gChestPop * popBeat * 0.085) * m;
 
     spine.rotation.x =
       spineWalkX * wWalk +
@@ -5066,37 +5100,39 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       spinePerformX * wPerform;
 
     spine.rotation.y =
-      ((charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) + barSway * 0.095 * grooveW * m) * wWalk +
-      (-0.10 + barSway * 0.095 * m) * wLounge +
-      (barSway * 0.14 * m) * wConsole +
-      (barSway * 0.13 * m) * wPerform;
+      ((charState.isMoving ? Math.sin(charState.walkCycle) * 0.05 : 0) + (barSway * 0.095 + gPocket * alt * 0.11 - gShoulder * altCos * 0.06) * grooveW * m) * wWalk +
+      (-0.10 + (barSway * 0.095 + gPocket * alt * 0.10) * m) * wLounge +
+      ((barSway * 0.14 + gPocket * alt * 0.12) * m) * wConsole +
+      ((barSway * 0.13 + gPocket * alt * 0.13 - gShoulder * altCos * 0.07) * m) * wPerform;
 
     spine.rotation.z =
-      (barSway * 0.055 * grooveW * m) * wWalk +
-      (barSway * 0.048 * m) * wLounge +
-      (barSway * 0.068 * m) * wConsole +
-      (barSway * 0.058 * m) * wPerform;
+      ((barSway * 0.055 + gShoulder * alt * 0.085 + gPocket * twoStep * 0.055) * grooveW * m) * wWalk +
+      ((barSway * 0.048 + gShoulder * alt * 0.075 + gPocket * twoStep * 0.045) * m) * wLounge +
+      ((barSway * 0.068 + gShoulder * alt * 0.085 + gPocket * twoStep * 0.05) * m) * wConsole +
+      ((barSway * 0.058 + gShoulder * alt * 0.09 + gPocket * twoStep * 0.055) * m) * wPerform;
 
+    const chestHeadLag = gChestPop * popLag * 0.065 * m;
     const headNod =
-      wPerform * (0.04 + (1 - m) * Math.sin(time * 2.6) * 0.03 + (beat * 0.15 + pulse * 0.075) * m) +
-      wConsole * (0.12 + (beat * 0.18 + pulse * 0.085) * m) +
-      wLounge * (0.08 + (1 - m) * Math.sin(time * 1.2) * 0.02 + (beat * 0.16 + pulse * 0.075) * m) +
+      wPerform * (0.04 + (1 - m) * Math.sin(time * 2.6) * 0.03 + (beat * 0.15 + pulse * 0.075) * m + chestHeadLag) +
+      wConsole * (0.12 + (beat * 0.18 + pulse * 0.085) * m + chestHeadLag) +
+      wLounge * (0.08 + (1 - m) * Math.sin(time * 1.2) * 0.02 + (beat * 0.16 + pulse * 0.075) * m + chestHeadLag) +
       wWalk * (
         (1 - m) * Math.sin(time * 1.6) * 0.012 +
         Math.sin(phase) * 0.065 * (1 - standingIdle) * m +
-        (0.03 + beat * 0.15 + pulse * 0.07) * standingIdle * m
+        (0.03 + beat * 0.15 + pulse * 0.07) * standingIdle * m +
+        chestHeadLag * grooveW
       );
     head.rotation.x = headNod;
     head.rotation.y =
-      wLounge * (0.14 + barSway * 0.13 * m) +
-      wPerform * ((1 - m) * Math.sin(time * 1.5) * 0.08 + barSway * 0.14 * m) +
-      wConsole * ((1 - m) * Math.sin(time * 0.85) * 0.04 + barSway * 0.18 * m) +
-      wWalk * (barSway * 0.12 * grooveW * m);
+      wLounge * (0.14 + (barSway * 0.13 - gPocket * alt * 0.08) * m) +
+      wPerform * ((1 - m) * Math.sin(time * 1.5) * 0.08 + (barSway * 0.14 - gPocket * alt * 0.09) * m) +
+      wConsole * ((1 - m) * Math.sin(time * 0.85) * 0.04 + (barSway * 0.18 - gPocket * alt * 0.10) * m) +
+      wWalk * ((barSway * 0.12 - gPocket * alt * 0.08) * grooveW * m);
     head.rotation.z =
-      wWalk * (-barSway * 0.045 * grooveW * m) +
-      wLounge * (-barSway * 0.048 * m) +
-      wConsole * (-barSway * 0.058 * m) +
-      wPerform * (-barSway * 0.048 * m);
+      wWalk * (-(barSway * 0.045 + gShoulder * alt * 0.055) * grooveW * m) +
+      wLounge * (-(barSway * 0.048 + gShoulder * alt * 0.048) * m) +
+      wConsole * (-(barSway * 0.058 + gShoulder * alt * 0.055) * m) +
+      wPerform * (-(barSway * 0.048 + gShoulder * alt * 0.058) * m);
 
     const soundGate = Math.max(m, vocalEnergy > 0.02 ? 1 : 0);
     const liveSing = vocalEnergy > 0.02 ? vocalEnergy * 0.28 : 0;
@@ -5163,62 +5199,72 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       1.40 * wConsole +
       (0.04 + perfKneeHip * 1.90) * wPerform;
 
+    // Alternating heel/toe tap for Pocket Sway & subtle extra bounce on Chest Pop
+    const tapL = (gPocket * Math.max(0, alt) * 0.16 + gShoulder * Math.max(0, -alt) * 0.07) * m;
+    const tapR = (gPocket * Math.max(0, -alt) * 0.16 + gShoulder * Math.max(0, alt) * 0.07) * m;
+
     leftLeg.foot.rotation.x =
-      (-walkKneeHip * standingIdle) * wWalk +
-      (-Math.max(0, -beat) * 0.07 * m) * wLounge +
-      (-perfKneeHip) * wPerform;
+      (-walkKneeHip * standingIdle - tapL * standingIdle) * wWalk +
+      (-Math.max(0, -beat) * 0.07 * m - tapL) * wLounge +
+      (-tapL * 0.85) * wConsole +
+      (-perfKneeHip - tapL * 0.75) * wPerform;
     rightLeg.foot.rotation.x =
-      ((-walkKneeHip - Math.max(0, beat) * 0.14 * m) * standingIdle) * wWalk +
-      (-Math.max(0, beat) * 0.16 * m) * wLounge +
-      (-Math.max(0, beat) * 0.14 * m) * wConsole +
-      (-perfKneeHip - Math.max(0, beat) * 0.10 * m) * wPerform;
+      ((-walkKneeHip - Math.max(0, beat) * 0.14 * m - tapR) * standingIdle) * wWalk +
+      (-Math.max(0, beat) * 0.16 * m - tapR) * wLounge +
+      (-Math.max(0, beat) * 0.14 * m - tapR * 0.85) * wConsole +
+      (-perfKneeHip - Math.max(0, beat) * 0.10 * m - tapR * 0.75) * wPerform;
 
     const armSwing = charState.isMoving ? Math.sin(charState.walkCycle) * 0.42 : 0;
     const vocalLift = vocalEnergy * 0.18;
+    // Extra mild arm & forearm flavor for the 3 additional grooves
+    const shLiftL = (gShoulder * Math.max(0, alt) * 0.08 + gChestPop * popBeat * 0.07) * m;
+    const shLiftR = (gShoulder * Math.max(0, -alt) * 0.08 + gChestPop * popBeat * 0.07) * m;
+    const pocketArm = gPocket * alt * 0.11 * m;
+    const chestElbow = gChestPop * popBeat * 0.14 * m;
 
     leftArm.shoulder.rotation.x =
-      ((-armSwing) + (-0.24 - beatBounce * 0.12) * standingIdle * m) * wWalk +
-      (-0.18 - beatBounce * 0.05 * m) * wLounge +
-      (-0.78 + (beat * 0.12) * m) * wConsole +
-      (-0.56 - vocalLift + (-beat * 0.14 - pulse * 0.08) * m) * wPerform;
+      ((-armSwing) + (-0.24 - beatBounce * 0.12 - shLiftL + pocketArm) * standingIdle * m) * wWalk +
+      (-0.18 - beatBounce * 0.05 * m - shLiftL * 0.6) * wLounge +
+      (-0.78 + (beat * 0.12) * m - shLiftL * 0.5 + pocketArm * 0.45) * wConsole +
+      (-0.56 - vocalLift + (-beat * 0.14 - pulse * 0.08) * m - shLiftL * 0.8 + pocketArm * 0.6) * wPerform;
     leftArm.shoulder.rotation.z =
-      (0.09 + (0.02 + barSway * 0.03) * standingIdle * m) * wWalk +
-      0.24 * wLounge +
+      (0.09 + (0.02 + barSway * 0.03 + gShoulder * alt * 0.045) * standingIdle * m) * wWalk +
+      (0.24 + gShoulder * alt * 0.03 * m) * wLounge +
       (0.14 + (halfBar * 0.06) * m) * wConsole +
-      (0.22 + (barSway * 0.05) * m) * wPerform;
+      (0.22 + (barSway * 0.05 + gShoulder * alt * 0.04) * m) * wPerform;
     leftArm.elbow.rotation.x =
-      ((-0.14 - Math.max(0, armSwing) * 0.25) + (-0.38 - Math.max(0, beat) * 0.24 - pulse * 0.12) * standingIdle * m) * wWalk +
-      (-0.78 - beat * 0.09 * m) * wLounge +
-      (-0.68 + (-beat * 0.15 - pulse * 0.08) * m) * wConsole +
-      (-1.05 - vocalLift * 0.6 + (halfBar * 0.18 - pulse * 0.10) * m) * wPerform;
+      ((-0.14 - Math.max(0, armSwing) * 0.25) + (-0.38 - Math.max(0, beat) * 0.24 - pulse * 0.12) * standingIdle * m - chestElbow * standingIdle) * wWalk +
+      (-0.78 - beat * 0.09 * m - chestElbow * 0.55) * wLounge +
+      (-0.68 + (-beat * 0.15 - pulse * 0.08) * m - chestElbow * 0.6) * wConsole +
+      (-1.05 - vocalLift * 0.6 + (halfBar * 0.18 - pulse * 0.10) * m - chestElbow * 0.7) * wPerform;
     leftArm.elbow.rotation.y =
       (-0.14 * standingIdle * m) * wWalk +
       (-0.22) * wPerform +
       (-0.16) * wConsole;
     leftArm.hand.rotation.x =
-      ((-beat * 0.18) * standingIdle * m) * wWalk +
-      (-beat * 0.16 * m) * wLounge +
+      ((-beat * 0.18 - pocketArm * 0.5) * standingIdle * m) * wWalk +
+      (-beat * 0.16 * m - pocketArm * 0.35) * wLounge +
       (halfBar * 0.16 * m) * wConsole +
       (beat * 0.20 * m) * wPerform;
 
     rightArm.shoulder.rotation.x =
-      (armSwing + (-0.20 - Math.abs(halfBar) * 0.10) * standingIdle * m) * wWalk +
-      (-0.14 - beatBounce * 0.04 * m) * wLounge +
-      (-0.82 + (-beat * 0.12) * m) * wConsole +
-      (-0.36 - vocalLift * 0.8 + (beat * 0.12 - midEnergy * 0.14) * m) * wPerform;
+      (armSwing + (-0.20 - Math.abs(halfBar) * 0.10 - shLiftR - pocketArm) * standingIdle * m) * wWalk +
+      (-0.14 - beatBounce * 0.04 * m - shLiftR * 0.6) * wLounge +
+      (-0.82 + (-beat * 0.12) * m - shLiftR * 0.5 - pocketArm * 0.45) * wConsole +
+      (-0.36 - vocalLift * 0.8 + (beat * 0.12 - midEnergy * 0.14) * m - shLiftR * 0.8 - pocketArm * 0.6) * wPerform;
     rightArm.shoulder.rotation.z =
-      (-0.09 + (-0.02 + barSway * 0.03) * standingIdle * m) * wWalk +
-      (-0.22) * wLounge +
+      (-0.09 + (-0.02 + barSway * 0.03 + gShoulder * alt * 0.045) * standingIdle * m) * wWalk +
+      (-0.22 + gShoulder * alt * 0.03 * m) * wLounge +
       (-0.14 + (halfBar * 0.06) * m) * wConsole +
-      (-0.16 - (barSway * 0.04) * m) * wPerform;
+      (-0.16 - (barSway * 0.04 - gShoulder * alt * 0.04) * m) * wPerform;
     rightArm.elbow.rotation.x =
-      ((-0.14 - Math.max(0, -armSwing) * 0.25) + (-0.32 - Math.max(0, -beat) * 0.22 - pulse * 0.10) * standingIdle * m) * wWalk +
-      (-0.82 + beat * 0.07 * m) * wLounge +
-      (-0.65 + (beat * 0.15 - pulse * 0.08) * m) * wConsole +
-      (-0.78 - vocalLift * 0.5 + (-halfBar * 0.20 - pulse * 0.12) * m) * wPerform;
+      ((-0.14 - Math.max(0, -armSwing) * 0.25) + (-0.32 - Math.max(0, -beat) * 0.22 - pulse * 0.10) * standingIdle * m - chestElbow * standingIdle) * wWalk +
+      (-0.82 + beat * 0.07 * m - chestElbow * 0.55) * wLounge +
+      (-0.65 + (beat * 0.15 - pulse * 0.08) * m - chestElbow * 0.6) * wConsole +
+      (-0.78 - vocalLift * 0.5 + (-halfBar * 0.20 - pulse * 0.12) * m - chestElbow * 0.7) * wPerform;
     rightArm.hand.rotation.x =
-      ((beat * 0.15) * standingIdle * m) * wWalk +
-      (beat * 0.14 * m) * wLounge +
+      ((beat * 0.15 + pocketArm * 0.5) * standingIdle * m) * wWalk +
+      (beat * 0.14 * m + pocketArm * 0.35) * wLounge +
       (-halfBar * 0.16 * m) * wConsole +
       (-beat * 0.18 * m) * wPerform;
 
@@ -5288,7 +5334,9 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     const bpm = activePlay && Number.isFinite(rawBpm) && rawBpm > 20 ? rawBpm : 96;
     charState.musicBlend += ((activePlay ? 1 : 0) - charState.musicBlend) * Math.min(1, dt * 5.2);
     if (activePlay || charState.musicBlend > 0.01) {
-      charState.musicPhase = (charState.musicPhase + dt * (bpm / 60) * Math.PI * 2) % (Math.PI * 16);
+      const beatDelta = dt * (bpm / 60);
+      charState.grooveBeats = (charState.grooveBeats + beatDelta) % 64;
+      charState.musicPhase = (charState.musicPhase + beatDelta * Math.PI * 2) % (Math.PI * 16);
       // Softly phase-lock to actual audio beatPhase so main studio & car scene never drift off-beat
       if (activePlay && telemetry && Number.isFinite(telemetry.beatPhase)) {
         const targetMod = telemetry.beatPhase * Math.PI * 2;
