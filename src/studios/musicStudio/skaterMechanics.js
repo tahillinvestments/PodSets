@@ -84,7 +84,7 @@ export function groundSkaterToLowestFoot(rigRoot, anchors, baseY = 0, extraLift 
   const rY = _vB.y;
 
   const minFootY = Math.min(lY, rY);
-  const clampedDrop = clamp(-minFootY, -0.35, 0.55);
+  const clampedDrop = clamp(-minFootY, -0.10, 0.22);
   const targetY = baseY + clampedDrop + extraLift;
 
   if (blend >= 0.999) {

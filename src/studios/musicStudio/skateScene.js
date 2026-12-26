@@ -1101,23 +1101,27 @@ function applyPoseToNpc(npc, p) {
       THREE.MathUtils.clamp((p.headRotZ || 0) * 0.32, -0.12, 0.12)
     );
 
-    const lHipX = (p.lHipX || 0) * 0.78;
+    // Isolate legs cleanly in character space before restQuat conversion
+    // (avoids 180° flip caused by stale parent world matrices on skater GLBs)
+    const hipIsoX = -pelvisRotX * 0.42;
+    const hipIsoZ = -pelvisRotZ * 0.55;
+    const lHipX = (p.lHipX || 0) * 0.78 + hipIsoX;
     const lKneeX = (p.lKneeX || 0) * 0.80;
-    const rHipX = (p.rHipX || 0) * 0.78;
+    const rHipX = (p.rHipX || 0) * 0.78 + hipIsoX;
     const rKneeX = (p.rKneeX || 0) * 0.80;
 
-    leftLeg.hip.rotation.set(lHipX, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75);
+    leftLeg.hip.rotation.set(lHipX, (p.lHipY || 0) * 0.72, (p.lHipZ || 0) * 0.75 + hipIsoZ);
     leftLeg.knee.rotation.set(lKneeX, 0, 0);
     leftLeg.foot.rotation.set(
-      computeFlatFootCompensation(pelvisRotX, lHipX, lKneeX, (p.lFootX || 0) * 0.75, 0.72),
+      computeFlatFootCompensation(pelvisRotX, lHipX, lKneeX, (p.lFootX || 0) * 0.75, 0.42),
       (p.lFootY || 0) * 0.65,
       (p.lFootZ || 0) * 0.75
     );
 
-    rightLeg.hip.rotation.set(rHipX, (p.rHipY || 0) * 0.72, (p.rHipZ || 0) * 0.75);
+    rightLeg.hip.rotation.set(rHipX, (p.rHipY || 0) * 0.72, (p.rHipZ || 0) * 0.75 + hipIsoZ);
     rightLeg.knee.rotation.set(rKneeX, 0, 0);
     rightLeg.foot.rotation.set(
-      computeFlatFootCompensation(pelvisRotX, rHipX, rKneeX, (p.rFootX || 0) * 0.75, 0.72),
+      computeFlatFootCompensation(pelvisRotX, rHipX, rKneeX, (p.rFootX || 0) * 0.75, 0.42),
       (p.rFootY || 0) * 0.65,
       (p.rFootZ || 0) * 0.75
     );
@@ -1139,9 +1143,6 @@ function applyPoseToNpc(npc, p) {
       qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
       j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
     }
-
-    // World-space pelvis tilt isolation so hip rolls/yaws never double-tilt legs sideways
-    applyWorldPelvisIsolation(pelvis, leftLeg.hip, rightLeg.hip, 0.72);
 
     // Dynamic lowest-skate grounding so bent knees drop the body flush onto the maple floor
     if (npc.footAnchors) {

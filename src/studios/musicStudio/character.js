@@ -4882,18 +4882,21 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       head.rotation.set(p.headRotX || 0, p.headRotY || 0, (p.headRotZ || 0) * 0.45);
       jawGroup.rotation.x = 0;
 
-      leftLeg.hip.rotation.set(p.lHipX || 0, p.lHipY || 0, p.lHipZ || 0);
+      // Safe character-space pelvis isolation before restQuat conversion
+      const hipIsoX = -pelvisRotX * 0.42;
+      const hipIsoZ = -pelvisRotZ * 0.55;
+      leftLeg.hip.rotation.set((p.lHipX || 0) + hipIsoX, p.lHipY || 0, (p.lHipZ || 0) + hipIsoZ);
       leftLeg.knee.rotation.set(p.lKneeX || 0, 0, 0);
       leftLeg.foot.rotation.set(
-        computeFlatFootCompensation(pelvisRotX, p.lHipX || 0, p.lKneeX || 0, p.lFootX || 0, 0.72),
+        computeFlatFootCompensation(pelvisRotX, (p.lHipX || 0) + hipIsoX, p.lKneeX || 0, p.lFootX || 0, 0.42),
         p.lFootY || 0,
         p.lFootZ || 0
       );
 
-      rightLeg.hip.rotation.set(p.rHipX || 0, p.rHipY || 0, p.rHipZ || 0);
+      rightLeg.hip.rotation.set((p.rHipX || 0) + hipIsoX, p.rHipY || 0, (p.rHipZ || 0) + hipIsoZ);
       rightLeg.knee.rotation.set(p.rKneeX || 0, 0, 0);
       rightLeg.foot.rotation.set(
-        computeFlatFootCompensation(pelvisRotX, p.rHipX || 0, p.rKneeX || 0, p.rFootX || 0, 0.72),
+        computeFlatFootCompensation(pelvisRotX, (p.rHipX || 0) + hipIsoX, p.rKneeX || 0, p.rFootX || 0, 0.42),
         p.rFootY || 0,
         p.rFootZ || 0
       );
@@ -4964,8 +4967,6 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
           qLocal.copy(j.userData.invRestWorldQuat).multiply(qChar).multiply(j.userData.restWorldQuat);
           j.quaternion.copy(j.userData.restQuat).multiply(qLocal);
         }
-        // OurWorld pelvis tilt isolation so hip rolls/yaws keep skates grounded instead of double-tilting legs
-        applyWorldPelvisIsolation(pelvis, leftLeg.hip, rightLeg.hip, 0.72);
       }
 
       // Spin attached quad skate wheels & sync accent rim color
