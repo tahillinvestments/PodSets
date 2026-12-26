@@ -2724,10 +2724,10 @@ export function createSkateScene(renderer) {
     { laneR: 8.15, dsOffset: -1.25, style: 'hoodie', skin: 0x99633e, top: 0x2e4a6e, sleeve: 0x2e4a6e, accent: 0x26e6ff, rib: 0x182538, pants: 0x1f2430, boot: 0xf4f6f9, wheelRim: '#26e6ff', hat: 'beanie', chain: true, trackStripe: true, heightScale: 0.98, styleVar: -0.35, seed: 2.3 },
     // Center rear anchor (camel/tan puffer vest feel, black cargos, locs + shades)
     { laneR: 9.15, dsOffset: -2.85, style: 'puffer', skin: 0x5c3924, top: 0xc28a49, sleeve: 0x24232c, accent: 0x38d9f5, rib: 0x24232c, pants: 0x262a34, boot: 0xf7f5f0, wheelRim: '#ffb83a', hat: 'locs', shades: true, chain: true, goldChain: true, cargo: true, heightScale: 1.04, styleVar: 0.22, seed: 3.7 },
-    // Deep left wing (cream fleece hoodie, olive cargos, afro puff + hoops)
+    // Deep left wing (female #1: cream cropped fleece zip hoodie, olive cargos, afro puff + hoops)
     { laneR: 8.05, dsOffset: -3.25, style: 'hoodie', skin: 0xb07c56, top: 0xe6dfd3, sleeve: 0xe6dfd3, accent: 0xff5fa2, rib: 0x383238, pants: 0x454f3b, boot: 0xf5f5f5, wheelRim: '#26e6ff', hat: 'afro', hoops: true, cargo: true, heightScale: 0.95, styleVar: -0.22, seed: 4.5 },
-    // Deep right wing (forest-green varsity, washed denim, durag + shades)
-    { laneR: 10.55, dsOffset: -2.75, style: 'varsity', skin: 0x694128, top: 0x244f42, sleeve: 0xece8df, accent: 0xffb83a, rib: 0x182b25, pants: 0x3b4d6b, boot: 0x24262e, wheelRim: '#ff2e93', hat: 'durag', shades: true, chain: true, heightScale: 1.00, styleVar: 0.28, seed: 5.9 },
+    // Deep right wing (female #2: forest-green cropped varsity jacket, cream sleeves, washed indigo jeans, half-up box braids + hoops)
+    { laneR: 10.55, dsOffset: -2.75, style: 'varsity', skin: 0xb9825c, top: 0x244f42, sleeve: 0xece8df, accent: 0xffb83a, rib: 0x182b25, pants: 0x3b4d6b, boot: 0xf5f5f5, wheelRim: '#ff2e93', hat: 'afro', hoops: true, heightScale: 0.97, styleVar: 0.28, seed: 5.9 },
   ];
 
   const crewSkaters = CREW_SPECS.map((cfg) => {
@@ -2765,9 +2765,8 @@ export function createSkateScene(renderer) {
     { url: './models/skater_varsity.glb', boot: 0x6f1d2b, accent: 0xf0e9dc, wheelRim: '#ff2e93' },
     { url: './models/skater_hoodie.glb',  boot: 0x2c486b, accent: 0x26e6ff, wheelRim: '#26e6ff' },
     { url: './models/skater_puffer.glb',  boot: 0xa6743d, accent: 0x1e2028, wheelRim: '#ffb83a' },
-    { url: './models/skater_cream.glb',   boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff', stripSneakers: true,
-      face: { url: './models/face_cream.jpg', cx: 0.008, eyeY: 1.467, nx: 0.36, ny: 0.414, vEye: 0.605, yMin: 1.338, yMax: 1.58, halfW: 0.095, maskRx: 0.44, maskRy: 0.54, maskSolid: 0.55 } },
-    { url: './models/skater_forest.glb',  boot: 0x214a3e, accent: 0xede8dd, wheelRim: '#ff2e93' },
+    { url: './models/skater_cream.glb?v=2',  boot: 0xe8e0d2, accent: 0x4b563f, wheelRim: '#26e6ff' },
+    { url: './models/skater_forest.glb?v=2', boot: 0x214a3e, accent: 0xede8dd, wheelRim: '#ff2e93' },
   ];
 
   const gltfLoader = new GLTFLoader();

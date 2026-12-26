@@ -1,5 +1,5 @@
 // Studio service worker: makes the app installable and gives it offline shell support.
-const CACHE = 'podsets-shell-v4';
+const CACHE = 'podsets-shell-v5';
 const SHELL = [
   './', './index.html', './music_studio.html',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
