@@ -313,6 +313,101 @@ function init() {
     returnSnap: null,
   };
 
+  // Minimal full-screen veil so previous frames / procedural fallbacks never flash while final GLBs load
+  let loadVeilEl = document.getElementById('sceneLoadVeil');
+  let loadVeilLabel = null;
+  let loadToken = 0;
+  if (!loadVeilEl) {
+    loadVeilEl = document.createElement('div');
+    loadVeilEl.id = 'sceneLoadVeil';
+    loadVeilEl.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:9999',
+      'display:flex',
+      'flex-direction:column',
+      'align-items:center',
+      'justify-content:center',
+      'gap:14px',
+      'background:#08090e',
+      'color:#f4f1ea',
+      'font-family:ui-sans-serif,system-ui,-apple-system,sans-serif',
+      'font-size:12px',
+      'letter-spacing:0.18em',
+      'text-transform:uppercase',
+      'opacity:1',
+      'transition:opacity 280ms ease',
+      'pointer-events:auto',
+    ].join(';');
+    const spinner = document.createElement('div');
+    spinner.style.cssText =
+      'width:28px;height:28px;border-radius:50%;border:2px solid rgba(200,169,81,0.22);border-top-color:#c8a951;animation:hvLoadSpin 0.8s linear infinite';
+    loadVeilLabel = document.createElement('span');
+    loadVeilLabel.textContent = 'Loading Studio';
+    loadVeilLabel.style.cssText = 'opacity:0.82;font-weight:600';
+    loadVeilEl.appendChild(spinner);
+    loadVeilEl.appendChild(loadVeilLabel);
+    if (!document.getElementById('hvLoadSpinStyle')) {
+      const st = document.createElement('style');
+      st.id = 'hvLoadSpinStyle';
+      st.textContent = '@keyframes hvLoadSpin{to{transform:rotate(360deg)}}';
+      document.head.appendChild(st);
+    }
+    document.body.appendChild(loadVeilEl);
+  } else {
+    loadVeilLabel = loadVeilEl.querySelector('span');
+  }
+
+  function showLoadVeil(label) {
+    loadToken++;
+    const token = loadToken;
+    if (loadVeilLabel && label) loadVeilLabel.textContent = label;
+    loadVeilEl.style.transition = 'none';
+    loadVeilEl.style.opacity = '1';
+    loadVeilEl.style.pointerEvents = 'auto';
+    loadVeilEl.style.display = 'flex';
+    return token;
+  }
+
+  function hideLoadVeil(token) {
+    if (token !== loadToken) return;
+    requestAnimationFrame(() => {
+      if (token !== loadToken) return;
+      loadVeilEl.style.transition = 'opacity 260ms ease';
+      loadVeilEl.style.opacity = '0';
+      loadVeilEl.style.pointerEvents = 'none';
+      setTimeout(() => {
+        if (token === loadToken) loadVeilEl.style.display = 'none';
+      }, 280);
+    });
+  }
+
+  function waitForSceneReady(label, readyFn, isReadyFn, afterReady) {
+    if (isReadyFn && isReadyFn()) {
+      if (afterReady) afterReady();
+      return;
+    }
+    const token = showLoadVeil(label);
+    const timeout = new Promise((resolve) => setTimeout(resolve, 12000));
+    Promise.race([Promise.resolve(readyFn ? readyFn() : null), timeout])
+      .catch(() => {})
+      .finally(() => {
+        if (token !== loadToken) return;
+        if (afterReady) afterReady();
+        hideLoadVeil(token);
+      });
+  }
+
+  // Wait for initial character GLB before lifting the opening veil
+  waitForSceneReady(
+    'Loading Studio',
+    () => (character.whenReady ? character.whenReady() : null),
+    () => (character.isReady ? character.isReady() : true),
+    () => {
+      if (slowMode) renderFrame({ instantLight: true, refreshShadows: true, forceScreens: true });
+    }
+  );
+
   // App state
   const state = {
     cameraKey: 'wide',
@@ -1138,9 +1233,16 @@ function init() {
     syncArQuickVote();
     syncRideLightButtons();
     syncSkateStepButtons();
-    if (slowMode) {
-      renderer.render(rideScene.scene, camera);
-    }
+    waitForSceneReady(
+      'Loading HV-69',
+      () => (rideScene.whenReady ? rideScene.whenReady() : null),
+      () => (rideScene.isReady ? rideScene.isReady() : true),
+      () => {
+        if (rideState.active && rideScene) {
+          renderer.render(rideScene.scene, camera);
+        }
+      }
+    );
   }
 
   function exitRideMode({ restoreStudioCam = true } = {}) {
@@ -1201,9 +1303,16 @@ function init() {
     syncArQuickVote();
     syncRideLightButtons();
     syncSkateStepButtons();
-    if (slowMode) {
-      renderer.render(skateScene.scene, camera);
-    }
+    waitForSceneReady(
+      'Loading Rink',
+      () => (skateScene.whenReady ? skateScene.whenReady() : null),
+      () => (skateScene.isReady ? skateScene.isReady() : true),
+      () => {
+        if (skateState.active && skateScene) {
+          renderer.render(skateScene.scene, camera);
+        }
+      }
+    );
   }
 
   function exitSkateMode({ restoreStudioCam = true } = {}) {

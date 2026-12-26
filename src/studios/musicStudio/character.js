@@ -4184,7 +4184,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
   }
 
   // Opportunistically upgrade initial character if /models/<id>.glb exists
-  probeAndUpgradeGlb(activeCharId);
+  const initialGlbReady = Promise.resolve(probeAndUpgradeGlb(activeCharId));
 
   function setMode(nextMode, { instant = false } = {}) {
     if (!['walk', 'lounge', 'perform', 'console', 'ar', 'hvLab', 'hvDesk', 'hvCouch'].includes(nextMode)) return;
@@ -4574,18 +4574,18 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
       const steer = charState.rideSteer || 0;
 
       // Low bucket-seat driving posture (character faces local +Z; rotated Math.PI in car facing -Z)
-      // Seated deep in the bucket cushion with subtle live bass bounce & groove!
-      pelvis.position.y = 0.36 - beatBounce * 0.016 * m - pulse * 0.008 * m;
-      pelvis.position.z = -0.02 + beat * 0.006 * m;
+      // Seated deep in the bucket cushion with subtle live bass bounce & groove (damped for smooth ride!)
+      pelvis.position.y = 0.36 - beatBounce * 0.011 * m - pulse * 0.005 * m;
+      pelvis.position.z = -0.02 + beat * 0.004 * m;
 
       // Expressive head & upper-body music rocking (arm/hand stay stabilized on wheel via 2-bone IK below!)
-      spine.rotation.x = -0.22 + (beat * 0.072 + pulse * 0.036) * m;
-      spine.rotation.y = (barSway * 0.095 * m) + steer * 0.05;
-      spine.rotation.z = (barSway * 0.052 * m) - steer * 0.04;
+      spine.rotation.x = -0.22 + (beat * 0.062 + pulse * 0.028) * m;
+      spine.rotation.y = (barSway * 0.088 * m) + steer * 0.05;
+      spine.rotation.z = (barSway * 0.046 * m) - steer * 0.04;
 
-      head.rotation.x = 0.07 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.17 + pulse * 0.085) * m;
-      head.rotation.y = -steer * 0.20 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.12 * m;
-      head.rotation.z = -barSway * 0.06 * m;
+      head.rotation.x = 0.07 + (1 - m) * Math.sin(time * 1.4) * 0.014 + (beat * 0.15 + pulse * 0.065) * m;
+      head.rotation.y = -steer * 0.20 + (1 - m) * Math.sin(time * 0.55) * 0.04 + barSway * 0.11 * m;
+      head.rotation.z = -barSway * 0.055 * m;
 
       jawGroup.rotation.x = 0;
       if (dreadFrontL && dreadFrontR && dreadBack) {
@@ -5014,11 +5014,22 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
 
     const m = charState.musicBlend;
     const phase = charState.musicPhase;
-    const beat = Math.sin(phase);
-    const beatBounce = Math.abs(Math.sin(phase * 0.5));
+    // Smooth 1/2-time pocket variation: shifts between full-time and relaxed half-time across 16-beat blocks
+    const htCycle = ((charState.grooveBeats % 32) + 32) % 32;
+    let htRaw = 0;
+    if (htCycle >= 16 && htCycle < 30) {
+      htRaw = htCycle < 18 ? (htCycle - 16) / 2 : 1;
+    } else if (htCycle >= 30) {
+      htRaw = 1 - (htCycle - 30) / 2;
+    }
+    const ht = htRaw * htRaw * (3 - 2 * htRaw);
+    const fullBeat = Math.sin(phase);
+    const halfTimeBeat = Math.sin(phase * 0.5);
+    const beat = fullBeat * (1 - ht) + halfTimeBeat * ht;
+    const beatBounce = Math.abs(Math.sin(phase * 0.5)) * (1 - ht) + Math.abs(Math.sin(phase * 0.25)) * ht;
     const barSway = Math.sin(phase * 0.25);
     const halfBar = Math.cos(phase * 0.5);
-    const pulse = (telemetry?.beatPulse || 0) * m;
+    const pulse = (telemetry?.beatPulse || 0) * m * (1 - ht * 0.45);
     const midEnergy = (telemetry?.mid || 0) * m;
     const rmsEnergy = (telemetry?.rms || 0) * m;
     const vocalEnergy = telemetry?.vocalLevel || 0;
@@ -5045,11 +5056,11 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     const gPocket = gW[2];
     const gChestPop = gW[3];
 
-    const alt = Math.sin(phase * 0.5);       // -1..+1 alternating every 2 beats
-    const altCos = Math.cos(phase * 0.5);    // 90° lagged alternating wave
+    const alt = Math.sin(phase * (0.5 - 0.125 * ht));       // slows smoothly in 1/2-time pocket
+    const altCos = Math.cos(phase * (0.5 - 0.125 * ht));
     const twoStep = Math.sin(phase * 0.25);  // slower 4-beat pocket sway
-    const popBeat = Math.pow(Math.max(0, Math.sin(phase)), 1.8);
-    const popLag = Math.sin(phase - 0.55);
+    const popBeat = Math.pow(Math.max(0, Math.sin(phase * (1 - 0.5 * ht))), 1.8);
+    const popLag = Math.sin(phase * (1 - 0.5 * ht) - 0.55);
     const sitG = wLounge + wConsole;
     const standG = wWalk * standingIdle + wPerform;
 
@@ -5614,5 +5625,7 @@ export function createStudioCharacter({ initialCharacter, lazy = true, disposeOn
     getPosition: () => root.position,
     getRotationY: () => root.rotation.y,
     getHeadWorldPosition: (out = new THREE.Vector3()) => activeRig.head.getWorldPosition(out),
+    isReady: () => Boolean(rigs.get(activeCharId)?.isGlb || missingGlbIds.has(activeCharId)),
+    whenReady: () => (pendingGlbLoads.has(activeCharId) ? pendingGlbLoads.get(activeCharId) : initialGlbReady),
   };
 }

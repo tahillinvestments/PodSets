@@ -2825,16 +2825,23 @@ export function createRideScene(renderer) {
   const motes = new THREE.Points(moteGeo, moteMat);
   scene.add(motes);
 
-  // Build our procedural fallback first, then upgrade seamlessly to the Blender + Meshy hv69_camaro.glb!
+  // Build procedural fallback hidden until error so the old Camaro never flashes before hv69_camaro.glb loads
   let carObj = buildCamaroHV69();
   const panoramicDash = createPanoramicDashDisplay();
   let activeCharacterRef = null;
   let rideActiveFlag = false;
+  let glbReady = false;
+  carObj.group.visible = false;
   scene.add(carObj.group);
 
   // Lazy Draco-compressed GLB upgrade (700 KB, ~54.7k tris, hollowed cabin, spinning Meshy wheels!)
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(getSharedDracoLoader('./draco/'));
+
+  let resolveGlbReady;
+  const glbReadyPromise = new Promise((resolve) => {
+    resolveGlbReady = resolve;
+  });
 
   function loadMeshyGlb() {
     gltfLoader.load(
@@ -3000,10 +3007,16 @@ export function createRideScene(renderer) {
         const isInside = Boolean(state.currentShot?.inside);
         carObj.mats.windshieldMat.opacity = isInside ? 0.08 : 0.46;
         carObj.mats.glassMat.opacity = isInside ? 0.16 : 0.62;
+        carObj.group.visible = true;
+        glbReady = true;
+        if (resolveGlbReady) resolveGlbReady(true);
       },
       undefined,
       (err) => {
         console.warn('[rideScene] Could not load hv69_camaro.glb, keeping procedural fallback:', err);
+        carObj.group.visible = true;
+        glbReady = true;
+        if (resolveGlbReady) resolveGlbReady(false);
       }
     );
   }
@@ -3222,13 +3235,13 @@ export function createRideScene(renderer) {
   }
 
   function update(dt, now, camera, character, telemetry, musicState) {
-    // Gentle curved highway sway + micro suspension bounce
+    // Gentle curved highway sway + toned-down micro suspension bounce
     const steer = Math.sin(now * 0.24) * 0.14 + Math.sin(now * 0.09) * 0.06;
     const laneSway = Math.sin(now * 0.24) * 0.38;
     const roadBump =
-      Math.sin(now * 11.4) * 0.004 +
-      Math.sin(now * 19.7) * 0.002 +
-      (telemetry?.beatPulse || 0) * (telemetry?.playing ? 0.006 : 0);
+      Math.sin(now * 11.4) * 0.0018 +
+      Math.sin(now * 19.7) * 0.0009 +
+      (telemetry?.beatPulse || 0) * (telemetry?.playing ? 0.0025 : 0);
 
     // Position car gently within its right-center highway lane (all 4 concentric tires sit flush on y=0!)
     carObj.group.position.set(1.85 + laneSway, roadBump, 0);
@@ -3342,13 +3355,13 @@ export function createRideScene(renderer) {
     }
     const tNorm = Math.min(1, state.shotElapsed / Math.max(0.1, state.currentShot.duration));
     const localPose = state.currentShot.compute(tNorm, steer, laneSway, now);
-    // Subtle beat-synced driver-seat micro-nod in FPV so the vibe reads even when the head mesh is hidden
+    // Subtle beat-synced driver-seat micro-nod in FPV (toned down for smooth ride feel)
     if (state.currentShot.id === 'fpv' && telemetry?.playing) {
       const bpm = Number(telemetry?.bpm) > 20 ? Number(telemetry.bpm) : 96;
       const bp = (Number.isFinite(telemetry.beatPhase) ? telemetry.beatPhase : ((now * bpm / 60) % 1)) * Math.PI * 2;
-      const fpvNod = Math.sin(bp) * 0.010 + beatPulse * 0.008;
+      const fpvNod = Math.sin(bp) * 0.0045 + beatPulse * 0.0035;
       localPose.pos.y -= fpvNod;
-      localPose.target.y -= fpvNod * 12.0;
+      localPose.target.y -= fpvNod * 6.0;
     }
     camPosScratch.copy(localPose.pos).add(carObj.group.position);
     camTargetScratch.copy(localPose.target).add(carObj.group.position);
@@ -3368,5 +3381,7 @@ export function createRideScene(renderer) {
     getInteriorTheme,
     cycleInteriorTheme,
     setInteriorTheme: applyInteriorTheme,
+    isReady: () => glbReady,
+    whenReady: () => glbReadyPromise,
   };
 }

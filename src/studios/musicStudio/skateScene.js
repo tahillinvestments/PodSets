@@ -2919,7 +2919,18 @@ export function createSkateScene(renderer) {
     src.parent.add(ov);
     ov.bind(src.skeleton, src.bindMatrix);
   }
+  const glbLoadPromises = [];
+  let glbAllReady = false;
+
   function upgradeNpcSkaterToGlb(targetSk, glbCfg) {
+    // Hide procedural placeholder so old skaters never flash before the final GLB loads
+    if (targetSk?.npc?.root) targetSk.npc.root.visible = false;
+    let resolveOne;
+    const p = new Promise((resolve) => {
+      resolveOne = resolve;
+    });
+    glbLoadPromises.push(p);
+
     gltfLoader.load(
       glbCfg.url,
       (gltf) => {
@@ -3037,9 +3048,14 @@ export function createSkateScene(renderer) {
           rimMat,
           shadow,
         };
+        resolveOne(true);
       },
       undefined,
-      (err) => console.warn(`[skateScene] Optional ${glbCfg.url} skipped:`, err)
+      (err) => {
+        console.warn(`[skateScene] Optional ${glbCfg.url} skipped:`, err);
+        if (targetSk?.npc?.root) targetSk.npc.root.visible = true;
+        resolveOne(false);
+      }
     );
   }
 
@@ -3100,6 +3116,10 @@ export function createSkateScene(renderer) {
   ];
   INNER_GLB_CONFIGS.forEach((glbCfg, idx) => {
     upgradeNpcSkaterToGlb(innerSkaters[idx], glbCfg);
+  });
+  const glbReadyPromise = Promise.all(glbLoadPromises).then(() => {
+    glbAllReady = true;
+    return true;
   });
 
   // =============================================================================
@@ -3664,5 +3684,7 @@ export function createSkateScene(renderer) {
     getStepSpeed,
     cycleStepSpeed,
     resetStepSpeed,
+    isReady: () => glbAllReady,
+    whenReady: () => glbReadyPromise,
   };
 }
