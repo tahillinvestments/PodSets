@@ -294,11 +294,34 @@ function renderStudioHtml(studio, bundledJs) {
     cursor: pointer;
   }
 
-  #btn-show {
+  #hud-corner-tools {
     position: fixed;
-    top: 20px;
-    right: 24px;
+    top: max(20px, env(safe-area-inset-top, 0px) + 12px);
+    right: max(24px, env(safe-area-inset-right, 0px) + 14px);
     z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  #btn-gfx-quick {
+    opacity: 0;
+    pointer-events: none;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: #d8e4ec;
+    transition: opacity 0.25s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  #btn-gfx-quick.is-perf {
+    border-color: rgba(255, 184, 58, 0.45);
+    color: #ffd88a;
+  }
+  body.ui-hidden #btn-gfx-quick {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #btn-show {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s ease;
@@ -373,6 +396,7 @@ function renderStudioHtml(studio, bundledJs) {
   body.ride-mode .ar-console-panel,
   body.ride-mode .minimized-consoles-bar,
   body.ride-mode #btn-show,
+  body.ride-mode #hud-corner-tools,
   body.skate-mode .hud-top,
   body.skate-mode .dock-wrap,
   body.skate-mode .char-dock,
@@ -384,7 +408,8 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode .hvlab-panel,
   body.skate-mode .ar-console-panel,
   body.skate-mode .minimized-consoles-bar,
-  body.skate-mode #btn-show {
+  body.skate-mode #btn-show,
+  body.skate-mode #hud-corner-tools {
     opacity: 0 !important;
     pointer-events: none !important;
     display: none !important;
@@ -535,10 +560,24 @@ function renderStudioHtml(studio, bundledJs) {
     -webkit-tap-highlight-color: transparent;
   }
   body.ui-hidden .vjoy {
-    z-index: 24;
+    z-index: 22;
     opacity: 1;
     pointer-events: auto;
     transform: scale(1);
+  }
+  /* Invisible at rest; wakes up smoothly on touch/pointer activation */
+  .vjoy .vjoy-ring,
+  .vjoy .vjoy-tick,
+  .vjoy .vjoy-knob,
+  .vjoy .vjoy-hint {
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
+  }
+  .vjoy.active .vjoy-ring,
+  .vjoy.active .vjoy-tick,
+  .vjoy.active .vjoy-knob,
+  .vjoy.active .vjoy-hint {
+    opacity: 1;
   }
   .vjoy-ring {
     position: absolute;
@@ -1956,7 +1995,10 @@ function renderStudioHtml(studio, bundledJs) {
   @media (pointer: coarse) and (orientation: portrait) {
     body.ui-hidden .ar-quick-vote,
     body.ui-hidden .mini-transport {
-      bottom: calc(max(28px, env(safe-area-inset-bottom, 0px) + 18px) + 136px);
+      bottom: max(14px, env(safe-area-inset-bottom, 0px) + 10px);
+    }
+    body.ui-hidden .vjoy {
+      bottom: calc(max(14px, env(safe-area-inset-bottom, 0px) + 10px) + 74px);
     }
   }
   @media (max-width: 1024px) {
@@ -2048,14 +2090,14 @@ function renderStudioHtml(studio, bundledJs) {
     .ar-quick-vote,
     body.ui-hidden .ar-quick-vote,
     body.ui-hidden .mini-transport {
-      bottom: calc(max(26px, env(safe-area-inset-bottom, 0px) + 18px) + 124px);
+      bottom: max(12px, env(safe-area-inset-bottom, 0px) + 8px);
       padding: 6px 8px;
       gap: 6px;
     }
     .ar-quick-btn { min-height: 36px; min-width: 62px; padding: 6px 10px; }
     .ar-quick-btn.icon { min-width: 34px; padding: 6px 8px; }
     .vjoy { left: 14px; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 64px); width: 102px; height: 102px; }
-    body.ui-hidden .vjoy { left: 18px; bottom: 26px; }
+    body.ui-hidden .vjoy { left: 14px; bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) + 8px) + 72px); }
     .vjoy-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .wt-pill { padding: 5px 9px; font-size: 10.5px; }
     .wt-stem { height: 10px; }
@@ -2277,7 +2319,10 @@ function renderStudioHtml(studio, bundledJs) {
     </div>
   </header>
 
-  <button id="btn-show" class="icon-btn" type="button">Show HUD [H]</button>
+  <div id="hud-corner-tools">
+    <button id="btn-gfx-quick" class="icon-btn" type="button" title="Cycle graphics quality (Perf / Bal / High)">GFX: Bal</button>
+    <button id="btn-show" class="icon-btn" type="button">Show HUD [H]</button>
+  </div>
   <button id="btn-ride-exit" class="ride-exit-btn" type="button" title="Return to Studio [Esc]">&#8592; Return to Studio</button>
 
   ${studio.id === 'music' ? `

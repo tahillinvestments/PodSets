@@ -1534,6 +1534,7 @@ function init() {
   const camButtons = document.querySelectorAll('[data-cam]');
   const moodButtons = document.querySelectorAll('[data-mood]');
   const qualityButtons = document.querySelectorAll('[data-quality]');
+  const btnGfxQuick = document.getElementById('btn-gfx-quick');
   const btnRec = document.getElementById('btn-rec');
   const btnHaze = document.getElementById('btn-haze');
   const btnDrift = document.getElementById('btn-drift');
@@ -1877,6 +1878,11 @@ function init() {
     btnHaze.classList.toggle('active', state.haze);
     btnDrift.classList.toggle('active', state.drift);
     qualityButtons.forEach((b) => b.classList.toggle('active', b.dataset.quality === currentQuality));
+    if (btnGfxQuick) {
+      const qLabel = currentQuality === 'performance' ? 'Perf' : currentQuality === 'balanced' ? 'Bal' : 'High';
+      btnGfxQuick.textContent = `GFX: ${qLabel}`;
+      btnGfxQuick.classList.toggle('is-perf', currentQuality === 'performance');
+    }
     if (compactCam && compactCam.value !== state.cameraKey) compactCam.value = state.cameraKey;
     if (compactMood && compactMood.value !== state.moodKey) compactMood.value = state.moodKey;
     const isCinema = state.cameraKey === 'cinematic';
@@ -2938,6 +2944,17 @@ function init() {
   camButtons.forEach((b) => b.addEventListener('click', () => setCamera(b.dataset.cam)));
   moodButtons.forEach((b) => b.addEventListener('click', () => setMood(b.dataset.mood)));
   qualityButtons.forEach((b) => b.addEventListener('click', () => setQuality(b.dataset.quality)));
+  if (btnGfxQuick) {
+    btnGfxQuick.addEventListener('click', () => {
+      const next =
+        currentQuality === 'performance'
+          ? 'balanced'
+          : currentQuality === 'balanced'
+            ? 'high'
+            : 'performance';
+      setQuality(next);
+    });
+  }
   btnRec.addEventListener('click', () => setRecording(!state.isRecording));
   btnHaze.addEventListener('click', () => setHaze(!state.haze));
   btnDrift.addEventListener('click', () => setDrift(!state.drift));
