@@ -571,15 +571,15 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode.free-skate-mode .free-skate-touch-zone {
     display: block;
   }
-  /* Alternate Auto-Speed Free Skate controls: Left / Right / Reverse only */
+  /* Alternate Auto-Speed Free Skate controls: Left on left side, Right + Rev on right side, clear of menus */
   .free-skate-alt-controls {
     display: none;
     position: fixed;
     left: max(18px, env(safe-area-inset-left, 0px) + 12px);
     right: max(18px, env(safe-area-inset-right, 0px) + 12px);
-    bottom: max(22px, env(safe-area-inset-bottom, 0px) + 16px);
+    bottom: max(78px, env(safe-area-inset-bottom, 0px) + 72px);
     z-index: 26;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     pointer-events: none;
     touch-action: none;
@@ -591,9 +591,10 @@ function renderStudioHtml(studio, bundledJs) {
   }
   .alt-ctrl-group {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 14px;
-    pointer-events: auto;
+    gap: 12px;
+    pointer-events: none;
   }
   .alt-ctrl-btn {
     width: 68px;
@@ -2608,10 +2609,10 @@ function renderStudioHtml(studio, bundledJs) {
   <div id="free-skate-alt-controls" class="free-skate-alt-controls" role="group" aria-label="Free Skate Steering">
     <div class="alt-ctrl-group">
       <button id="btn-alt-left" class="alt-ctrl-btn" type="button" aria-label="Turn Left">&#8249;</button>
-      <button id="btn-alt-right" class="alt-ctrl-btn" type="button" aria-label="Turn Right">&#8250;</button>
     </div>
     <div class="alt-ctrl-group">
       <button id="btn-alt-rev" class="alt-ctrl-btn rev" type="button" aria-label="Reverse direction" aria-pressed="false">Rev</button>
+      <button id="btn-alt-right" class="alt-ctrl-btn" type="button" aria-label="Turn Right">&#8250;</button>
     </div>
   </div>
 
