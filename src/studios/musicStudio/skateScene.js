@@ -2047,17 +2047,21 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.pelvisRotZ = hipShift * 0.038;
     p.pelvisRotX = L(0.045 * throttle, -0.02, backW) * legActive;
 
+    // Shared contextual balance flare (wider arms when carving, backward, coasting, or transitioning)
+    const balanceFlare = (coasting ? 0.12 : 0) + turnAbs * 0.24 + backW * 0.18 + pivotMid * 0.26;
+    const lookThrough = turn * (1 - 2 * backW);
+
     // Upper body drives the main groove (keeps grooving softly even when stopped!)
     const upperGroove = 0.58 + 0.42 * legActive;
-    p.spineRotX = L(0.075 + throttle * 0.06, 0.025, backW) * legActive + 0.02 + bounce * 0.042 * energy * upperGroove;
-    p.spineRotY = -waveSpine * 0.20 * upperGroove - backW * turnDir * 0.26 * legActive + turn * 0.10 * (1 - 2 * backW) * legActive;
-    p.spineRotZ = -waveSpine * 0.072 * energy * upperGroove;
+    p.spineRotX = L(0.065 + throttle * 0.055, 0.015, backW) * legActive + 0.018 + bounce * 0.042 * energy * upperGroove;
+    p.spineRotY = -waveSpine * 0.19 * upperGroove - backW * turnDir * 0.22 * legActive + lookThrough * 0.13 * legActive;
+    p.spineRotZ = -waveSpine * 0.068 * energy * upperGroove - turn * 0.04 * legActive;
 
-    // Expressive head movement riding the 1x / 0.5x upper-body groove
-    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.72 : -0.68);
-    p.headRotX = -0.03 + waveHead * (0.15 + beatPulse * 0.055) * energy;
-    p.headRotY = lookBackYaw + Math.sin(uHalf - 0.30) * 0.16 * energy + turn * 0.14 * (1 - backW) * legActive;
-    p.headRotZ = -Math.sin(uHalf - 0.12) * 0.08 * energy;
+    // Expressive head movement riding the 1x / 0.5x upper-body groove + turn anticipation
+    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.76 : -0.68);
+    p.headRotX = -0.025 + waveHead * (0.15 + beatPulse * 0.055) * energy;
+    p.headRotY = lookBackYaw + Math.sin(uHalf - 0.30) * 0.15 * energy + turn * 0.19 * (1 - backW) * legActive;
+    p.headRotZ = -Math.sin(uHalf - 0.12) * 0.075 * energy;
 
     // Exact non-music fluid skating leg mechanics (scissor glide when coasting, push-off when accelerating)
     const coastSplit = (coasting ? 0.14 : 0) * legActive;
@@ -2073,20 +2077,22 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rKneeX = L(0.055, 0.10 + pushR * 0.13 + Math.abs(sCos) * 0.04, legActive);
     p.rFootX = -pushR * 0.11 * (1 - backW) * legActive;
 
-    // Loose upper-body arm groove alternating smoothly between 1x and 0.5x
-    p.lShX = L(-0.10, -0.22, legActive) - waveArm * (0.16 + 0.18 * legActive) + carveSway * 0.08 * upperGroove;
-    p.lShZ = 0.18 + 0.05 * legActive + Math.max(0, -waveArm) * 0.15 * upperGroove + backW * 0.10 * legActive + turnAbs * 0.09 * legActive;
-    p.lElX = L(-0.46, -0.70, legActive) - Math.max(0, -waveArm) * 0.24 * energy * upperGroove;
-    p.lElY = -0.15 * upperGroove;
-    p.lHaX = waveWrist * 0.19 * energy * upperGroove;
-    p.lHaZ = waveArm * 0.11 * upperGroove;
+    // Loose upper-body arm groove alternating smoothly between 1x and 0.5x + balance flare
+    p.lShX = L(-0.08, -0.20, legActive) - waveArm * (0.16 + 0.16 * legActive) + carveSway * 0.07 * upperGroove;
+    p.lShZ = 0.20 + balanceFlare * legActive + Math.max(0, -waveArm) * 0.14 * upperGroove;
+    p.lShY = -0.10 - turnAbs * 0.12 * legActive;
+    p.lElX = L(-0.40, -0.62, legActive) - Math.max(0, -waveArm) * 0.22 * energy * upperGroove + balanceFlare * 0.16 * legActive;
+    p.lElY = -0.16 * upperGroove - balanceFlare * 0.12 * legActive;
+    p.lHaX = waveWrist * 0.18 * energy * upperGroove;
+    p.lHaZ = waveArm * 0.10 * upperGroove;
 
-    p.rShX = L(-0.10, -0.22, legActive) + waveArm * (0.16 + 0.18 * legActive) - carveSway * 0.08 * upperGroove;
-    p.rShZ = -0.18 - 0.05 * legActive - Math.max(0, waveArm) * 0.15 * upperGroove - backW * 0.10 * legActive - turnAbs * 0.09 * legActive;
-    p.rElX = L(-0.46, -0.70, legActive) - Math.max(0, waveArm) * 0.24 * energy * upperGroove;
-    p.rElY = 0.15 * upperGroove;
-    p.rHaX = -waveWrist * 0.19 * energy * upperGroove;
-    p.rHaZ = waveArm * 0.11 * upperGroove;
+    p.rShX = L(-0.08, -0.20, legActive) + waveArm * (0.16 + 0.16 * legActive) - carveSway * 0.07 * upperGroove;
+    p.rShZ = -0.20 - balanceFlare * legActive - Math.max(0, waveArm) * 0.14 * upperGroove;
+    p.rShY = 0.10 + turnAbs * 0.12 * legActive;
+    p.rElX = L(-0.40, -0.62, legActive) - Math.max(0, waveArm) * 0.22 * energy * upperGroove + balanceFlare * 0.16 * legActive;
+    p.rElY = 0.16 * upperGroove + balanceFlare * 0.12 * legActive;
+    p.rHaX = -waveWrist * 0.18 * energy * upperGroove;
+    p.rHaZ = waveArm * 0.10 * upperGroove;
   } else {
     // -------------------------------------------------------------------------
     // NO MUSIC: Authentic, grounded roller skating mechanics driven by ground speed!
@@ -2095,21 +2101,24 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     const sCos = Math.cos(strideP);
     const pushL = Math.max(0, sSin) * Math.max(0.2, throttle > 0 ? 1 : 0.35);
     const pushR = Math.max(0, -sSin) * Math.max(0.2, throttle > 0 ? 1 : 0.35);
+    const balanceFlare = ((coasting ? 0.14 : 0) + turnAbs * 0.26 + backW * 0.20 + pivotMid * 0.28) * skateActive;
+    const lookThrough = turn * (1 - 2 * backW);
 
     drop = (0.024 + (throttle > 0 ? 0.022 : 0.008) + Math.abs(sSin) * 0.018 * (1 - (coasting ? 0.65 : 0)) + turnAbs * 0.022) * skateActive;
 
     const hipShift = settleWeight(sSin, 1.0, 1.75);
-    p.pelvisRotY = hipShift * 0.12 * skateActive;
-    p.pelvisRotZ = hipShift * 0.042 * skateActive;
-    p.pelvisRotX = L(0.05 * throttle, -0.02, backW) * skateActive;
+    p.pelvisRotY = hipShift * 0.11 * skateActive;
+    p.pelvisRotZ = hipShift * 0.04 * skateActive;
+    p.pelvisRotX = L(0.045 * throttle, -0.02, backW) * skateActive;
 
-    p.spineRotX = L(0.09 + throttle * 0.09, 0.03, backW) * skateActive;
-    p.spineRotY = -sSin * 0.14 * skateActive - backW * turnDir * 0.26;
-    p.spineRotZ = -hipShift * 0.038 * skateActive;
+    // Quiet, athletic spine with natural counter-rotation & turn anticipation
+    p.spineRotX = L(0.08 + throttle * 0.08, 0.02, backW) * skateActive;
+    p.spineRotY = -sSin * 0.16 * skateActive - backW * turnDir * 0.24 * skateActive + lookThrough * 0.14 * skateActive;
+    p.spineRotZ = -hipShift * 0.036 * skateActive - turn * 0.045 * skateActive;
 
-    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.72 : -0.68);
-    p.headRotX = -0.03 * skateActive;
-    p.headRotY = lookBackYaw + turn * 0.16 * (1 - backW);
+    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.76 : -0.68);
+    p.headRotX = -0.025 * skateActive;
+    p.headRotY = lookBackYaw + turn * 0.20 * (1 - backW) * skateActive;
 
     // Scissor glide when coasting, classic 45° push-off stride when accelerating
     const coastSplit = coasting ? 0.14 : 0;
@@ -2125,13 +2134,19 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rKneeX = (0.10 + pushR * 0.14 + Math.abs(sCos) * 0.04) * skateActive;
     p.rFootX = -pushR * 0.12 * (1 - backW) * skateActive;
 
-    const armPump = (throttle > 0 ? 0.34 : 0.14) * skateActive;
-    p.lShX = (-0.18 - sSin * armPump) * skateActive;
-    p.lShZ = (0.16 + turnAbs * 0.14 + backW * 0.12) * skateActive;
-    p.lElX = (-0.52 - pushR * 0.24 - throttle * 0.16) * skateActive;
-    p.rShX = (-0.18 + sSin * armPump) * skateActive;
-    p.rShZ = (-0.16 - turnAbs * 0.14 - backW * 0.12) * skateActive;
-    p.rElX = (-0.52 - pushL * 0.24 - throttle * 0.16) * skateActive;
+    // Relaxed natural balance arms: swing opposite legs during push, flare wider on turns/coasting/backward
+    const armPump = (throttle > 0 ? 0.30 : 0.12) * skateActive;
+    p.lShX = (-0.14 - sSin * armPump) * skateActive;
+    p.lShZ = 0.20 * skateActive + balanceFlare;
+    p.lShY = (-0.08 - turnAbs * 0.12) * skateActive;
+    p.lElX = (-0.48 - pushR * 0.18 - throttle * 0.14) * skateActive + balanceFlare * 0.18;
+    p.lElY = (-0.10 - balanceFlare * 0.25) * skateActive;
+
+    p.rShX = (-0.14 + sSin * armPump) * skateActive;
+    p.rShZ = -0.20 * skateActive - balanceFlare;
+    p.rShY = (0.08 + turnAbs * 0.12) * skateActive;
+    p.rElX = (-0.48 - pushL * 0.18 - throttle * 0.14) * skateActive + balanceFlare * 0.18;
+    p.rElY = (0.10 + balanceFlare * 0.25) * skateActive;
   }
 
   // Smooth open-hip Mohawk / heel-to-toe transition accent while rotating between forward & backward
@@ -2141,10 +2156,10 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rHipY -= 0.28 * pivotMid;
     p.lHipZ += 0.10 * pivotMid;
     p.rHipZ -= 0.10 * pivotMid;
-    p.lShZ += 0.22 * pivotMid;
-    p.rShZ -= 0.22 * pivotMid;
-    p.lElX = L(p.lElX, -0.58, pivotMid * 0.45);
-    p.rElX = L(p.rElX, -0.58, pivotMid * 0.45);
+    p.lShZ += 0.26 * pivotMid;
+    p.rShZ -= 0.26 * pivotMid;
+    p.lElX = L(p.lElX, -0.50, pivotMid * 0.45);
+    p.rElX = L(p.rElX, -0.50, pivotMid * 0.45);
   }
 
   // Dynamic turning crossovers (forward over-under) & backward C-cut sculls
@@ -4250,9 +4265,9 @@ export function createSkateScene(renderer) {
         }
       }
 
-      // Advance natural distance-coupled stride phase when no music is playing
+      // Advance natural distance-coupled stride phase when no music is playing (50% slower glide cadence)
       if (!playing && userSkater.speed > 0.08) {
-        userSkater.freeStridePhase += dt * (userSkater.speed * 1.28);
+        userSkater.freeStridePhase += dt * (userSkater.speed * 0.64);
       }
 
       // Proximity mimic check: near the main group AND above the outer lane line (r >= 7.55)
