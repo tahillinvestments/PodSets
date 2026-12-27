@@ -534,6 +534,7 @@ function renderStudioHtml(studio, bundledJs) {
     display: block !important;
     opacity: 0.88 !important;
     pointer-events: auto !important;
+    bottom: max(76px, env(safe-area-inset-bottom, 0px) + 68px);
   }
   body.skate-mode.free-skate-mode .vjoy.active {
     opacity: 1 !important;
@@ -648,10 +649,10 @@ function renderStudioHtml(studio, bundledJs) {
   /* Virtual Joystick (Circular D-Pad) */
   .vjoy {
     position: fixed;
-    left: max(28px, env(safe-area-inset-left, 0px) + 16px);
+    left: max(24px, env(safe-area-inset-left, 0px) + 14px);
     bottom: max(28px, env(safe-area-inset-bottom, 0px) + 16px);
-    width: 112px;
-    height: 112px;
+    width: 136px;
+    height: 136px;
     border-radius: 50%;
     z-index: 19;
     opacity: 1;
@@ -662,6 +663,13 @@ function renderStudioHtml(studio, bundledJs) {
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  /* Generous invisible touch cushion (~204x204 effective capture area) */
+  .vjoy::before {
+    content: "";
+    position: absolute;
+    inset: -34px;
+    border-radius: 50%;
   }
   body.ui-hidden .vjoy {
     z-index: 22;
