@@ -466,8 +466,112 @@ function renderStudioHtml(studio, bundledJs) {
   #btn-mini-lights,
   #btn-ar-quick-lights,
   #btn-mini-step-speed,
-  #btn-ar-quick-step-speed {
+  #btn-ar-quick-step-speed,
+  #btn-mini-free-skate,
+  #btn-ar-quick-free-skate,
+  #btn-mini-skate-dir,
+  #btn-ar-quick-skate-dir {
     display: none;
+  }
+  body.skate-mode #btn-mini-free-skate,
+  body.skate-mode #btn-ar-quick-free-skate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 11px;
+    min-width: 48px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(14, 16, 22, 0.76);
+    color: #f4efe8;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.14s ease;
+  }
+  body.skate-mode #btn-mini-free-skate.active,
+  body.skate-mode #btn-ar-quick-free-skate.active {
+    border-color: #c8a951;
+    background: rgba(200, 169, 81, 0.22);
+    color: #ffe8a3;
+  }
+  body.skate-mode.free-skate-mode #btn-mini-skate-dir,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    min-width: 46px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 217, 245, 0.38);
+    background: rgba(14, 16, 22, 0.78);
+    color: #e6f9ff;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.14s ease;
+  }
+  body.skate-mode.free-skate-mode #btn-mini-skate-dir.backward,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir.backward {
+    border-color: #ff9f2e;
+    background: rgba(255, 159, 46, 0.20);
+    color: #ffd9a3;
+  }
+  body.skate-mode #btn-mini-free-skate:active,
+  body.skate-mode #btn-ar-quick-free-skate:active,
+  body.skate-mode.free-skate-mode #btn-mini-skate-dir:active,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir:active {
+    transform: scale(0.95);
+  }
+  /* Show touch/virtual steering joystick cleanly in Free Skate */
+  body.skate-mode.free-skate-mode .vjoy {
+    display: block !important;
+    opacity: 0.88 !important;
+    pointer-events: auto !important;
+  }
+  body.skate-mode.free-skate-mode .vjoy.active {
+    opacity: 1 !important;
+  }
+  body.skate-mode.free-skate-mode.skate-ui-idle .mini-transport.open,
+  body.skate-mode.free-skate-mode.skate-ui-idle .ar-quick-vote.open,
+  body.skate-mode.free-skate-mode.skate-ui-idle .ride-exit-btn {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateX(-50%) translateY(0) !important;
+  }
+  body.skate-mode.free-skate-mode.skate-ui-idle .ride-exit-btn {
+    transform: none !important;
+  }
+  /* Subtle gold mimic-sync indicator pill when Free Skating near group above outer lane */
+  #skate-mimic-pill {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top, 0px) + 12px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-6px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(200, 169, 81, 0.55);
+    background: rgba(12, 12, 20, 0.82);
+    color: #f7df94;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 46;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  body.skate-mode.free-skate-mode.skate-mimicking #skate-mimic-pill {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
   }
   body.skate-mode #btn-mini-step-speed,
   body.skate-mode #btn-ar-quick-step-speed {
@@ -2387,9 +2491,12 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
     <button id="btn-ar-quick-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
     <button id="btn-ar-quick-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
+    <button id="btn-ar-quick-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
+    <button id="btn-ar-quick-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
     <button id="btn-ar-quick-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
     <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
   </div>
+  <div id="skate-mimic-pill" role="status" aria-live="polite">In Sync · Crew Routine</div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
     <div class="mini-transport-row">
@@ -2399,6 +2506,8 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-cinema" class="ar-quick-btn icon" type="button" title="Cinematic View" aria-label="Cinematic View" aria-pressed="false">&#127916;</button>
       <button id="btn-mini-drive" class="ar-quick-btn icon" type="button" title="Drive Mode" aria-label="Drive Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.2 10.5 9.8 11.6M20.8 10.5 14.2 11.6M12 14.2V21"/></svg></button>
       <button id="btn-mini-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
+      <button id="btn-mini-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
+      <button id="btn-mini-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
       <button id="btn-mini-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
       <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>

@@ -23,7 +23,9 @@ import {
 const STRAIGHT_LEN = 18.0;
 const HALF_STRAIGHT = STRAIGHT_LEN * 0.5;
 const RINK_OUTER_R = 11.4;
+const OUTER_LANE_LINE_R = 7.55;
 const USER_LANE_R = 9.15;
+const FREE_SKATE_MAX_R = RINK_OUTER_R - 0.58;
 const SKATE_HEIGHT = 0.085;
 const WHEEL_RADIUS = 0.031;
 
@@ -284,6 +286,25 @@ function sampleOval(sRaw, laneR, out = {}) {
   out.curvature = curvature;
   out.onTurn = onTurn;
   out.totalLen = total;
+  return out;
+}
+
+// Exact oval SDF distance & outward normal from the rink centerline segment [-HALF_STRAIGHT, +HALF_STRAIGHT] on Z=0
+function sampleOvalSdf(x, z, out = {}) {
+  const cx = Math.max(-HALF_STRAIGHT, Math.min(HALF_STRAIGHT, x));
+  const dx = x - cx;
+  const dz = z;
+  const r = Math.hypot(dx, dz);
+  if (r > 1e-5) {
+    out.r = r;
+    out.nx = dx / r;
+    out.nz = dz / r;
+  } else {
+    out.r = 0;
+    out.nx = 0;
+    out.nz = 1;
+  }
+  out.cx = cx;
   return out;
 }
 
@@ -1912,6 +1933,285 @@ const FLOW_KEYS = [
 ];
 
 // =============================================================================
+// FREE SKATE BIOMECHANICS POSE (Normal Flow vs. Milky Top-to-Bottom Beat Groove)
+// =============================================================================
+function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, dt, theme, freeInput) {
+  const L = THREE.MathUtils.lerp;
+  const p = sk.freePose || (sk.freePose = {});
+  for (const k of FLOW_KEYS) p[k] = 0;
+  p.leanRoll = 0;
+
+  const speed = Math.abs(sk.speed);
+  const maxSpd = Math.max(1.0, sk.maxSpeed || 5.8);
+  const speedRatio = THREE.MathUtils.clamp(speed / maxSpd, 0, 1.25);
+  const skateActive = THREE.MathUtils.clamp(speed / 0.55, 0, 1);
+  const backW = smoothstep(0.35, 2.75, sk.spinYaw);       // 0 = forward, 1 = backward
+  const pivotMid = Math.sin(THREE.MathUtils.clamp(sk.spinYaw / Math.PI, 0, 1) * Math.PI); // peaks at 90° mid-transition
+  const turn = THREE.MathUtils.clamp(sk.turnRate || 0, -2.8, 2.8);
+  const turnAbs = Math.min(1, Math.abs(turn) / 1.45);
+  const turnDir = Math.sign(turn); // +1 = turning left (CCW), -1 = turning right (CW)
+  const throttle = freeInput?.throttle || 0;
+  const braking = Boolean(freeInput?.braking);
+  const coasting = speed > 0.35 && throttle <= 0.08 && !braking;
+  const strideP = sk.freeStridePhase || 0;
+
+  // Base wheel spin follows actual signed ground velocity relative to boot facing
+  p.wheelSpinDelta = ((sk.speed * dt) / WHEEL_RADIUS) * Math.cos(sk.spinYaw);
+  p.wheelRimHex = theme.wheelRim;
+
+  let drop = 0.022;
+
+  if (playing) {
+    // -------------------------------------------------------------------------
+    // MUSIC ON: "Milky" full-body top-to-bottom rhythm skate locked to the beat!
+    // Delayed kinetic wave travels: feet/wheels -> knees -> hips -> spine -> shoulders -> elbows -> wrists -> head
+    // -------------------------------------------------------------------------
+    const halfP = beatPhase * 0.5;
+    const qtrP = beatPhase * 0.25;
+    const waveFeet = Math.sin(halfP);
+    const waveKnee = Math.sin(halfP - 0.28);
+    const waveHip = Math.sin(halfP - 0.52);
+    const waveSpine = Math.sin(halfP - 0.85);
+    const waveArm = Math.sin(halfP - 1.15);
+    const waveWrist = Math.sin(halfP - 1.65);
+    const waveHead = Math.sin(halfP - 1.40);
+    const carveSway = Math.sin(qtrP);
+    const bounce = Math.pow(0.5 + 0.5 * Math.sin(beatPhase - 0.15), 1.45);
+    const energy = 0.62 + 0.38 * THREE.MathUtils.clamp(rms * 1.6 + beatPulse * 0.55, 0, 1);
+    const moveBoost = 0.45 + 0.55 * speedRatio;
+
+    // Elastic knee compression on every beat + extra sink when accelerating or carving hard
+    drop = (0.042 + bounce * 0.036 * energy + turnAbs * 0.026 + sub * 0.012) * (0.55 + 0.45 * skateActive);
+
+    const pushL = Math.max(0, waveFeet);
+    const pushR = Math.max(0, -waveFeet);
+    const hipShift = settleWeight(waveHip, 1.0, 1.9);
+
+    // Pelvis drives the pocket with hold-and-shift weight transfer
+    p.pelvisRotY = hipShift * 0.17 * moveBoost + carveSway * 0.08;
+    p.pelvisRotZ = hipShift * 0.068 * energy;
+    p.pelvisRotX = L(0.04, -0.02, backW) + bounce * 0.03;
+
+    // Spine counter-twists & rolls like liquid right behind the hips
+    p.spineRotX = L(0.10 + throttle * 0.06, 0.03, backW) + bounce * 0.042 * energy;
+    p.spineRotY = -waveSpine * 0.21 * moveBoost - backW * turnDir * 0.28 + turn * 0.12 * (1 - 2 * backW);
+    p.spineRotZ = -waveSpine * 0.072 * energy;
+
+    // Head lags the torso wave; looks gracefully over trailing shoulder in backward skate
+    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.72 : -0.68);
+    p.headRotX = -0.03 + Math.sin(beatPhase - 0.9) * 0.072 * energy;
+    p.headRotY = lookBackYaw + waveHead * 0.10 + turn * 0.14 * (1 - backW);
+    p.headRotZ = -waveHead * 0.038;
+
+    // Feet & legs: silky scissor-glide / groove push that shifts smoothly forward vs backward
+    const fwdLegAmp = 0.22 * moveBoost * (1 - backW);
+    const bwdLegAmp = 0.18 * moveBoost * backW;
+    p.lHipZ = 0.08 + pushL * (0.20 * moveBoost + 0.05) + bwdLegAmp * 0.22;
+    p.lHipY = 0.07 + pushL * 0.18 * (1 - backW) - Math.max(0, waveFeet) * 0.20 * backW;
+    p.lHipX = -0.09 + pushL * fwdLegAmp - pushR * 0.08 * (1 - backW) - Math.abs(waveFeet) * bwdLegAmp * 0.65;
+    p.lKneeX = 0.12 + pushL * 0.14 + Math.abs(waveKnee) * 0.06;
+    p.lFootX = -pushL * 0.11 * (1 - backW) + pushL * 0.06 * backW;
+    p.lFootY = waveFeet * 0.05 * backW;
+
+    p.rHipZ = -0.08 - pushR * (0.20 * moveBoost + 0.05) - bwdLegAmp * 0.22;
+    p.rHipY = -0.07 - pushR * 0.18 * (1 - backW) + Math.max(0, -waveFeet) * 0.20 * backW;
+    p.rHipX = -0.09 + pushR * fwdLegAmp - pushL * 0.08 * (1 - backW) - Math.abs(waveFeet) * bwdLegAmp * 0.65;
+    p.rKneeX = 0.12 + pushR * 0.14 + Math.abs(waveKnee) * 0.06;
+    p.rFootX = -pushR * 0.11 * (1 - backW) + pushR * 0.06 * backW;
+    p.rFootY = -waveFeet * 0.05 * backW;
+
+    // Arms ride the delayed wave from shoulder -> elbow -> wrist
+    p.lShX = -0.28 - waveArm * (0.28 + 0.14 * moveBoost) + carveSway * 0.10;
+    p.lShZ = 0.24 + Math.max(0, -waveArm) * 0.18 + backW * 0.12 + turnAbs * 0.10;
+    p.lElX = -0.78 - pushR * 0.26 * energy + Math.sin(halfP - 1.35) * 0.10;
+    p.lElY = -0.18;
+    p.lHaX = waveWrist * 0.22 * energy;
+    p.lHaZ = waveArm * 0.12;
+
+    p.rShX = -0.28 + waveArm * (0.28 + 0.14 * moveBoost) - carveSway * 0.10;
+    p.rShZ = -0.24 - Math.max(0, waveArm) * 0.18 - backW * 0.12 - turnAbs * 0.10;
+    p.rElX = -0.78 - pushL * 0.26 * energy - Math.sin(halfP - 1.35) * 0.10;
+    p.rElY = 0.18;
+    p.rHaX = -waveWrist * 0.22 * energy;
+    p.rHaZ = waveArm * 0.12;
+  } else {
+    // -------------------------------------------------------------------------
+    // NO MUSIC: Authentic, grounded roller skating mechanics driven by ground speed!
+    // -------------------------------------------------------------------------
+    const sSin = Math.sin(strideP);
+    const sCos = Math.cos(strideP);
+    const pushL = Math.max(0, sSin) * Math.max(0.2, throttle > 0 ? 1 : 0.35);
+    const pushR = Math.max(0, -sSin) * Math.max(0.2, throttle > 0 ? 1 : 0.35);
+
+    drop = (0.024 + (throttle > 0 ? 0.022 : 0.008) + Math.abs(sSin) * 0.018 * (1 - (coasting ? 0.65 : 0)) + turnAbs * 0.022) * skateActive;
+
+    const hipShift = settleWeight(sSin, 1.0, 1.75);
+    p.pelvisRotY = hipShift * 0.12 * skateActive;
+    p.pelvisRotZ = hipShift * 0.042 * skateActive;
+    p.pelvisRotX = L(0.05 * throttle, -0.02, backW) * skateActive;
+
+    p.spineRotX = L(0.09 + throttle * 0.09, 0.03, backW) * skateActive;
+    p.spineRotY = -sSin * 0.14 * skateActive - backW * turnDir * 0.26;
+    p.spineRotZ = -hipShift * 0.038 * skateActive;
+
+    const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.72 : -0.68);
+    p.headRotX = -0.03 * skateActive;
+    p.headRotY = lookBackYaw + turn * 0.16 * (1 - backW);
+
+    // Scissor glide when coasting, classic 45° push-off stride when accelerating
+    const coastSplit = coasting ? 0.14 : 0;
+    p.lHipZ = (0.06 + pushL * 0.22 * (1 - backW) + (Math.max(0, sSin) * 0.18 + 0.05) * backW) * skateActive;
+    p.lHipY = (0.08 + pushL * 0.18 * (1 - backW) - Math.max(0, sSin) * 0.20 * backW) * skateActive;
+    p.lHipX = (-0.06 + pushL * 0.22 * (1 - backW) - coastSplit - Math.abs(sSin) * 0.10 * backW) * skateActive;
+    p.lKneeX = (0.10 + pushL * 0.14 + Math.abs(sCos) * 0.04) * skateActive;
+    p.lFootX = -pushL * 0.12 * (1 - backW) * skateActive;
+
+    p.rHipZ = (-0.06 - pushR * 0.22 * (1 - backW) - (Math.max(0, -sSin) * 0.18 + 0.05) * backW) * skateActive;
+    p.rHipY = (-0.08 - pushR * 0.18 * (1 - backW) + Math.max(0, -sSin) * 0.20 * backW) * skateActive;
+    p.rHipX = (-0.06 + pushR * 0.22 * (1 - backW) + coastSplit - Math.abs(sSin) * 0.10 * backW) * skateActive;
+    p.rKneeX = (0.10 + pushR * 0.14 + Math.abs(sCos) * 0.04) * skateActive;
+    p.rFootX = -pushR * 0.12 * (1 - backW) * skateActive;
+
+    const armPump = (throttle > 0 ? 0.34 : 0.14) * skateActive;
+    p.lShX = (-0.18 - sSin * armPump) * skateActive;
+    p.lShZ = (0.16 + turnAbs * 0.14 + backW * 0.12) * skateActive;
+    p.lElX = (-0.52 - pushR * 0.24 - throttle * 0.16) * skateActive;
+    p.rShX = (-0.18 + sSin * armPump) * skateActive;
+    p.rShZ = (-0.16 - turnAbs * 0.14 - backW * 0.12) * skateActive;
+    p.rElX = (-0.52 - pushL * 0.24 - throttle * 0.16) * skateActive;
+  }
+
+  // Smooth open-hip Mohawk / heel-to-toe transition accent while rotating between forward & backward
+  if (pivotMid > 0.03) {
+    drop = Math.max(drop, 0.052 * pivotMid);
+    p.lHipY += 0.28 * pivotMid;
+    p.rHipY -= 0.28 * pivotMid;
+    p.lHipZ += 0.10 * pivotMid;
+    p.rHipZ -= 0.10 * pivotMid;
+    p.lShZ += 0.22 * pivotMid;
+    p.rShZ -= 0.22 * pivotMid;
+    p.lElX = L(p.lElX, -0.58, pivotMid * 0.45);
+    p.rElX = L(p.rElX, -0.58, pivotMid * 0.45);
+  }
+
+  // Dynamic turning crossovers (forward over-under) & backward C-cut sculls
+  const crossW = turnAbs * speedRatio * 0.82 * (1 - pivotMid * 0.65);
+  if (crossW > 0.03) {
+    const xPhase = Math.sin(playing ? beatPhase * 0.5 : strideP * 1.1);
+    const over = Math.max(0, xPhase);
+    const under = Math.max(0, -xPhase);
+    const isLeftTurn = turnDir > 0;
+    const outKey = isLeftTurn ? 'r' : 'l';
+    const inKey = isLeftTurn ? 'l' : 'r';
+    const sOut = isLeftTurn ? 1 : -1;
+
+    if (backW < 0.5) {
+      // Forward crossover: outer skate arcs over inner skate while inner skate pushes under
+      p[outKey + 'HipZ'] = L(p[outKey + 'HipZ'], sOut * (0.18 * over - 0.05 * under), crossW);
+      p[outKey + 'HipX'] = L(p[outKey + 'HipX'], -0.32 * over + 0.10 * under, crossW);
+      p[outKey + 'HipY'] = L(p[outKey + 'HipY'], sOut * 0.20 * over, crossW);
+      p[outKey + 'KneeX'] = L(p[outKey + 'KneeX'], 0.34 * over + 0.14, crossW);
+      p[inKey + 'HipZ'] = L(p[inKey + 'HipZ'], -sOut * 0.12 * over + sOut * 0.08 * under, crossW);
+      p[inKey + 'HipX'] = L(p[inKey + 'HipX'], 0.12 * over - 0.10 * under, crossW);
+      p.spineRotY += sOut * 0.16 * crossW;
+    } else {
+      // Backward crossover / C-cut: inner skate carves wider while outer pulls back smoothly
+      p[outKey + 'HipZ'] = L(p[outKey + 'HipZ'], -sOut * 0.20 * over, crossW * 0.8);
+      p[outKey + 'HipY'] = L(p[outKey + 'HipY'], -sOut * 0.22 * over, crossW * 0.8);
+      p[inKey + 'HipZ'] = L(p[inKey + 'HipZ'], sOut * 0.16 * under, crossW * 0.8);
+      p.spineRotY -= sOut * 0.14 * crossW;
+    }
+    p.lShZ += 0.10 * crossW;
+    p.rShZ -= 0.10 * crossW;
+  }
+
+  // Natural T-stop stance when braking strongly
+  const brakeW = braking && speed > 0.28 ? THREE.MathUtils.clamp(speed / 1.4, 0, 1) * (1 - pivotMid * 0.5) : 0;
+  if (brakeW > 0.02) {
+    p.spineRotX = L(p.spineRotX, backW < 0.5 ? 0.14 : -0.06, brakeW * 0.78);
+    p.spineRotY = L(p.spineRotY, -0.18, brakeW * 0.72);
+    p.lHipX = L(p.lHipX, -0.16, brakeW * 0.75);
+    p.lKneeX = L(p.lKneeX, 0.26, brakeW * 0.75);
+    p.rHipX = L(p.rHipX, 0.22, brakeW * 0.78);
+    p.rHipY = L(p.rHipY, -0.74, brakeW * 0.78);
+    p.rHipZ = L(p.rHipZ, -0.10, brakeW * 0.78);
+    p.rKneeX = L(p.rKneeX, 0.22, brakeW * 0.75);
+    p.rFootX = L(p.rFootX, 0.14, brakeW * 0.75);
+    p.lShZ = L(p.lShZ, 0.36, brakeW * 0.72);
+    p.rShZ = L(p.rShZ, -0.34, brakeW * 0.72);
+    drop = L(drop, 0.044, brakeW * 0.75);
+  }
+
+  // Relaxed idle stand when stopped without music
+  const idleW = playing ? (1 - skateActive) * 0.25 : 1 - skateActive;
+  if (idleW > 0.01) {
+    const breath = Math.sin(now * 1.55 + sk.seed);
+    const shift = Math.sin(now * 0.65 + sk.seed);
+    p.pelvisRotY = L(p.pelvisRotY, 0.05 * shift, idleW);
+    p.pelvisRotZ = L(p.pelvisRotZ, 0.028 * shift, idleW);
+    p.spineRotX = L(p.spineRotX, 0.02 + breath * 0.012, idleW);
+    p.headRotY = L(p.headRotY, backW * -0.55 + Math.sin(now * 0.45) * 0.14, idleW);
+    p.lHipZ = L(p.lHipZ, 0.065, idleW);
+    p.rHipZ = L(p.rHipZ, -0.065, idleW);
+    p.lHipY = L(p.lHipY, 0.12, idleW);
+    p.rHipY = L(p.rHipY, -0.14, idleW);
+    p.lKneeX = L(p.lKneeX, 0.05, idleW);
+    p.rKneeX = L(p.rKneeX, 0.06, idleW);
+    p.lShX = L(p.lShX, -0.05 + breath * 0.014, idleW);
+    p.rShX = L(p.rShX, -0.04 + breath * 0.014, idleW);
+    p.lShZ = L(p.lShZ, 0.12, idleW);
+    p.rShZ = L(p.rShZ, -0.12, idleW);
+    p.lElX = L(p.lElX, -0.22, idleW);
+    p.rElX = L(p.rElX, -0.24, idleW);
+    drop = L(drop, 0.010 + Math.abs(breath) * 0.003, idleW);
+  }
+
+  // Geometric knee flexion keeps wheels planted flush on maple floor (y = 0)
+  const kneeHip = drop > 0.0005 ? Math.sqrt((2 * drop) / 0.765) : 0;
+  p.pelvisYOffset = -drop;
+  p.lHipX -= kneeHip;
+  p.rHipX -= kneeHip;
+  p.lKneeX += kneeHip * 2.0;
+  p.rKneeX += kneeHip * 2.0;
+  p.lFootX -= kneeHip;
+  p.rFootX -= kneeHip;
+
+  // Authentic carving lean bank (ALWAYS leans INTO the curve, forward OR backward)
+  const leanMag = THREE.MathUtils.clamp(sk.leanAngle || 0, -0.44, 0.44);
+  p.leanRoll = leanMag * Math.cos(sk.spinYaw);
+
+  // Per-joint exponential smoothing for liquid, zero-snap motion
+  const flow = sk._freeFlow || (sk._freeFlow = { last: null });
+  const tau = playing ? 0.052 : 0.068;
+  const a = 1 - Math.exp(-Math.max(0, dt) / tau);
+  if (!flow.last) {
+    flow.last = {};
+    for (const k of FLOW_KEYS) flow.last[k] = p[k] || 0;
+  } else {
+    for (const k of FLOW_KEYS) {
+      const prev = flow.last[k];
+      const next = prev + ((p[k] || 0) - prev) * a;
+      flow.last[k] = next;
+      p[k] = next;
+    }
+  }
+  return p;
+}
+
+function blendSkatePoses(poseA, poseB, t, out = {}) {
+  const f = THREE.MathUtils.clamp(t, 0, 1);
+  if (f <= 0.001) return poseA;
+  if (f >= 0.999) return poseB;
+  for (const k of FLOW_KEYS) {
+    out[k] = THREE.MathUtils.lerp(poseA[k] || 0, poseB[k] || 0, f);
+  }
+  out.leanRoll = THREE.MathUtils.lerp(poseA.leanRoll || 0, poseB.leanRoll || 0, f);
+  out.wheelSpinDelta = THREE.MathUtils.lerp(poseA.wheelSpinDelta || 0, poseB.wheelSpinDelta || 0, f);
+  out.wheelRimHex = f > 0.5 ? poseB.wheelRimHex : poseA.wheelRimHex;
+  return out;
+}
+
+// =============================================================================
 // CINEMATIC CUT DIRECTOR (9 ACTION / MUSIC-VIDEO TRACK-LOCKED SHOTS)
 // =============================================================================
 const SKATE_SHOTS = [
@@ -2180,7 +2480,108 @@ export function createSkateScene(renderer) {
     lastBeatIdx: -1,
     stepSpeedIdx: 1, // default 1x
     lastSongKey: '',
+    // Free Skate state
+    freeSkate: false,
+    backwardMode: false,
+    crewLeaderS: 5.5,
+    crewLeaderSpeed: 0,
+    mimicActive: false,
+    mimicBlend: 0,
+    rejoinBlend: 1, // 1 = locked in formation, < 1 = smoothly gliding back to lead slot
+    rejoinStartX: 0,
+    rejoinStartZ: 0,
+    rejoinStartYaw: 0,
+    rejoinStartSpinYaw: 0,
+    freeCamPos: new THREE.Vector3(),
+    freeCamTarget: new THREE.Vector3(),
+    freeCamYaw: 0,
+    freeCamInitialized: false,
   };
+
+  const freeInput = {
+    throttle: 0,
+    steer: 0,
+    braking: false,
+  };
+  const freeSdfScratch = { r: 0, nx: 0, nz: 1, cx: 0 };
+  const blendPoseScratch = {};
+
+  function setFreeInput(input) {
+    if (!input) {
+      freeInput.throttle = 0;
+      freeInput.steer = 0;
+      freeInput.braking = false;
+      return;
+    }
+    freeInput.throttle = THREE.MathUtils.clamp(input.throttle || 0, 0, 1);
+    freeInput.steer = THREE.MathUtils.clamp(input.steer || 0, -1, 1);
+    freeInput.braking = Boolean(input.braking);
+  }
+
+  function isFreeSkate() {
+    return state.freeSkate;
+  }
+
+  function isBackwardMode() {
+    return state.backwardMode;
+  }
+
+  function isMimicking() {
+    return state.mimicActive;
+  }
+
+  function setFreeSkate(enabled) {
+    const next = Boolean(enabled);
+    if (next === state.freeSkate) return state.freeSkate;
+    state.freeSkate = next;
+    if (next) {
+      // Smoothly break away from the main group preserving EXACT world position, velocity, & heading
+      state.crewLeaderS = userSkater.s;
+      state.crewLeaderSpeed = userSkater.speed;
+      userSkater.freeX = userSkater.sample.x;
+      userSkater.freeZ = userSkater.sample.z;
+      userSkater.freeHeading = userSkater.sample.headingY;
+      userSkater.freeVx = Math.sin(userSkater.freeHeading) * userSkater.speed;
+      userSkater.freeVz = Math.cos(userSkater.freeHeading) * userSkater.speed;
+      userSkater.leanAngle = 0;
+      userSkater.turnRate = 0;
+      userSkater.freeStridePhase = state.beatPhase * 0.5;
+      state.backwardMode = Math.cos(userSkater.spinYaw) < 0;
+      state.mimicActive = false;
+      state.mimicBlend = 0;
+      state.rejoinBlend = 0;
+      state.freeCamYaw = userSkater.freeHeading;
+      state.freeCamInitialized = false;
+    } else {
+      // Smoothly glide back to lock into the previous formation mode (no teleport!)
+      state.rejoinStartX = userSkater.freeX ?? userSkater.sample.x;
+      state.rejoinStartZ = userSkater.freeZ ?? userSkater.sample.z;
+      state.rejoinStartYaw = userSkater.freeHeading ?? userSkater.sample.headingY;
+      state.rejoinStartSpinYaw = userSkater.spinYaw;
+      state.rejoinBlend = 0;
+      state.mimicActive = false;
+      state.mimicBlend = 0;
+      state.backwardMode = false;
+      userSkater.s = state.crewLeaderS;
+      userSkater.laneR = USER_LANE_R;
+    }
+    return state.freeSkate;
+  }
+
+  function toggleFreeSkate() {
+    return setFreeSkate(!state.freeSkate);
+  }
+
+  function setBackwardMode(enabled) {
+    state.backwardMode = Boolean(enabled);
+    return state.backwardMode;
+  }
+
+  function toggleBackwardMode() {
+    if (!state.freeSkate) return false;
+    state.backwardMode = !state.backwardMode;
+    return state.backwardMode;
+  }
 
   function getStepSpeed() {
     return STEP_SPEEDS[state.stepSpeedIdx] || STEP_SPEEDS[1];
@@ -2713,6 +3114,32 @@ export function createSkateScene(renderer) {
     curvature: 0,
     pose: {},
     sample: {},
+  };
+
+  // Independent track cursor that leads the crew formation while the user breaks away in Free Skate
+  const crewLeadSkater = {
+    isUser: false,
+    isCrew: true,
+    laneR: USER_LANE_R,
+    dsOffset: 0,
+    s: 5.5,
+    targetSpeed: state.baseCruiseSpeed,
+    speed: 0,
+    motionState: 'idle',
+    stateTimer: 0,
+    pushoffTimer: 0,
+    pushoffBlend: 0,
+    brakeBlend: 0,
+    skateBlend: 0,
+    spinYaw: 0,
+    styleVar: 0,
+    seed: 0.3,
+    personalPhase: 0,
+    reactionDelay: 0,
+    decelRate: 1.95,
+    curvature: 0,
+    pose: {},
+    sample: { x: 0, z: USER_LANE_R },
   };
 
   // ── FIX: Crew arranged in a staggered V / trailing diamond so the USER is ALWAYS
@@ -3354,6 +3781,22 @@ export function createSkateScene(renderer) {
     userSkater.motionState = 'idle';
     userSkater.spinYaw = 0;
     userSkater.stateTimer = 10;
+    crewLeadSkater.s = 5.5;
+    crewLeadSkater.speed = 0;
+    crewLeadSkater.motionState = 'idle';
+    crewLeadSkater.spinYaw = 0;
+    crewLeadSkater.stateTimer = 10;
+    state.freeSkate = false;
+    state.backwardMode = false;
+    state.crewLeaderS = 5.5;
+    state.crewLeaderSpeed = 0;
+    state.mimicActive = false;
+    state.mimicBlend = 0;
+    state.rejoinBlend = 1;
+    state.freeCamInitialized = false;
+    freeInput.throttle = 0;
+    freeInput.steer = 0;
+    freeInput.braking = false;
 
     crewSkaters.forEach((sk) => {
       sk.s = userSkater.s + sk.dsOffset;
@@ -3455,30 +3898,250 @@ export function createSkateScene(renderer) {
       }
     }
 
-    stepSkaterKinematics(userSkater, dt, playing, bpm, crewSpinYaw);
-    sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
-    userSkater.curvature = userSkater.sample.curvature;
+    // In free skate, the crew keeps skating smoothly around the oval independently!
+    const crewAnchor = state.freeSkate ? crewLeadSkater : userSkater;
+    if (state.freeSkate) {
+      stepSkaterKinematics(crewLeadSkater, dt, playing, bpm, crewSpinYaw);
+      state.crewLeaderS = crewLeadSkater.s;
+      state.crewLeaderSpeed = crewLeadSkater.speed;
+      sampleOval(crewLeadSkater.s, USER_LANE_R, crewLeadSkater.sample);
+    } else {
+      stepSkaterKinematics(userSkater, dt, playing, bpm, crewSpinYaw);
+      state.crewLeaderS = userSkater.s;
+      state.crewLeaderSpeed = userSkater.speed;
+      sampleOval(userSkater.s, userSkater.laneR, userSkater.sample);
+      userSkater.curvature = userSkater.sample.curvature;
+      crewLeadSkater.s = userSkater.s;
+      crewLeadSkater.speed = userSkater.speed;
+      crewLeadSkater.sample.x = userSkater.sample.x;
+      crewLeadSkater.sample.z = userSkater.sample.z;
+    }
 
-    const userPose = computeSkatePose(
-      userSkater,
-      state.beatPhase,
-      routineIdx,
-      routineBeat,
-      beatPulse,
-      now,
-      dt,
-      theme
-    );
+    let userPose;
+    if (state.freeSkate) {
+      // -----------------------------------------------------------------------
+      // FREE SKATE PHYSICS: inertia, carving lean, edge grip, forward/backward pivot
+      // -----------------------------------------------------------------------
+      const stepMul = getStepSpeed().value;
+      const bpmMul = playing ? THREE.MathUtils.clamp((bpm || 120) / 120, 0.82, 1.24) * THREE.MathUtils.clamp(stepMul, 0.8, 1.35) : 1.0;
+      const maxFreeSpeed = 5.8 * bpmMul;
+      userSkater.maxSpeed = maxFreeSpeed;
 
-    userMount.position.set(userSkater.sample.x, 0, userSkater.sample.z);
-    userMount.rotation.set(0, userSkater.sample.headingY + userSkater.spinYaw, 0);
-    character.group.position.set(0, SKATE_HEIGHT, 0);
-    character.group.rotation.set(0, 0, userPose.leanRoll || 0);
-    character.setSkatePose(userPose);
-    userMount.visible = !state.currentShot.hideSelf;
-    character.setHeadVisible(!state.currentShot.hideHead);
+      // Smooth 180° forward <-> backward transition pivot (preserves velocity vector!)
+      const targetSpin = state.backwardMode ? Math.PI : 0;
+      const spinDiff = targetSpin - userSkater.spinYaw;
+      userSkater.spinYaw += spinDiff * Math.min(1, dt * 6.2);
 
-    userShadow.position.set(userSkater.sample.x, 0.009, userSkater.sample.z);
+      // Desired heading turn rate from lean angle (smooth, arcade-balanced carving!)
+      const steer = freeInput.steer; // +1 = left (CCW), -1 = right (CW)
+      const fwdX = Math.sin(userSkater.freeHeading);
+      const fwdZ = Math.cos(userSkater.freeHeading);
+      const rightX = Math.cos(userSkater.freeHeading);
+      const rightZ = -Math.sin(userSkater.freeHeading);
+
+      let vFwd = userSkater.freeVx * fwdX + userSkater.freeVz * fwdZ;
+      let vLat = userSkater.freeVx * rightX + userSkater.freeVz * rightZ;
+
+      // Acceleration / rolling drag / T-stop brake
+      if (freeInput.braking) {
+        const decel = 5.2 * dt;
+        if (Math.abs(vFwd) <= decel) vFwd = 0;
+        else vFwd -= Math.sign(vFwd) * decel;
+      } else if (freeInput.throttle > 0.02) {
+        // Slightly stronger stride push from standstill, smooth plateau near max cruise speed
+        const accel = (playing ? 6.4 : 5.4) * freeInput.throttle * (1 - Math.min(0.65, (vFwd / maxFreeSpeed) * 0.65));
+        vFwd += accel * dt;
+        if (vFwd > maxFreeSpeed) vFwd = THREE.MathUtils.lerp(vFwd, maxFreeSpeed, Math.min(1, dt * 4));
+      } else {
+        // Authentic urethane-on-maple low rolling friction (long buttery glides!)
+        const rollingDrag = vFwd > 0.1 ? Math.exp(-0.48 * dt) : 0;
+        vFwd *= rollingDrag;
+        if (vFwd < 0.05) vFwd = 0;
+      }
+
+      // Lean angle lags steering input slightly for weighty edge-carving feel
+      const speedNorm = THREE.MathUtils.clamp(vFwd / 3.8, 0.25, 1.18);
+      const targetLean = -steer * 0.34 * speedNorm;
+      userSkater.leanAngle += (targetLean - userSkater.leanAngle) * Math.min(1, dt * 7.8);
+
+      // Centripetal turn rate driven by lean + responsive low-speed pivot torque
+      const baseTurnRate = 2.05 * THREE.MathUtils.lerp(0.75, 1.12, Math.min(1, vFwd / 3.6));
+      const targetTurnRate = steer * baseTurnRate;
+      userSkater.turnRate += (targetTurnRate - userSkater.turnRate) * Math.min(1, dt * 8.2);
+      userSkater.freeHeading += userSkater.turnRate * dt;
+
+      // High lateral grip on polyurethane wheels, with subtle high-speed carve drift
+      const gripRate = vFwd > 4.2 && Math.abs(steer) > 0.7 ? 5.2 : 9.8;
+      vLat *= Math.exp(-gripRate * dt);
+
+      const nFwdX = Math.sin(userSkater.freeHeading);
+      const nFwdZ = Math.cos(userSkater.freeHeading);
+      const nRightX = Math.cos(userSkater.freeHeading);
+      const nRightZ = -Math.sin(userSkater.freeHeading);
+
+      userSkater.freeVx = nFwdX * vFwd + nRightX * vLat;
+      userSkater.freeVz = nFwdZ * vFwd + nRightZ * vLat;
+      userSkater.freeX += userSkater.freeVx * dt;
+      userSkater.freeZ += userSkater.freeVz * dt;
+      userSkater.speed = Math.hypot(userSkater.freeVx, userSkater.freeVz);
+      userSkater.curvature = userSkater.speed > 0.2 ? Math.abs(userSkater.turnRate) / userSkater.speed : 0;
+
+      // Soft anti-clip separation against inner skaters & crew skaters
+      const minSep = 0.88;
+      for (const sk of innerSkaters) {
+        const dx = userSkater.freeX - sk.sample.x;
+        const dz = userSkater.freeZ - sk.sample.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-4 && d < minSep) {
+          const push = (minSep - d) * 0.45;
+          userSkater.freeX += (dx / d) * push;
+          userSkater.freeZ += (dz / d) * push;
+        }
+      }
+      for (const sk of crewSkaters) {
+        const dx = userSkater.freeX - sk.sample.x;
+        const dz = userSkater.freeZ - sk.sample.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-4 && d < minSep) {
+          const push = (minSep - d) * 0.45;
+          userSkater.freeX += (dx / d) * push;
+          userSkater.freeZ += (dz / d) * push;
+        }
+      }
+
+      // Exact oval dasher wall containment with smooth tangent slide (zero snagging!)
+      sampleOvalSdf(userSkater.freeX, userSkater.freeZ, freeSdfScratch);
+      if (freeSdfScratch.r > FREE_SKATE_MAX_R) {
+        userSkater.freeX = freeSdfScratch.cx + freeSdfScratch.nx * FREE_SKATE_MAX_R;
+        userSkater.freeZ = freeSdfScratch.nz * FREE_SKATE_MAX_R;
+        const vn = userSkater.freeVx * freeSdfScratch.nx + userSkater.freeVz * freeSdfScratch.nz;
+        if (vn > 0) {
+          userSkater.freeVx -= freeSdfScratch.nx * vn * 1.08;
+          userSkater.freeVz -= freeSdfScratch.nz * vn * 1.08;
+          userSkater.freeVx *= 0.96;
+          userSkater.freeVz *= 0.96;
+          userSkater.speed = Math.hypot(userSkater.freeVx, userSkater.freeVz);
+          if (userSkater.speed > 0.4) {
+            userSkater.freeHeading = Math.atan2(userSkater.freeVx, userSkater.freeVz);
+          }
+        }
+      }
+
+      // Advance natural distance-coupled stride phase when no music is playing
+      if (!playing && userSkater.speed > 0.08) {
+        userSkater.freeStridePhase += dt * (userSkater.speed * 1.28);
+      }
+
+      // Proximity mimic check: near the main group AND above the outer lane line (r >= 7.55)
+      const aboveOuterLane = freeSdfScratch.r >= OUTER_LANE_LINE_R;
+      const distToGroup = Math.hypot(
+        userSkater.freeX - crewLeadSkater.sample.x,
+        userSkater.freeZ - crewLeadSkater.sample.z
+      );
+      let nearGroup = false;
+      const enterThresh = state.mimicActive ? 7.2 : 6.0;
+      if (distToGroup <= enterThresh) {
+        nearGroup = true;
+      } else {
+        for (const sk of crewSkaters) {
+          if (Math.hypot(userSkater.freeX - sk.sample.x, userSkater.freeZ - sk.sample.z) <= enterThresh * 0.85) {
+            nearGroup = true;
+            break;
+          }
+        }
+      }
+      state.mimicActive = Boolean(aboveOuterLane && nearGroup);
+      const mimicTarget = state.mimicActive ? 1 : 0;
+      state.mimicBlend += (mimicTarget - state.mimicBlend) * Math.min(1, dt * 3.4);
+
+      const freePose = computeFreeSkatePose(
+        userSkater,
+        state.beatPhase,
+        beatPulse,
+        sub,
+        rms,
+        playing,
+        now,
+        dt,
+        theme,
+        freeInput
+      );
+
+      if (state.mimicBlend > 0.01) {
+        // Mimic the crew's exact routine while keeping full free-skate steering!
+        userSkater.skateBlend = Math.max(0.2, Math.min(1, userSkater.speed / 1.5));
+        userSkater.pushoffBlend = 0;
+        userSkater.brakeBlend = 0;
+        const routinePose = computeSkatePose(
+          userSkater,
+          state.beatPhase,
+          routineIdx,
+          routineBeat,
+          beatPulse,
+          now,
+          dt,
+          theme
+        );
+        userPose = blendSkatePoses(freePose, routinePose, state.mimicBlend, blendPoseScratch);
+      } else {
+        userPose = freePose;
+      }
+
+      userSkater.sample.x = userSkater.freeX;
+      userSkater.sample.z = userSkater.freeZ;
+      userSkater.sample.headingY = userSkater.freeHeading;
+      userSkater.sample.tangentX = nFwdX;
+      userSkater.sample.tangentZ = nFwdZ;
+      userSkater.sample.inwardX = -freeSdfScratch.nx;
+      userSkater.sample.inwardZ = -freeSdfScratch.nz;
+      userSkater.sample.curvature = userSkater.curvature;
+
+      userMount.position.set(userSkater.freeX, 0, userSkater.freeZ);
+      userMount.rotation.set(0, userSkater.freeHeading + userSkater.spinYaw, 0);
+      character.group.position.set(0, SKATE_HEIGHT, 0);
+      character.group.rotation.set(0, 0, userPose.leanRoll || 0);
+      character.setSkatePose(userPose);
+      userMount.visible = true;
+      character.setHeadVisible(true);
+      userShadow.position.set(userSkater.freeX, 0.009, userSkater.freeZ);
+    } else {
+      // Formation mode (with smooth glide rejoin right after disabling Free Skate)
+      userPose = computeSkatePose(
+        userSkater,
+        state.beatPhase,
+        routineIdx,
+        routineBeat,
+        beatPulse,
+        now,
+        dt,
+        theme
+      );
+
+      let renderX = userSkater.sample.x;
+      let renderZ = userSkater.sample.z;
+      let renderYaw = userSkater.sample.headingY;
+      let renderSpin = userSkater.spinYaw;
+
+      if (state.rejoinBlend < 1) {
+        state.rejoinBlend = Math.min(1, state.rejoinBlend + dt * 1.15);
+        const e = smoothstep(0, 1, state.rejoinBlend);
+        renderX = THREE.MathUtils.lerp(state.rejoinStartX, userSkater.sample.x, e);
+        renderZ = THREE.MathUtils.lerp(state.rejoinStartZ, userSkater.sample.z, e);
+        const yawDelta = Math.atan2(Math.sin(userSkater.sample.headingY - state.rejoinStartYaw), Math.cos(userSkater.sample.headingY - state.rejoinStartYaw));
+        renderYaw = state.rejoinStartYaw + yawDelta * e;
+        renderSpin = THREE.MathUtils.lerp(state.rejoinStartSpinYaw, userSkater.spinYaw, e);
+      }
+
+      userMount.position.set(renderX, 0, renderZ);
+      userMount.rotation.set(0, renderYaw + renderSpin, 0);
+      character.group.position.set(0, SKATE_HEIGHT, 0);
+      character.group.rotation.set(0, 0, userPose.leanRoll || 0);
+      character.setSkatePose(userPose);
+      userMount.visible = !state.currentShot.hideSelf;
+      character.setHeadVisible(!state.currentShot.hideHead);
+
+      userShadow.position.set(renderX, 0.009, renderZ);
+    }
 
     // Choreographed formation: lane/along-track targets for each crew member (planned collision-free)
     sampleFormation(routineIdx, routineBeat, formationScratch);
@@ -3491,13 +4154,13 @@ export function createSkateScene(renderer) {
       sk._vLat = THREE.MathUtils.lerp(sk._vLat || 0, THREE.MathUtils.clamp(rawLat, -3, 3), Math.min(1, dt * 8));
       sk.laneR = lane;
       sk.dsOffset = ds;
-      sk.s = alignedLaneS(userSkater.s + ds, lane, STRAIGHT_LEN, USER_LANE_R);
+      sk.s = alignedLaneS(crewAnchor.s + ds, lane, STRAIGHT_LEN, USER_LANE_R);
 
       sampleOval(sk.s, sk.laneR, sk.sample);
       sk.curvature = sk.sample.curvature;
       const pose = computeSkatePose(sk, state.beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme);
       // Aim along the actual path: blend track tangent with sideways drift (outward = -inward)
-      const fwdV = Math.max(2.0, userSkater.speed);
+      const fwdV = Math.max(2.0, crewAnchor.speed);
       const dirX = sk.sample.tangentX * fwdV - sk.sample.inwardX * sk._vLat;
       const dirZ = sk.sample.tangentZ * fwdV - sk.sample.inwardZ * sk._vLat;
       sk.npc.root.position.set(sk.sample.x, 0, sk.sample.z);
@@ -3635,6 +4298,62 @@ export function createSkateScene(renderer) {
     frameScratch.curvature = userSkater.sample.curvature;
     frameScratch.pelvisYOffset = userPose.pelvisYOffset || 0;
 
+    const pulse = telemetry?.playing ? (telemetry.beatPulse || 0) : (0.12 * (0.5 + 0.5 * Math.sin(now * 2.2)));
+
+    if (state.freeSkate) {
+      // Silky third-person Free Skate follow camera that tracks travel direction
+      // and leans dynamically on turns & beat pulses (zero snap on forward <-> backward flip!)
+      const yawDiff = Math.atan2(
+        Math.sin(userSkater.freeHeading - state.freeCamYaw),
+        Math.cos(userSkater.freeHeading - state.freeCamYaw)
+      );
+      state.freeCamYaw += yawDiff * Math.min(1, dt * 4.4);
+      const cfX = Math.sin(state.freeCamYaw);
+      const cfZ = Math.cos(state.freeCamYaw);
+      const crX = Math.cos(state.freeCamYaw);
+      const crZ = -Math.sin(state.freeCamYaw);
+
+      const spdFrac = THREE.MathUtils.clamp(userSkater.speed / 5.8, 0, 1);
+      const dist = THREE.MathUtils.lerp(4.2, 4.95, spdFrac) - pulse * 0.14;
+      const height = THREE.MathUtils.lerp(1.92, 2.25, spdFrac);
+      const driftSide = THREE.MathUtils.clamp(userSkater.leanAngle * 1.4, -0.55, 0.55);
+
+      camPosScratch.set(
+        userSkater.freeX - cfX * dist + crX * driftSide,
+        height,
+        userSkater.freeZ - cfZ * dist + crZ * driftSide
+      );
+      // Keep camera comfortably inside arena shell
+      camPosScratch.x = THREE.MathUtils.clamp(camPosScratch.x, -26.5, 26.5);
+      camPosScratch.z = THREE.MathUtils.clamp(camPosScratch.z, -17.2, 17.2);
+
+      const lookAhead = THREE.MathUtils.lerp(1.6, 2.8, spdFrac);
+      camTargetScratch.set(
+        userSkater.freeX + cfX * lookAhead,
+        1.08 + (userPose.pelvisYOffset || 0) * 0.35,
+        userSkater.freeZ + cfZ * lookAhead
+      );
+
+      if (!state.freeCamInitialized) {
+        state.freeCamPos.copy(camera.position);
+        state.freeCamTarget.copy(camTargetScratch);
+        state.freeCamInitialized = true;
+      }
+      state.freeCamPos.lerp(camPosScratch, Math.min(1, dt * 6.8));
+      state.freeCamTarget.lerp(camTargetScratch, Math.min(1, dt * 9.5));
+      camera.position.copy(state.freeCamPos);
+      camera.lookAt(state.freeCamTarget);
+
+      const targetFov = THREE.MathUtils.lerp(50, 58, spdFrac) - pulse * 1.4;
+      if (Math.abs(camera.fov - targetFov) > 0.04) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8.5);
+        camera.updateProjectionMatrix();
+      }
+      // Subtle horizon bank into turns for visceral skating feel
+      camera.rotation.z += -userSkater.leanAngle * 0.14;
+      return;
+    }
+
     state.shotElapsed += dt;
     if (state.shotElapsed >= state.currentShot.duration) {
       pickNextShot(camera);
@@ -3645,7 +4364,6 @@ export function createSkateScene(renderer) {
     const targetPose = shot.compute(tNorm, frameScratch, now);
 
     // Beat-reactive producer camera juice: kick-drum zoom punch, micro Steadicam bounce, & Dutch tilt
-    const pulse = telemetry?.playing ? (telemetry.beatPulse || 0) : (0.12 * (0.5 + 0.5 * Math.sin(now * 2.2)));
     const shakeAmp = (shot.shake ?? 0.02) * pulse;
     const shakeX = Math.sin(now * 19.3) * shakeAmp * 0.65;
     const shakeY = Math.cos(now * 13.7) * shakeAmp;
@@ -3684,6 +4402,14 @@ export function createSkateScene(renderer) {
     getStepSpeed,
     cycleStepSpeed,
     resetStepSpeed,
+    setFreeSkate,
+    toggleFreeSkate,
+    isFreeSkate,
+    setBackwardMode,
+    toggleBackwardMode,
+    isBackwardMode,
+    isMimicking,
+    setFreeInput,
     isReady: () => glbAllReady,
     whenReady: () => glbReadyPromise,
   };

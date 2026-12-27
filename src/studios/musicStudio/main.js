@@ -1242,6 +1242,7 @@ function init() {
     syncArQuickVote();
     syncRideLightButtons();
     syncSkateStepButtons();
+    syncFreeSkateButtons();
     waitForSceneReady(
       'Loading HV-69',
       () => (rideScene.whenReady ? rideScene.whenReady() : null),
@@ -1312,6 +1313,7 @@ function init() {
     syncArQuickVote();
     syncRideLightButtons();
     syncSkateStepButtons();
+    syncFreeSkateButtons();
     waitForSceneReady(
       'Loading Rink',
       () => (skateScene.whenReady ? skateScene.whenReady() : null),
@@ -1328,7 +1330,7 @@ function init() {
     if (!skateState.active) return;
     skateState.active = false;
     clearSkateIdleTimer();
-    document.body.classList.remove('skate-ui-idle');
+    document.body.classList.remove('skate-ui-idle', 'free-skate-mode', 'skate-mimicking');
     for (const ev of RIDE_WAKE_EVENTS) {
       window.removeEventListener(ev, onSkateUserActivity);
     }
@@ -1681,6 +1683,8 @@ function init() {
   const btnArQuickSkate = document.getElementById('btn-ar-quick-skate');
   const btnArQuickLights = document.getElementById('btn-ar-quick-lights');
   const btnArQuickStepSpeed = document.getElementById('btn-ar-quick-step-speed');
+  const btnArQuickFreeSkate = document.getElementById('btn-ar-quick-free-skate');
+  const btnArQuickSkateDir = document.getElementById('btn-ar-quick-skate-dir');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1716,6 +1720,8 @@ function init() {
   const btnMiniSkate = document.getElementById('btn-mini-skate');
   const btnMiniLights = document.getElementById('btn-mini-lights');
   const btnMiniStepSpeed = document.getElementById('btn-mini-step-speed');
+  const btnMiniFreeSkate = document.getElementById('btn-mini-free-skate');
+  const btnMiniSkateDir = document.getElementById('btn-mini-skate-dir');
   const miniTransportTitle = document.getElementById('mini-transport-title');
   const miniScrubEl = document.getElementById('mini-scrub');
   const miniScrubFill = document.getElementById('mini-scrub-fill');
@@ -3396,6 +3402,58 @@ function init() {
       cycleSkateStepSpeed();
     });
   }
+  function syncFreeSkateButtons() {
+    const isFree = Boolean(skateState.active && skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate());
+    const isBack = Boolean(isFree && skateScene && skateScene.isBackwardMode && skateScene.isBackwardMode());
+    const isMimic = Boolean(isFree && skateScene && skateScene.isMimicking && skateScene.isMimicking());
+    document.body.classList.toggle('free-skate-mode', isFree);
+    document.body.classList.toggle('skate-mimicking', isMimic);
+    for (const btn of [btnArQuickFreeSkate, btnMiniFreeSkate]) {
+      if (!btn) continue;
+      btn.classList.toggle('active', isFree);
+      btn.textContent = isFree ? 'Group' : 'Free Skate';
+      btn.setAttribute('aria-pressed', isFree ? 'true' : 'false');
+      btn.title = isFree ? 'Rejoin main skate group [F]' : 'Break away into Free Skate [F]';
+    }
+    for (const btn of [btnArQuickSkateDir, btnMiniSkateDir]) {
+      if (!btn) continue;
+      btn.classList.toggle('backward', isBack);
+      btn.textContent = isBack ? 'Back' : 'Fwd';
+      btn.setAttribute('aria-pressed', isBack ? 'true' : 'false');
+      btn.title = isBack ? 'Switch to Forward skating [B]' : 'Switch to Backward skating [B]';
+    }
+  }
+  function toggleFreeSkateMode() {
+    if (!skateState.active || !skateScene || !skateScene.toggleFreeSkate) return;
+    skateScene.toggleFreeSkate();
+    keysDown.clear();
+    resetJoystick();
+    syncFreeSkateButtons();
+    wakeSkateQuickMenu();
+  }
+  function toggleFreeSkateDirection() {
+    if (!skateState.active || !skateScene || !skateScene.toggleBackwardMode) return;
+    if (!skateScene.isFreeSkate || !skateScene.isFreeSkate()) return;
+    skateScene.toggleBackwardMode();
+    syncFreeSkateButtons();
+    wakeSkateQuickMenu();
+  }
+  for (const btn of [btnArQuickFreeSkate, btnMiniFreeSkate]) {
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        toggleFreeSkateMode();
+      });
+    }
+  }
+  for (const btn of [btnArQuickSkateDir, btnMiniSkateDir]) {
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        toggleFreeSkateDirection();
+      });
+    }
+  }
   if (btnMiniStepSpeed) {
     btnMiniStepSpeed.addEventListener('click', (e) => {
       e.currentTarget.blur();
@@ -3874,6 +3932,21 @@ function init() {
       } else if (lower === 'l') {
         e.preventDefault();
         cycleRideInteriorLights();
+      } else if (skateState.active && lower === 'f') {
+        e.preventDefault();
+        toggleFreeSkateMode();
+      } else if (skateState.active && lower === 'b') {
+        e.preventDefault();
+        toggleFreeSkateDirection();
+      } else if (
+        skateState.active &&
+        (lower === 'w' || lower === 'a' || lower === 's' || lower === 'd' ||
+          lower === 'arrowup' || lower === 'arrowdown' || lower === 'arrowleft' || lower === 'arrowright')
+      ) {
+        if (skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate()) {
+          e.preventDefault();
+          keysDown.add(lower);
+        }
       }
       return;
     }
@@ -4514,9 +4587,32 @@ function init() {
     }
 
     if (skateState.active && skateScene) {
+      if (skateScene.isFreeSkate && skateScene.isFreeSkate() && skateScene.setFreeInput) {
+        let kbFwd = 0;
+        let kbBack = 0;
+        let kbSteer = 0;
+        if (keysDown.has('w') || keysDown.has('arrowup')) kbFwd = 1;
+        if (keysDown.has('s') || keysDown.has('arrowdown')) kbBack = 1;
+        if (keysDown.has('a') || keysDown.has('arrowleft')) kbSteer += 1;
+        if (keysDown.has('d') || keysDown.has('arrowright')) kbSteer -= 1;
+
+        const joyActive = vjoyState.active;
+        const joyFwd = joyActive ? Math.max(0, -vjoyState.y) : 0;
+        const joyBack = joyActive ? Math.max(0, vjoyState.y) : 0;
+        const joySteer = joyActive ? -vjoyState.x : 0;
+
+        skateScene.setFreeInput({
+          throttle: Math.min(1, Math.max(kbFwd, joyFwd)),
+          steer: THREE.MathUtils.clamp(kbSteer + joySteer, -1, 1),
+          braking: Boolean(kbBack > 0.5 || joyBack > 0.45),
+        });
+      }
       const { telemetry } = getMergedTelemetry(now);
       character.update(dt, now, telemetry);
       skateScene.update(dt, now, camera, character, telemetry, musicEngine.getState());
+      if (skateScene.isMimicking) {
+        document.body.classList.toggle('skate-mimicking', Boolean(skateScene.isFreeSkate() && skateScene.isMimicking()));
+      }
       const curSkateTheme = skateScene.getLightingTheme ? skateScene.getLightingTheme() : null;
       if (curSkateTheme) {
         const sig = `${curSkateTheme.key}|${curSkateTheme.label}`;
