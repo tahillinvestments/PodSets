@@ -20,7 +20,7 @@ import {
 // music-video / action cinematic cut director.
 // =============================================================================
 
-const STRAIGHT_LEN = 36.0;
+const STRAIGHT_LEN = 72.0;
 const HALF_STRAIGHT = STRAIGHT_LEN * 0.5;
 const RINK_OUTER_R = 11.4;
 const OUTER_LANE_LINE_R = 7.55;
@@ -1998,14 +1998,27 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
   if (playing) {
     // -------------------------------------------------------------------------
     // MUSIC ON: Smooth on-beat skating where music drives HEAD & UPPER BODY
-    // more expressively than the legs; when stopped, lower body settles calmly
+    // more expressively than the legs. Lower body alternates smoothly between
+    // 1x and 0.5x beat speed in groove; when stopped, lower body settles calmly
     // to a grounded stance while the upper body still grooves lightly.
     // -------------------------------------------------------------------------
+    const lastBP = sk._lastFreeBeatPhase === undefined ? beatPhase : sk._lastFreeBeatPhase;
+    let dBeat = beatPhase - lastBP;
+    if (dBeat < -1 || dBeat > 6) dBeat = 0;
+    sk._lastFreeBeatPhase = beatPhase;
+
+    // Smoothly alternate lower-body tempo between 1.0x and 0.5x every ~8 beats
+    const altCycle = 0.5 + 0.5 * Math.sin(beatPhase / 16.0);
+    const rateMix = smoothstep(0.32, 0.68, altCycle);
+    const lowerRate = L(0.5, 1.0, rateMix);
+    sk.freeLowerPhase = (sk.freeLowerPhase === undefined ? beatPhase * 0.5 : sk.freeLowerPhase) + dBeat * 0.5 * lowerRate;
+
+    const lowerP = sk.freeLowerPhase;
     const halfP = beatPhase * 0.5;
     const qtrP = beatPhase * 0.25;
-    const waveFeet = Math.sin(halfP);
-    const waveKnee = Math.sin(halfP - 0.28);
-    const waveHip = Math.sin(halfP - 0.52);
+    const waveFeet = Math.sin(lowerP);
+    const waveKnee = Math.sin(lowerP - 0.28);
+    const waveHip = Math.sin(lowerP - 0.52);
     const waveSpine = Math.sin(halfP - 0.82);
     const waveArm = Math.sin(halfP - 1.12);
     const waveWrist = Math.sin(halfP - 1.58);
@@ -2476,11 +2489,11 @@ const SKATE_SHOTS = [
     compute: (t, frame, now) => {
       const a = now * 0.22 + t * 0.48;
       const pos = new THREE.Vector3(
-        Math.cos(a) * 29.5,
-        THREE.MathUtils.lerp(5.8, 7.6, t),
-        Math.sin(a) * 15.8
+        Math.cos(a) * 46.0,
+        THREE.MathUtils.lerp(6.4, 8.6, t),
+        Math.sin(a) * 16.5
       );
-      const target = new THREE.Vector3(frame.x * 0.42, 1.0, frame.z * 0.42);
+      const target = new THREE.Vector3(frame.x * 0.5, 1.0, frame.z * 0.42);
       return { pos, target };
     },
   },
@@ -2492,7 +2505,7 @@ const SKATE_SHOTS = [
 export function createSkateScene(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(RINK_LIGHT_THEMES[0].bgColor);
-  scene.fog = new THREE.FogExp2(RINK_LIGHT_THEMES[0].fogColor, 0.0115);
+  scene.fog = new THREE.FogExp2(RINK_LIGHT_THEMES[0].fogColor, 0.0072);
 
   const STEP_SPEEDS = [
     { value: 0.5, label: '1/2' },
@@ -2647,11 +2660,11 @@ export function createSkateScene(renderer) {
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.near = 2;
-  keyLight.shadow.camera.far = 76;
-  keyLight.shadow.camera.left = -40;
-  keyLight.shadow.camera.right = 40;
-  keyLight.shadow.camera.top = 20;
-  keyLight.shadow.camera.bottom = -20;
+  keyLight.shadow.camera.far = 96;
+  keyLight.shadow.camera.left = -60;
+  keyLight.shadow.camera.right = 60;
+  keyLight.shadow.camera.top = 22;
+  keyLight.shadow.camera.bottom = -22;
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
@@ -2682,7 +2695,7 @@ export function createSkateScene(renderer) {
 
   // Dark patterned perimeter carpet deck outside the doubled oval rink
   const outerApron = new THREE.Mesh(
-    new THREE.PlaneGeometry(108, 60),
+    new THREE.PlaneGeometry(156, 60),
     new THREE.MeshStandardMaterial({ color: 0x191524, roughness: 0.92, metalness: 0.05 })
   );
   outerApron.rotation.x = -Math.PI / 2;
@@ -2918,33 +2931,33 @@ export function createSkateScene(renderer) {
   );
   scene.add(new THREE.Mesh(new THREE.TubeGeometry(railLedCurve, 128, 0.018, 6, true), railGlowMat));
 
-  // Urban architectural shell + warm wood slat acoustic wainscoting (scaled for doubled rink!)
+  // Urban architectural shell + warm wood slat acoustic wainscoting (full grand doubled rink!)
   const arenaMat = new THREE.MeshStandardMaterial({ color: 0x191524, roughness: 0.90, metalness: 0.16, side: THREE.BackSide });
-  const arenaShell = new THREE.Mesh(new THREE.BoxGeometry(88, 13.5, 40), arenaMat);
+  const arenaShell = new THREE.Mesh(new THREE.BoxGeometry(126, 13.5, 40), arenaMat);
   arenaShell.position.y = 6.7;
   scene.add(arenaShell);
 
   const slatTex = createWoodSlatTexture();
-  slatTex.repeat.set(15, 1);
+  slatTex.repeat.set(22, 1);
   const slatMat = new THREE.MeshStandardMaterial({ map: slatTex, roughness: 0.72, metalness: 0.08 });
-  const northSlat = new THREE.Mesh(new THREE.BoxGeometry(87.2, 3.2, 0.25), slatMat);
+  const northSlat = new THREE.Mesh(new THREE.BoxGeometry(125.2, 3.2, 0.25), slatMat);
   northSlat.position.set(0, 1.6, -19.6);
   scene.add(northSlat);
-  const southSlat = new THREE.Mesh(new THREE.BoxGeometry(87.2, 3.2, 0.25), slatMat);
+  const southSlat = new THREE.Mesh(new THREE.BoxGeometry(125.2, 3.2, 0.25), slatMat);
   southSlat.position.set(0, 1.6, 19.6);
   scene.add(southSlat);
 
   // Structural steel columns & exposed roof trusses with LED light bars across doubled length
   const trussMat = new THREE.MeshStandardMaterial({ color: 0x262236, metalness: 0.68, roughness: 0.42 });
-  for (let x = -36; x <= 36; x += 6) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 39), trussMat);
+  for (let x = -56; x <= 56; x += 8) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 39), trussMat);
     beam.position.set(x, 10.6, 0);
     scene.add(beam);
 
     // Overhead truss LED strip accents
     const lightBar = new THREE.Mesh(
       new THREE.BoxGeometry(0.14, 0.08, 18),
-      x % 12 === 0 ? railGlowMat : ledStripMat
+      Math.abs(x) % 16 === 0 ? railGlowMat : ledStripMat
     );
     lightBar.position.set(x, 10.34, 0);
     scene.add(lightBar);
@@ -2954,7 +2967,7 @@ export function createSkateScene(renderer) {
       col.position.set(x, 5.6, sz);
       scene.add(col);
       // Vertical architectural wall neon tube accent every other bay
-      if (Math.abs(x) % 12 === 6) {
+      if (Math.abs(x) % 16 === 8) {
         const wallTube = new THREE.Mesh(
           new THREE.BoxGeometry(0.08, 4.4, 0.08),
           (x + sz > 0) ? railGlowMat : ledStripMat
@@ -2965,7 +2978,7 @@ export function createSkateScene(renderer) {
     }
   }
   for (const z of [-11.5, 11.5]) {
-    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(78, 0.36, 0.32), trussMat);
+    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(116, 0.36, 0.32), trussMat);
     sideBeam.position.set(0, 10.6, z);
     scene.add(sideBeam);
   }
@@ -3029,7 +3042,7 @@ export function createSkateScene(renderer) {
     new THREE.PlaneGeometry(11.5, 4.4),
     new THREE.MeshBasicMaterial({ map: createUrbanMuralTexture('BOUNCE', '#ff2e93', '#26e6ff') })
   );
-  muralEast.position.set(43.2, 4.6, -7.2);
+  muralEast.position.set(62.2, 4.6, -7.2);
   muralEast.rotation.y = -Math.PI / 2;
   scene.add(muralEast);
 
@@ -3037,7 +3050,7 @@ export function createSkateScene(renderer) {
     new THREE.PlaneGeometry(11.5, 4.4),
     new THREE.MeshBasicMaterial({ map: createUrbanMuralTexture('GROOVE', '#ffb83a', '#ff2e93') })
   );
-  muralWest.position.set(-43.2, 4.6, 7.2);
+  muralWest.position.set(-62.2, 4.6, 7.2);
   muralWest.rotation.y = Math.PI / 2;
   scene.add(muralWest);
 
@@ -3046,7 +3059,7 @@ export function createSkateScene(renderer) {
     new THREE.PlaneGeometry(6.8, 2.1),
     new THREE.MeshBasicMaterial({ map: createNeonSignTexture('SKATE', '#ff2e93', 'ROLL & BOUNCE'), transparent: true })
   );
-  neonSkate.position.set(-40.5, 5.6, -1.5);
+  neonSkate.position.set(-59.0, 5.6, -1.5);
   neonSkate.rotation.y = Math.PI / 2;
   scene.add(neonSkate);
 
@@ -3054,7 +3067,7 @@ export function createSkateScene(renderer) {
     new THREE.PlaneGeometry(6.8, 2.1),
     new THREE.MeshBasicMaterial({ map: createNeonSignTexture('JAM', '#26e6ff', 'SHUFFLE SESSION'), transparent: true })
   );
-  neonJam.position.set(40.5, 5.6, 1.5);
+  neonJam.position.set(59.0, 5.6, 1.5);
   neonJam.rotation.y = -Math.PI / 2;
   scene.add(neonJam);
 
@@ -3068,7 +3081,7 @@ export function createSkateScene(renderer) {
 
   // North-East Skate Rental & Snack Counter facade (gives rich depth along the long straightaway!)
   const rentalGroup = new THREE.Group();
-  rentalGroup.position.set(22.5, 0, -17.6);
+  rentalGroup.position.set(36.0, 0, -17.6);
   scene.add(rentalGroup);
 
   const counterBody = new THREE.Mesh(
@@ -3113,19 +3126,19 @@ export function createSkateScene(renderer) {
       new THREE.BoxGeometry(3.4, 0.28, 22),
       new THREE.MeshStandardMaterial({ color: 0x221d2e, roughness: 0.6, metalness: 0.35 })
     );
-    deck.position.set(dir * 41.2, 3.6, 0);
+    deck.position.set(dir * 60.2, 3.6, 0);
     scene.add(deck);
     const mezzRail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.05, 22), trussMat);
-    mezzRail.position.set(dir * 39.55, 4.2, 0);
+    mezzRail.position.set(dir * 58.55, 4.2, 0);
     scene.add(mezzRail);
     const mezzGlow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 21.6), railGlowMat);
-    mezzGlow.position.set(dir * 39.50, 3.62, 0);
+    mezzGlow.position.set(dir * 58.50, 3.62, 0);
     scene.add(mezzGlow);
   }
 
   // Tufted leather spectator benches with steel frames along the full south deck
   const benchLeatherMat = new THREE.MeshStandardMaterial({ color: 0x3b2c3d, roughness: 0.48, metalness: 0.12 });
-  for (const bx of [-18.5, -9.2, 0, 9.2, 18.5]) {
+  for (const bx of [-34, -22.5, -11.2, 0, 11.2, 22.5, 34]) {
     const bench = new THREE.Group();
     bench.position.set(bx, 0, RINK_OUTER_R + 2.6);
     const seat = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 0.86), benchLeatherMat);
@@ -3144,7 +3157,7 @@ export function createSkateScene(renderer) {
 
   // High-top lounge cocktail tables flanking the south benches
   const tableTopMat = new THREE.MeshStandardMaterial({ color: 0x262234, roughness: 0.32, metalness: 0.45 });
-  for (const tx of [-24.5, -13.8, 13.8, 24.5]) {
+  for (const tx of [-41.5, -28.0, -16.8, 16.8, 28.0, 41.5]) {
     const table = new THREE.Group();
     table.position.set(tx, 0, RINK_OUTER_R + 3.8);
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.05, 10), trussMat);
@@ -3162,9 +3175,9 @@ export function createSkateScene(renderer) {
 
   // Warm Edison string bulbs draped across the doubled south spectator lounge
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffdfaa' });
-  for (let i = -18; i <= 18; i++) {
-    const bx = i * 1.6;
-    const sag = Math.sin(((i + 18) / 36) * Math.PI) * 0.52;
+  for (let i = -28; i <= 28; i++) {
+    const bx = i * 1.7;
+    const sag = Math.sin(((i + 28) / 56) * Math.PI) * 0.56;
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 8), bulbMat);
     bulb.position.set(bx, 4.45 - sag, RINK_OUTER_R + 2.6);
     scene.add(bulb);
@@ -3172,15 +3185,15 @@ export function createSkateScene(renderer) {
 
   // Glowing retro-urban arcade cabinets near the north-west wall
   const arcadeMat = new THREE.MeshStandardMaterial({ color: 0x1e1a2c, roughness: 0.48 });
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.08, 0.9), arcadeMat);
-    cab.position.set(-28.0 + i * 1.48, 1.04, -18.0);
+    cab.position.set(-46.0 + i * 1.52, 1.04, -18.0);
     scene.add(cab);
     const scr = new THREE.Mesh(
       new THREE.PlaneGeometry(0.68, 0.52),
       new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? '#26e6ff' : i % 3 === 1 ? '#ff2e93' : '#ffb83a' })
     );
-    scr.position.set(-28.0 + i * 1.48, 1.45, -17.53);
+    scr.position.set(-46.0 + i * 1.52, 1.45, -17.53);
     scene.add(scr);
   }
 
@@ -3209,7 +3222,7 @@ export function createSkateScene(renderer) {
     const ang = (i / fleckCount) * Math.PI * 2 + (i % 7) * 0.21;
     const rad = 2.4 + ((i * 37) % 100) / 100 * 17.5;
     fleckBase.push({ ang, rad, speed: 0.14 + ((i * 13) % 10) * 0.011 });
-    fleckPos[i * 3] = Math.cos(ang) * rad * 1.48;
+    fleckPos[i * 3] = Math.cos(ang) * rad * 2.55;
     fleckPos[i * 3 + 1] = 0.02;
     fleckPos[i * 3 + 2] = Math.sin(ang) * rad * 0.62;
   }
@@ -3251,14 +3264,14 @@ export function createSkateScene(renderer) {
 
   // 8 sweeping volumetric spotlight cones across the doubled rink (6 overhead + 2 cross-rink lasers)
   const beamConfigs = [
-    { x: -20, y: 10.4, z: -4, phase: 0.0, cosmicOnly: false },
+    { x: -34, y: 10.4, z: -4, phase: 0.0, cosmicOnly: false },
     { x: 0,   y: 10.4, z: -4, phase: 1.0, cosmicOnly: false },
-    { x: 20,  y: 10.4, z: -4, phase: 2.0, cosmicOnly: false },
-    { x: -20, y: 10.4, z: 4,  phase: 3.1, cosmicOnly: false },
+    { x: 34,  y: 10.4, z: -4, phase: 2.0, cosmicOnly: false },
+    { x: -34, y: 10.4, z: 4,  phase: 3.1, cosmicOnly: false },
     { x: 0,   y: 10.4, z: 4,  phase: 4.1, cosmicOnly: false },
-    { x: 20,  y: 10.4, z: 4,  phase: 5.1, cosmicOnly: false },
-    { x: -34, y: 9.8,  z: 0,  phase: 0.8, cosmicOnly: true },
-    { x: 34,  y: 9.8,  z: 0,  phase: 3.9, cosmicOnly: true },
+    { x: 34,  y: 10.4, z: 4,  phase: 5.1, cosmicOnly: false },
+    { x: -52, y: 9.8,  z: 0,  phase: 0.8, cosmicOnly: true },
+    { x: 52,  y: 9.8,  z: 0,  phase: 3.9, cosmicOnly: true },
   ];
   const spotBeams = beamConfigs.map((bc) => {
     const mesh = createVolumetricBeam(RINK_LIGHT_THEMES[0].spotA);
@@ -4426,7 +4439,7 @@ export function createSkateScene(renderer) {
     for (let i = 0; i < fleckCount; i++) {
       const fb = fleckBase[i];
       fb.ang += dt * fb.speed * (playing ? 1.35 + cosmicW * 0.8 : 0.25 + cosmicW * 0.35);
-      fArr[i * 3] = Math.cos(fb.ang) * fb.rad * 1.48;
+      fArr[i * 3] = Math.cos(fb.ang) * fb.rad * 2.55;
       fArr[i * 3 + 2] = Math.sin(fb.ang) * fb.rad * 0.62;
     }
     fleckGeo.attributes.position.needsUpdate = true;
@@ -4467,7 +4480,7 @@ export function createSkateScene(renderer) {
     // Dynamic sweeping & flashing neon PointLights — illuminate skaters dramatically in dark Cosmic mode!
     sweepLights.forEach((sl, i) => {
       const a = now * (playing ? 0.92 + (i % 2) * 0.28 : 0.34) + sl.phase;
-      const rX = 17.5 + Math.sin(now * 0.7 + i) * 5.0;
+      const rX = 32.0 + Math.sin(now * 0.7 + i) * 7.5;
       const rZ = 6.2 + Math.cos(now * 0.6 + i) * 3.2;
       sl.light.position.set(Math.cos(a) * rX, 3.6 + Math.sin(a * 1.7) * 1.4, Math.sin(a) * rZ);
       const flashWave = Math.pow(Math.max(0, Math.sin(now * (playing ? 5.2 : 1.4) + i * 1.9)), 3.0);
@@ -4545,7 +4558,7 @@ export function createSkateScene(renderer) {
         userSkater.freeZ - cfZ * dist + crZ * driftSide
       );
       // Keep camera comfortably inside doubled arena shell
-      camPosScratch.x = THREE.MathUtils.clamp(camPosScratch.x, -41.5, 41.5);
+      camPosScratch.x = THREE.MathUtils.clamp(camPosScratch.x, -59.5, 59.5);
       camPosScratch.z = THREE.MathUtils.clamp(camPosScratch.z, -17.6, 17.6);
 
       const lookAhead = THREE.MathUtils.lerp(1.6, 2.8, spdFrac);
