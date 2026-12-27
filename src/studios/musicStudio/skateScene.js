@@ -1997,96 +1997,91 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
 
   if (playing) {
     // -------------------------------------------------------------------------
-    // MUSIC ON: Smooth on-beat skating where music drives HEAD & UPPER BODY
-    // more expressively than the legs. Lower body alternates smoothly between
-    // 1x and 0.5x beat speed in groove; when stopped, lower body settles calmly
-    // to a grounded stance while the upper body still grooves lightly.
+    // MUSIC ON:
+    //   - Lower body: NO dance movement — exact same fluid skating mechanics
+    //     as non-music at a smooth half-speed (~0.5x) cadence, settling calmly
+    //     to a grounded stand when stopped.
+    //   - Upper body: Drives the main groove (head nod/sway/tilt, torso, arms),
+    //     smoothly alternating between 1.0x and 0.5x beat speed to mix it up.
     // -------------------------------------------------------------------------
     const lastBP = sk._lastFreeBeatPhase === undefined ? beatPhase : sk._lastFreeBeatPhase;
     let dBeat = beatPhase - lastBP;
     if (dBeat < -1 || dBeat > 6) dBeat = 0;
     sk._lastFreeBeatPhase = beatPhase;
 
-    // Smoothly alternate lower-body tempo between 1.0x and 0.5x every ~8 beats
+    // Smoothly alternate upper-body groove tempo between 1.0x and 0.5x every ~8 beats
     const altCycle = 0.5 + 0.5 * Math.sin(beatPhase / 16.0);
-    const rateMix = smoothstep(0.32, 0.68, altCycle);
-    const lowerRate = L(0.5, 1.0, rateMix);
-    sk.freeLowerPhase = (sk.freeLowerPhase === undefined ? beatPhase * 0.5 : sk.freeLowerPhase) + dBeat * 0.5 * lowerRate;
+    const upperRateMix = smoothstep(0.32, 0.68, altCycle);
+    const upperRate = L(0.5, 1.0, upperRateMix);
+    sk.freeUpperPhase = (sk.freeUpperPhase === undefined ? beatPhase : sk.freeUpperPhase) + dBeat * upperRate;
 
-    const lowerP = sk.freeLowerPhase;
-    const halfP = beatPhase * 0.5;
-    const qtrP = beatPhase * 0.25;
-    const waveFeet = Math.sin(lowerP);
-    const waveKnee = Math.sin(lowerP - 0.28);
-    const waveHip = Math.sin(lowerP - 0.52);
-    const waveSpine = Math.sin(halfP - 0.82);
-    const waveArm = Math.sin(halfP - 1.12);
-    const waveWrist = Math.sin(halfP - 1.58);
-    const waveHead = Math.sin(beatPhase - 0.22);
-    const carveSway = Math.sin(qtrP);
-    const bounce = Math.pow(0.5 + 0.5 * Math.sin(beatPhase - 0.12), 1.45);
+    const uPhase = sk.freeUpperPhase;
+    const uHalf = uPhase * 0.5;
+    const waveSpine = Math.sin(uHalf - 0.55);
+    const waveArm = Math.sin(uHalf - 0.90);
+    const waveWrist = Math.sin(uHalf - 1.35);
+    const waveHead = Math.sin(uPhase - 0.18);
+    const carveSway = Math.sin(uPhase * 0.25);
+    const bounce = Math.pow(0.5 + 0.5 * Math.sin(uPhase - 0.10), 1.45);
     const energy = 0.65 + 0.35 * THREE.MathUtils.clamp(rms * 1.6 + beatPulse * 0.55, 0, 1);
 
-    // Lower body movement scales smoothly with ground speed (stops naturally when stopped!)
+    // Lower body: pure fluid skating stride (identical to non-music) at smooth half-speed cadence
     const legActive = smoothstep(0.06, 0.72, skateActive);
-    const moveBoost = 0.38 + 0.62 * speedRatio;
+    const smoothCadenceP = beatPhase * 0.25; // ~0.5x beat cadence (1 left+right glide cycle per 4 beats)
+    const sSin = Math.sin(smoothCadenceP);
+    const sCos = Math.cos(smoothCadenceP);
+    const pushL = Math.max(0, sSin) * (throttle > 0 ? 1 : 0.35) * legActive;
+    const pushR = Math.max(0, -sSin) * (throttle > 0 ? 1 : 0.35) * legActive;
+    const hipShift = settleWeight(sSin, 1.0, 1.75) * legActive;
 
-    // Gentle knee cushion on the beat when moving; tiny micro-dip when standing
-    drop = (0.012 + bounce * 0.012 * energy) * (1 - legActive) +
-           (0.036 + bounce * 0.028 * energy + turnAbs * 0.024 + sub * 0.008) * legActive;
+    drop = (0.010 + bounce * 0.008 * energy) * (1 - legActive) +
+           (0.024 + (throttle > 0 ? 0.020 : 0.008) + Math.abs(sSin) * 0.016 * (1 - (coasting ? 0.65 : 0)) + turnAbs * 0.022) * legActive;
 
-    const pushL = Math.max(0, waveFeet) * legActive;
-    const pushR = Math.max(0, -waveFeet) * legActive;
-    const hipShift = settleWeight(waveHip, 1.0, 1.9);
+    // Calm, grounded pelvis following the fluid skate push (zero dance bounce in legs)
+    p.pelvisRotY = hipShift * 0.11;
+    p.pelvisRotZ = hipShift * 0.038;
+    p.pelvisRotX = L(0.045 * throttle, -0.02, backW) * legActive;
 
-    // Pelvis stays calm when stopped, subtle pocket shift when rolling
-    p.pelvisRotY = hipShift * (0.035 + 0.11 * legActive * moveBoost) + carveSway * 0.04 * legActive;
-    p.pelvisRotZ = hipShift * (0.022 + 0.038 * legActive) * energy;
-    p.pelvisRotX = L(0.03, -0.02, backW) * legActive + bounce * 0.018 * legActive;
+    // Upper body drives the main groove (keeps grooving softly even when stopped!)
+    const upperGroove = 0.58 + 0.42 * legActive;
+    p.spineRotX = L(0.075 + throttle * 0.06, 0.025, backW) * legActive + 0.02 + bounce * 0.042 * energy * upperGroove;
+    p.spineRotY = -waveSpine * 0.20 * upperGroove - backW * turnDir * 0.26 * legActive + turn * 0.10 * (1 - 2 * backW) * legActive;
+    p.spineRotZ = -waveSpine * 0.072 * energy * upperGroove;
 
-    // Upper body & torso still groove gently even when standing still to music
-    const upperGroove = 0.52 + 0.48 * legActive;
-    p.spineRotX = L(0.07 + throttle * 0.05, 0.025, backW) * legActive + 0.02 + bounce * 0.038 * energy * upperGroove;
-    p.spineRotY = -waveSpine * 0.17 * upperGroove - backW * turnDir * 0.26 * legActive + turn * 0.10 * (1 - 2 * backW) * legActive;
-    p.spineRotZ = -waveSpine * 0.064 * energy * upperGroove;
-
-    // Expressive HEAD movement leads the musicality (nod + pocket sway + tilt)
+    // Expressive head movement riding the 1x / 0.5x upper-body groove
     const lookBackYaw = backW * (turnDir !== 0 ? -turnDir * 0.72 : -0.68);
-    p.headRotX = -0.03 + waveHead * (0.145 + beatPulse * 0.055) * energy;
-    p.headRotY = lookBackYaw + Math.sin(halfP - 0.35) * 0.155 * energy + turn * 0.14 * (1 - backW) * legActive;
-    p.headRotZ = -Math.sin(halfP - 0.15) * 0.078 * energy;
+    p.headRotX = -0.03 + waveHead * (0.15 + beatPulse * 0.055) * energy;
+    p.headRotY = lookBackYaw + Math.sin(uHalf - 0.30) * 0.16 * energy + turn * 0.14 * (1 - backW) * legActive;
+    p.headRotZ = -Math.sin(uHalf - 0.12) * 0.08 * energy;
 
-    // Calm, smooth on-beat stepping legs — settle cleanly to relaxed stance at zero speed
-    const fwdLegAmp = 0.14 * moveBoost * (1 - backW);
-    const bwdLegAmp = 0.12 * moveBoost * backW;
-    p.lHipZ = L(0.065, 0.075 + pushL * (0.14 * moveBoost + 0.03) + bwdLegAmp * 0.18, legActive);
-    p.lHipY = L(0.11, 0.06 + pushL * 0.13 * (1 - backW) - Math.max(0, waveFeet) * 0.14 * backW, legActive);
-    p.lHipX = L(-0.02, -0.07 + pushL * fwdLegAmp - pushR * 0.055 * (1 - backW) - Math.abs(waveFeet) * bwdLegAmp * 0.52, legActive);
-    p.lKneeX = L(0.05, 0.10 + pushL * 0.10 + Math.abs(waveKnee) * 0.04, legActive);
-    p.lFootX = (-pushL * 0.08 * (1 - backW) + pushL * 0.05 * backW) * legActive;
-    p.lFootY = waveFeet * 0.04 * backW * legActive;
+    // Exact non-music fluid skating leg mechanics (scissor glide when coasting, push-off when accelerating)
+    const coastSplit = (coasting ? 0.14 : 0) * legActive;
+    p.lHipZ = L(0.065, 0.06 + pushL * 0.21 * (1 - backW) + (Math.max(0, sSin) * 0.16 + 0.05) * backW, legActive);
+    p.lHipY = L(0.11, 0.08 + pushL * 0.17 * (1 - backW) - Math.max(0, sSin) * 0.18 * backW, legActive);
+    p.lHipX = L(-0.02, -0.06 + pushL * 0.21 * (1 - backW) - coastSplit - Math.abs(sSin) * 0.10 * backW, legActive);
+    p.lKneeX = L(0.05, 0.10 + pushL * 0.13 + Math.abs(sCos) * 0.04, legActive);
+    p.lFootX = -pushL * 0.11 * (1 - backW) * legActive;
 
-    p.rHipZ = L(-0.065, -0.075 - pushR * (0.14 * moveBoost + 0.03) - bwdLegAmp * 0.18, legActive);
-    p.rHipY = L(-0.12, -0.06 - pushR * 0.13 * (1 - backW) + Math.max(0, -waveFeet) * 0.14 * backW, legActive);
-    p.rHipX = L(0.01, -0.07 + pushR * fwdLegAmp - pushL * 0.055 * (1 - backW) - Math.abs(waveFeet) * bwdLegAmp * 0.52, legActive);
-    p.rKneeX = L(0.055, 0.10 + pushR * 0.10 + Math.abs(waveKnee) * 0.04, legActive);
-    p.rFootX = (-pushR * 0.08 * (1 - backW) + pushR * 0.05 * backW) * legActive;
-    p.rFootY = -waveFeet * 0.04 * backW * legActive;
+    p.rHipZ = L(-0.065, -0.06 - pushR * 0.21 * (1 - backW) - (Math.max(0, -sSin) * 0.16 + 0.05) * backW, legActive);
+    p.rHipY = L(-0.12, -0.08 - pushR * 0.17 * (1 - backW) + Math.max(0, -sSin) * 0.18 * backW, legActive);
+    p.rHipX = L(0.01, -0.06 + pushR * 0.21 * (1 - backW) + coastSplit - Math.abs(sSin) * 0.10 * backW, legActive);
+    p.rKneeX = L(0.055, 0.10 + pushR * 0.13 + Math.abs(sCos) * 0.04, legActive);
+    p.rFootX = -pushR * 0.11 * (1 - backW) * legActive;
 
-    // Loose upper-body arm groove that softens cleanly when standing still
-    p.lShX = L(-0.10, -0.24, legActive) - waveArm * (0.14 + 0.18 * legActive * moveBoost) + carveSway * 0.07 * upperGroove;
-    p.lShZ = 0.18 + 0.06 * legActive + Math.max(0, -waveArm) * 0.14 * upperGroove + backW * 0.10 * legActive + turnAbs * 0.08 * legActive;
-    p.lElX = L(-0.46, -0.74, legActive) - Math.max(0, -waveArm) * 0.22 * energy * upperGroove;
-    p.lElY = -0.14 * upperGroove;
-    p.lHaX = waveWrist * 0.18 * energy * upperGroove;
-    p.lHaZ = waveArm * 0.10 * upperGroove;
+    // Loose upper-body arm groove alternating smoothly between 1x and 0.5x
+    p.lShX = L(-0.10, -0.22, legActive) - waveArm * (0.16 + 0.18 * legActive) + carveSway * 0.08 * upperGroove;
+    p.lShZ = 0.18 + 0.05 * legActive + Math.max(0, -waveArm) * 0.15 * upperGroove + backW * 0.10 * legActive + turnAbs * 0.09 * legActive;
+    p.lElX = L(-0.46, -0.70, legActive) - Math.max(0, -waveArm) * 0.24 * energy * upperGroove;
+    p.lElY = -0.15 * upperGroove;
+    p.lHaX = waveWrist * 0.19 * energy * upperGroove;
+    p.lHaZ = waveArm * 0.11 * upperGroove;
 
-    p.rShX = L(-0.10, -0.24, legActive) + waveArm * (0.14 + 0.18 * legActive * moveBoost) - carveSway * 0.07 * upperGroove;
-    p.rShZ = -0.18 - 0.06 * legActive - Math.max(0, waveArm) * 0.14 * upperGroove - backW * 0.10 * legActive - turnAbs * 0.08 * legActive;
-    p.rElX = L(-0.46, -0.74, legActive) - Math.max(0, waveArm) * 0.22 * energy * upperGroove;
-    p.rElY = 0.14 * upperGroove;
-    p.rHaX = -waveWrist * 0.18 * energy * upperGroove;
-    p.rHaZ = waveArm * 0.10 * upperGroove;
+    p.rShX = L(-0.10, -0.22, legActive) + waveArm * (0.16 + 0.18 * legActive) - carveSway * 0.08 * upperGroove;
+    p.rShZ = -0.18 - 0.05 * legActive - Math.max(0, waveArm) * 0.15 * upperGroove - backW * 0.10 * legActive - turnAbs * 0.09 * legActive;
+    p.rElX = L(-0.46, -0.70, legActive) - Math.max(0, waveArm) * 0.24 * energy * upperGroove;
+    p.rElY = 0.15 * upperGroove;
+    p.rHaX = -waveWrist * 0.19 * energy * upperGroove;
+    p.rHaZ = waveArm * 0.11 * upperGroove;
   } else {
     // -------------------------------------------------------------------------
     // NO MUSIC: Authentic, grounded roller skating mechanics driven by ground speed!
