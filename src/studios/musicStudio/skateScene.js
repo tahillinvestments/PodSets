@@ -2025,9 +2025,14 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     const bounce = Math.pow(0.5 + 0.5 * Math.sin(uPhase - 0.10), 1.45);
     const energy = 0.65 + 0.35 * THREE.MathUtils.clamp(rms * 1.6 + beatPulse * 0.55, 0, 1);
 
-    // Lower body: pure fluid skating stride (identical to non-music) at smooth double-time cadence (1 push per beat)
+    // Lower body: pure fluid skating stride (identical to non-music) that alternates
+    // smoothly between single-time (0.5 * beatPhase) and half-time (0.25 * beatPhase)
     const legActive = smoothstep(0.06, 0.72, skateActive);
-    const smoothCadenceP = beatPhase * 0.5; // double the previous 0.25 cadence (1 left+right glide cycle per 2 beats)
+    const legAltCycle = 0.5 + 0.5 * Math.cos(beatPhase / 16.0);
+    const legRateMix = smoothstep(0.32, 0.68, legAltCycle);
+    const lowerStrideRate = L(0.25, 0.5, legRateMix);
+    sk.freeLowerStridePhase = (sk.freeLowerStridePhase === undefined ? beatPhase * 0.5 : sk.freeLowerStridePhase) + dBeat * lowerStrideRate;
+    const smoothCadenceP = sk.freeLowerStridePhase;
     const sSin = Math.sin(smoothCadenceP);
     const sCos = Math.cos(smoothCadenceP);
     const pushL = Math.max(0, sSin) * (throttle > 0 ? 1 : 0.35) * legActive;
