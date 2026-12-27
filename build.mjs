@@ -536,6 +536,23 @@ function renderStudioHtml(studio, bundledJs) {
     pointer-events: auto !important;
     bottom: max(76px, env(safe-area-inset-bottom, 0px) + 68px);
   }
+  /* Full lower-half floating D-pad activation zone during Free Skate */
+  .free-skate-touch-zone {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 54vh;
+    z-index: 18;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body.skate-mode.free-skate-mode .free-skate-touch-zone {
+    display: block;
+  }
   body.skate-mode.free-skate-mode .vjoy.active {
     opacity: 1 !important;
   }
@@ -2505,6 +2522,7 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
   </div>
   <div id="skate-mimic-pill" role="status" aria-live="polite">In Sync · Crew Routine</div>
+  <div id="free-skate-touch-zone" class="free-skate-touch-zone" aria-hidden="true"></div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
     <div class="mini-transport-row">

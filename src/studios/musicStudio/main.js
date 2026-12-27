@@ -3998,7 +3998,8 @@ function init() {
   // Hidden-HUD Virtual Joystick (pointer/touch steering circle)
   const vjoyEl = document.getElementById('vjoy');
   const vjoyKnobEl = document.getElementById('vjoy-knob');
-  const vjoyState = { active: false, pointerId: null, x: 0, y: 0, maxR: 34 };
+  const freeTouchZone = document.getElementById('free-skate-touch-zone');
+  const vjoyState = { active: false, pointerId: null, x: 0, y: 0, maxR: 34, floating: false, ox: 0, oy: 0 };
 
   function applyJoystickVisual() {
     if (!vjoyEl || !vjoyKnobEl) return;
@@ -4017,6 +4018,13 @@ function init() {
     vjoyState.pointerId = null;
     vjoyState.x = 0;
     vjoyState.y = 0;
+    if (vjoyState.floating && vjoyEl) {
+      vjoyState.floating = false;
+      vjoyEl.style.left = '';
+      vjoyEl.style.top = '';
+      vjoyEl.style.bottom = '';
+      vjoyEl.style.transform = '';
+    }
     applyJoystickVisual();
     if (keysDown.size === 0) {
       stopKeyboardWalk();
@@ -4025,10 +4033,17 @@ function init() {
 
   function updateJoystickFromPointer(e) {
     if (!vjoyEl) return;
-    const rect = vjoyEl.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    vjoyState.maxR = Math.max(24, rect.width * 0.30);
+    let cx, cy;
+    if (vjoyState.floating) {
+      cx = vjoyState.ox;
+      cy = vjoyState.oy;
+      vjoyState.maxR = 46;
+    } else {
+      const rect = vjoyEl.getBoundingClientRect();
+      cx = rect.left + rect.width * 0.5;
+      cy = rect.top + rect.height * 0.5;
+      vjoyState.maxR = Math.max(24, rect.width * 0.30);
+    }
     const dx = e.clientX - cx;
     const dy = e.clientY - cy;
     const dist = Math.hypot(dx, dy);
@@ -4075,6 +4090,43 @@ function init() {
     vjoyEl.addEventListener('pointercancel', endJoy);
     vjoyEl.addEventListener('lostpointercapture', () => {
       if (vjoyState.active) resetJoystick();
+    });
+  }
+
+  // Lower-half floating D-pad activation during Free Skate
+  if (freeTouchZone) {
+    freeTouchZone.addEventListener('pointerdown', (e) => {
+      if (!skateState.active || !skateScene || !skateScene.isFreeSkate || !skateScene.isFreeSkate()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      vjoyState.active = true;
+      vjoyState.floating = true;
+      vjoyState.pointerId = e.pointerId;
+      vjoyState.ox = e.clientX;
+      vjoyState.oy = e.clientY;
+      if (vjoyEl) {
+        vjoyEl.style.left = `${(e.clientX - 68).toFixed(1)}px`;
+        vjoyEl.style.top = `${(e.clientY - 68).toFixed(1)}px`;
+        vjoyEl.style.bottom = 'auto';
+      }
+      try { freeTouchZone.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoystickFromPointer(e);
+    });
+    freeTouchZone.addEventListener('pointermove', (e) => {
+      if (!vjoyState.active || !vjoyState.floating || e.pointerId !== vjoyState.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateJoystickFromPointer(e);
+    });
+    const endFreeJoy = (e) => {
+      if (e.pointerId !== vjoyState.pointerId) return;
+      e.stopPropagation();
+      resetJoystick();
+    };
+    freeTouchZone.addEventListener('pointerup', endFreeJoy);
+    freeTouchZone.addEventListener('pointercancel', endFreeJoy);
+    freeTouchZone.addEventListener('lostpointercapture', () => {
+      if (vjoyState.active && vjoyState.floating) resetJoystick();
     });
   }
 
