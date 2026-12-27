@@ -470,7 +470,9 @@ function renderStudioHtml(studio, bundledJs) {
   #btn-mini-free-skate,
   #btn-ar-quick-free-skate,
   #btn-mini-skate-dir,
-  #btn-ar-quick-skate-dir {
+  #btn-ar-quick-skate-dir,
+  #btn-mini-skate-ctrl,
+  #btn-ar-quick-skate-ctrl {
     display: none;
   }
   body.skate-mode #btn-mini-free-skate,
@@ -499,7 +501,9 @@ function renderStudioHtml(studio, bundledJs) {
     color: #ffe8a3;
   }
   body.skate-mode.free-skate-mode #btn-mini-skate-dir,
-  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir {
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir,
+  body.skate-mode.free-skate-mode #btn-mini-skate-ctrl,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -517,6 +521,12 @@ function renderStudioHtml(studio, bundledJs) {
     letter-spacing: 0.03em;
     transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.14s ease;
   }
+  body.skate-mode.free-skate-mode #btn-mini-skate-ctrl.active,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl.active {
+    border-color: #c8a951;
+    background: rgba(200, 169, 81, 0.22);
+    color: #ffe8a3;
+  }
   body.skate-mode.free-skate-mode #btn-mini-skate-dir.backward,
   body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir.backward {
     border-color: #ff9f2e;
@@ -526,15 +536,23 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode #btn-mini-free-skate:active,
   body.skate-mode #btn-ar-quick-free-skate:active,
   body.skate-mode.free-skate-mode #btn-mini-skate-dir:active,
-  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir:active {
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir:active,
+  body.skate-mode.free-skate-mode #btn-mini-skate-ctrl:active,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl:active {
     transform: scale(0.95);
   }
-  /* Show touch/virtual steering joystick cleanly in Free Skate */
+  /* Show touch/virtual steering joystick cleanly in Free Skate (hidden in Auto-buttons mode) */
   body.skate-mode.free-skate-mode .vjoy {
     display: block !important;
     opacity: 0.88 !important;
     pointer-events: auto !important;
     bottom: max(76px, env(safe-area-inset-bottom, 0px) + 68px);
+  }
+  body.skate-mode.free-skate-mode.free-skate-alt-ctrl .vjoy,
+  body.skate-mode.free-skate-mode.free-skate-alt-ctrl .free-skate-touch-zone {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
   /* Full lower-half floating D-pad activation zone during Free Skate */
   .free-skate-touch-zone {
@@ -553,15 +571,78 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode.free-skate-mode .free-skate-touch-zone {
     display: block;
   }
+  /* Alternate Auto-Speed Free Skate controls: Left / Right / Reverse only */
+  .free-skate-alt-controls {
+    display: none;
+    position: fixed;
+    left: max(18px, env(safe-area-inset-left, 0px) + 12px);
+    right: max(18px, env(safe-area-inset-right, 0px) + 12px);
+    bottom: max(22px, env(safe-area-inset-bottom, 0px) + 16px);
+    z-index: 26;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  body.skate-mode.free-skate-mode.free-skate-alt-ctrl .free-skate-alt-controls {
+    display: flex;
+  }
+  .alt-ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    pointer-events: auto;
+  }
+  .alt-ctrl-btn {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(12, 13, 20, 0.66);
+    color: #f4efe8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.1s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  }
+  .alt-ctrl-btn.rev {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border-color: rgba(56, 217, 245, 0.42);
+  }
+  .alt-ctrl-btn.active {
+    transform: scale(0.93);
+    border-color: #c8a951;
+    background: rgba(200, 169, 81, 0.28);
+    color: #ffe8a3;
+  }
+  .alt-ctrl-btn.rev.backward {
+    border-color: #ff9f2e;
+    background: rgba(255, 159, 46, 0.24);
+    color: #ffd9a3;
+  }
   body.skate-mode.free-skate-mode .vjoy.active {
     opacity: 1 !important;
   }
+  /* Allow menus to fade smoothly on inactivity during Free Skate, leaving steering controls active */
   body.skate-mode.free-skate-mode.skate-ui-idle .mini-transport.open,
   body.skate-mode.free-skate-mode.skate-ui-idle .ar-quick-vote.open,
   body.skate-mode.free-skate-mode.skate-ui-idle .ride-exit-btn {
-    opacity: 1 !important;
-    pointer-events: auto !important;
-    transform: translateX(-50%) translateY(0) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 0.65s ease, transform 0.65s ease !important;
   }
   body.skate-mode.free-skate-mode.skate-ui-idle .ride-exit-btn {
     transform: none !important;
@@ -2518,11 +2599,21 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
     <button id="btn-ar-quick-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
     <button id="btn-ar-quick-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
+    <button id="btn-ar-quick-skate-ctrl" class="ar-quick-btn" type="button" title="Switch Pad / Auto Controls [M]" aria-label="Switch between D-pad and Auto Left/Right controls" aria-pressed="false">Pad</button>
     <button id="btn-ar-quick-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
     <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
   </div>
   <div id="skate-mimic-pill" role="status" aria-live="polite">In Sync · Crew Routine</div>
   <div id="free-skate-touch-zone" class="free-skate-touch-zone" aria-hidden="true"></div>
+  <div id="free-skate-alt-controls" class="free-skate-alt-controls" role="group" aria-label="Free Skate Steering">
+    <div class="alt-ctrl-group">
+      <button id="btn-alt-left" class="alt-ctrl-btn" type="button" aria-label="Turn Left">&#8249;</button>
+      <button id="btn-alt-right" class="alt-ctrl-btn" type="button" aria-label="Turn Right">&#8250;</button>
+    </div>
+    <div class="alt-ctrl-group">
+      <button id="btn-alt-rev" class="alt-ctrl-btn rev" type="button" aria-label="Reverse direction" aria-pressed="false">Rev</button>
+    </div>
+  </div>
 
   <div id="mini-transport" class="mini-transport" role="group" aria-label="Playback controls">
     <div class="mini-transport-row">
@@ -2534,6 +2625,7 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-skate" class="ar-quick-btn icon" type="button" title="Skate Mode" aria-label="Skate Mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h5v8l6 2.5a2 2 0 0 1 1 1.7V17H6V4Z"/><circle cx="8" cy="19.5" r="1.5"/><circle cx="16" cy="19.5" r="1.5"/></svg></button>
       <button id="btn-mini-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
       <button id="btn-mini-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
+      <button id="btn-mini-skate-ctrl" class="ar-quick-btn" type="button" title="Switch Pad / Auto Controls [M]" aria-label="Switch between D-pad and Auto Left/Right controls" aria-pressed="false">Pad</button>
       <button id="btn-mini-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
       <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>

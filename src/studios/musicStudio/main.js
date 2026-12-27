@@ -1147,14 +1147,26 @@ function init() {
     if (!skateState.active) return;
     document.body.classList.remove('skate-ui-idle');
     clearSkateIdleTimer();
+    const isFree = Boolean(skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate());
+    const timeoutMs = isFree ? 4500 : 8000;
     skateIdleTimer = setTimeout(() => {
       if (skateState.active) {
         document.body.classList.add('skate-ui-idle');
       }
-    }, 8000);
+    }, timeoutMs);
   }
-  function onSkateUserActivity() {
+  function onSkateUserActivity(e) {
     if (!skateState.active) return;
+    const isFree = Boolean(skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate());
+    if (isFree) {
+      // During Free Skate, only pressing the screen outside buttons wakes faded menus!
+      if (e && e.type === 'pointermove') return;
+      if (e && e.target && typeof e.target.closest === 'function') {
+        if (e.target.closest('button, .alt-ctrl-btn, #free-skate-alt-controls, .ar-quick-vote, .mini-transport, .ride-exit-btn')) {
+          return;
+        }
+      }
+    }
     wakeSkateQuickMenu();
   }
 
@@ -1330,7 +1342,7 @@ function init() {
     if (!skateState.active) return;
     skateState.active = false;
     clearSkateIdleTimer();
-    document.body.classList.remove('skate-ui-idle', 'free-skate-mode', 'skate-mimicking');
+    document.body.classList.remove('skate-ui-idle', 'free-skate-mode', 'free-skate-alt-ctrl', 'skate-mimicking');
     for (const ev of RIDE_WAKE_EVENTS) {
       window.removeEventListener(ev, onSkateUserActivity);
     }
@@ -1685,6 +1697,7 @@ function init() {
   const btnArQuickStepSpeed = document.getElementById('btn-ar-quick-step-speed');
   const btnArQuickFreeSkate = document.getElementById('btn-ar-quick-free-skate');
   const btnArQuickSkateDir = document.getElementById('btn-ar-quick-skate-dir');
+  const btnArQuickSkateCtrl = document.getElementById('btn-ar-quick-skate-ctrl');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1722,6 +1735,19 @@ function init() {
   const btnMiniStepSpeed = document.getElementById('btn-mini-step-speed');
   const btnMiniFreeSkate = document.getElementById('btn-mini-free-skate');
   const btnMiniSkateDir = document.getElementById('btn-mini-skate-dir');
+  const btnMiniSkateCtrl = document.getElementById('btn-mini-skate-ctrl');
+  const btnAltLeft = document.getElementById('btn-alt-left');
+  const btnAltRight = document.getElementById('btn-alt-right');
+  const btnAltRev = document.getElementById('btn-alt-rev');
+
+  const freeSkateCtrlState = {
+    altAuto: false,
+    leftHeld: false,
+    rightHeld: false,
+    gpPrevRev: false,
+    gpPrevFree: false,
+    gpPrevPlay: false,
+  };
   const miniTransportTitle = document.getElementById('mini-transport-title');
   const miniScrubEl = document.getElementById('mini-scrub');
   const miniScrubFill = document.getElementById('mini-scrub-fill');
@@ -3406,7 +3432,9 @@ function init() {
     const isFree = Boolean(skateState.active && skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate());
     const isBack = Boolean(isFree && skateScene && skateScene.isBackwardMode && skateScene.isBackwardMode());
     const isMimic = Boolean(isFree && skateScene && skateScene.isMimicking && skateScene.isMimicking());
+    const isAlt = Boolean(isFree && freeSkateCtrlState.altAuto);
     document.body.classList.toggle('free-skate-mode', isFree);
+    document.body.classList.toggle('free-skate-alt-ctrl', isAlt);
     document.body.classList.toggle('skate-mimicking', isMimic);
     for (const btn of [btnArQuickFreeSkate, btnMiniFreeSkate]) {
       if (!btn) continue;
@@ -3422,6 +3450,124 @@ function init() {
       btn.setAttribute('aria-pressed', isBack ? 'true' : 'false');
       btn.title = isBack ? 'Switch to Forward skating [B]' : 'Switch to Backward skating [B]';
     }
+    for (const btn of [btnArQuickSkateCtrl, btnMiniSkateCtrl]) {
+      if (!btn) continue;
+      btn.classList.toggle('active', isAlt);
+      btn.textContent = isAlt ? 'Auto' : 'Pad';
+      btn.setAttribute('aria-pressed', isAlt ? 'true' : 'false');
+      btn.title = isAlt ? 'Switch to D-pad controls [M]' : 'Switch to Auto-speed Left/Right/Reverse controls [M]';
+    }
+    if (btnAltRev) {
+      btnAltRev.classList.toggle('backward', isBack);
+      btnAltRev.textContent = isBack ? 'Fwd' : 'Rev';
+      btnAltRev.setAttribute('aria-pressed', isBack ? 'true' : 'false');
+    }
+  }
+  function toggleFreeSkateCtrlMode() {
+    if (!skateState.active || !skateScene || !skateScene.isFreeSkate || !skateScene.isFreeSkate()) return;
+    freeSkateCtrlState.altAuto = !freeSkateCtrlState.altAuto;
+    freeSkateCtrlState.leftHeld = false;
+    freeSkateCtrlState.rightHeld = false;
+    resetJoystick();
+    syncFreeSkateButtons();
+    if (btnAltLeft) btnAltLeft.classList.remove('active');
+    if (btnAltRight) btnAltRight.classList.remove('active');
+  }
+  for (const btn of [btnArQuickSkateCtrl, btnMiniSkateCtrl]) {
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        toggleFreeSkateCtrlMode();
+      });
+    }
+  }
+  const bindAltHold = (btn, key) => {
+    if (!btn) return;
+    const setHeld = (val) => {
+      freeSkateCtrlState[key] = val;
+      btn.classList.toggle('active', val);
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      setHeld(true);
+    });
+    const release = (e) => {
+      e.stopPropagation();
+      setHeld(false);
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', () => setHeld(false));
+  };
+  bindAltHold(btnAltLeft, 'leftHeld');
+  bindAltHold(btnAltRight, 'rightHeld');
+  if (btnAltRev) {
+    btnAltRev.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    btnAltRev.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.currentTarget.blur();
+      if (!skateState.active || !skateScene || !skateScene.toggleBackwardMode) return;
+      if (!skateScene.isFreeSkate || !skateScene.isFreeSkate()) return;
+      skateScene.toggleBackwardMode();
+      syncFreeSkateButtons();
+    });
+  }
+
+  function applyGamepadSensitivity(raw, deadzone = 0.16, curve = 1.35) {
+    const a = Math.abs(raw);
+    if (a <= deadzone) return 0;
+    const n = (a - deadzone) / (1 - deadzone);
+    return Math.sign(raw) * Math.pow(Math.min(1, n), curve);
+  }
+  function pollSkateGamepad() {
+    if (!navigator.getGamepads) return { fwd: 0, back: 0, steer: 0, active: false };
+    const pads = navigator.getGamepads();
+    let pad = null;
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) {
+        pad = pads[i];
+        break;
+      }
+    }
+    if (!pad) return { fwd: 0, back: 0, steer: 0, active: false };
+
+    const btnPressed = (idx) => Boolean(pad.buttons && pad.buttons[idx] && (pad.buttons[idx].pressed || pad.buttons[idx].value > 0.5));
+    const dUp = btnPressed(12);
+    const dDown = btnPressed(13);
+    const dLeft = btnPressed(14);
+    const dRight = btnPressed(15);
+
+    const axX = pad.axes && pad.axes.length > 0 ? applyGamepadSensitivity(pad.axes[0], 0.16, 1.35) : 0;
+    const axY = pad.axes && pad.axes.length > 1 ? applyGamepadSensitivity(pad.axes[1], 0.16, 1.25) : 0;
+
+    // Edge-triggered controller actions
+    const revNow = btnPressed(0) || btnPressed(3) || btnPressed(5); // A / Y / RB
+    if (revNow && !freeSkateCtrlState.gpPrevRev && skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate()) {
+      skateScene.toggleBackwardMode();
+      syncFreeSkateButtons();
+    }
+    freeSkateCtrlState.gpPrevRev = revNow;
+
+    const freeNow = btnPressed(1) || btnPressed(2); // B / X
+    if (freeNow && !freeSkateCtrlState.gpPrevFree) {
+      toggleFreeSkateMode();
+    }
+    freeSkateCtrlState.gpPrevFree = freeNow;
+
+    const playNow = btnPressed(9); // Start
+    if (playNow && !freeSkateCtrlState.gpPrevPlay && btnPlay) {
+      btnPlay.click();
+    }
+    freeSkateCtrlState.gpPrevPlay = playNow;
+
+    const steer = THREE.MathUtils.clamp((dLeft ? 1 : 0) - (dRight ? 1 : 0) - axX, -1, 1);
+    const fwd = Math.max(dUp ? 1 : 0, Math.max(0, -axY));
+    const back = Math.max(dDown ? 1 : 0, Math.max(0, axY));
+    return { fwd, back, steer, active: Boolean(Math.abs(steer) > 0.01 || fwd > 0.01 || back > 0.01) };
   }
   function toggleFreeSkateMode() {
     if (!skateState.active || !skateScene || !skateScene.toggleFreeSkate) return;
@@ -3938,6 +4084,9 @@ function init() {
       } else if (skateState.active && lower === 'b') {
         e.preventDefault();
         toggleFreeSkateDirection();
+      } else if (skateState.active && lower === 'm') {
+        e.preventDefault();
+        toggleFreeSkateCtrlMode();
       } else if (
         skateState.active &&
         (lower === 'w' || lower === 'a' || lower === 's' || lower === 'd' ||
@@ -4639,6 +4788,7 @@ function init() {
     }
 
     if (skateState.active && skateScene) {
+      const gp = pollSkateGamepad();
       if (skateScene.isFreeSkate && skateScene.isFreeSkate() && skateScene.setFreeInput) {
         let kbFwd = 0;
         let kbBack = 0;
@@ -4648,16 +4798,21 @@ function init() {
         if (keysDown.has('a') || keysDown.has('arrowleft')) kbSteer += 1;
         if (keysDown.has('d') || keysDown.has('arrowright')) kbSteer -= 1;
 
-        const joyActive = vjoyState.active;
+        const altSteer = (freeSkateCtrlState.leftHeld ? 1 : 0) - (freeSkateCtrlState.rightHeld ? 1 : 0);
+        const joyActive = vjoyState.active && !freeSkateCtrlState.altAuto;
         const joyFwd = joyActive ? Math.max(0, -vjoyState.y) : 0;
         const joyBack = joyActive ? Math.max(0, vjoyState.y) : 0;
         const joySteer = joyActive ? -vjoyState.x : 0;
 
-        skateScene.setFreeInput({
-          throttle: Math.min(1, Math.max(kbFwd, joyFwd)),
-          steer: THREE.MathUtils.clamp(kbSteer + joySteer, -1, 1),
-          braking: Boolean(kbBack > 0.5 || joyBack > 0.45),
-        });
+        const throttle = freeSkateCtrlState.altAuto
+          ? 1
+          : Math.min(1, Math.max(kbFwd, joyFwd, gp.fwd));
+        const braking = freeSkateCtrlState.altAuto
+          ? false
+          : Boolean(kbBack > 0.5 || joyBack > 0.45 || gp.back > 0.45);
+        const steer = THREE.MathUtils.clamp(kbSteer + altSteer + joySteer + gp.steer, -1, 1);
+
+        skateScene.setFreeInput({ throttle, steer, braking });
       }
       const { telemetry } = getMergedTelemetry(now);
       character.update(dt, now, telemetry);
