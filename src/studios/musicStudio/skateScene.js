@@ -2894,25 +2894,25 @@ export function createSkateScene(renderer) {
   fillLight.position.set(-14, 11, -12);
   scene.add(fillLight);
 
-  const rimLightA = new THREE.PointLight('#ff2e93', 44, 48, 1.35);
-  rimLightA.position.set(-14, 6.4, -6);
+  const rimLightA = new THREE.PointLight('#ff2e93', 18, 52, 1.45);
+  rimLightA.position.set(-14, 8.8, -6);
   scene.add(rimLightA);
 
-  const rimLightB = new THREE.PointLight('#26e6ff', 44, 48, 1.35);
-  rimLightB.position.set(14, 6.4, 6);
+  const rimLightB = new THREE.PointLight('#26e6ff', 18, 52, 1.45);
+  rimLightB.position.set(14, 8.8, 6);
   scene.add(rimLightB);
 
-  const centerPoolLight = new THREE.PointLight('#ffb83a', 36, 40, 1.25);
-  centerPoolLight.position.set(0, 7.0, 0);
+  const centerPoolLight = new THREE.PointLight('#ffb83a', 14, 44, 1.4);
+  centerPoolLight.position.set(0, 9.5, 0);
   scene.add(centerPoolLight);
 
   // Subtle warm apron bounce lights so outer dasher wall & crowd always pop
-  const apronFillS = new THREE.PointLight('#ffd6ad', 24, 34, 1.3);
-  apronFillS.position.set(0, 5.2, 14.5);
+  const apronFillS = new THREE.PointLight('#ffd6ad', 14, 38, 1.4);
+  apronFillS.position.set(0, 6.4, 14.5);
   scene.add(apronFillS);
 
-  const apronFillN = new THREE.PointLight('#c7d9ff', 22, 34, 1.3);
-  apronFillN.position.set(0, 5.2, -14.5);
+  const apronFillN = new THREE.PointLight('#c7d9ff', 13, 38, 1.4);
+  apronFillN.position.set(0, 6.4, -14.5);
   scene.add(apronFillN);
 
   // Dark patterned perimeter carpet deck outside the doubled oval rink
@@ -2944,10 +2944,10 @@ export function createSkateScene(renderer) {
     map: mapleTex.albedo,
     roughnessMap: mapleTex.rough,
     color: new THREE.Color(RINK_LIGHT_THEMES[0].woodTint),
-    roughness: 0.24,
-    metalness: 0.04,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.16,
+    roughness: 0.46,
+    metalness: 0.02,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.48,
   });
   const mapleFloor = new THREE.Mesh(floorGeo, mapleMat);
   mapleFloor.receiveShadow = true;
@@ -3053,9 +3053,9 @@ export function createSkateScene(renderer) {
     map: centerMedallionTex,
     emissive: new THREE.Color('#ffda88'),
     emissiveMap: centerMedallionTex,
-    emissiveIntensity: 0.34,
-    roughness: 0.24,
-    metalness: 0.35,
+    emissiveIntensity: 0.26,
+    roughness: 0.56,
+    metalness: 0.08,
     transparent: true,
     opacity: 0.96,
     depthWrite: false,
@@ -4874,15 +4874,15 @@ export function createSkateScene(renderer) {
     });
     strobeLight.intensity = cosmicW * state.strobeFlash * 115;
 
-    // Static rim & pool lights react vividly in Cosmic mode
-    const rimBase = THREE.MathUtils.lerp(44, 52 + beatPulse * 62 + state.strobeFlash * 42, cosmicW);
+    // Static rim & pool lights react vividly in Cosmic mode without blowing out floor highlights
+    const rimBase = THREE.MathUtils.lerp(18, 28 + beatPulse * 30 + state.strobeFlash * 20, cosmicW);
     const rimPulse = cosmicW > 0.1 ? 0.65 + 0.35 * Math.sin(now * (playing ? 6.4 : 1.2)) : 1.0;
     rimLightA.intensity = rimBase * rimPulse;
     rimLightB.intensity = rimBase * (1.5 - rimPulse * 0.5);
 
     ledStripMat.emissiveIntensity = (playing ? 1.35 + beatPulse * 1.9 + sub * 0.8 : 0.75) + cosmicW * (playing ? 1.6 + state.strobeFlash * 1.8 : 1.1);
     railGlowMat.emissiveIntensity = (playing ? 1.15 + beatPulse * 1.5 + rms * 0.7 : 0.62) + cosmicW * (playing ? 1.4 + beatPulse * 1.2 : 0.95);
-    centerPoolLight.intensity = (playing ? 34 + beatPulse * 18 : 26) * (1 - cosmicW * 0.58) + cosmicW * (playing ? 28 + beatPulse * 36 : 16);
+    centerPoolLight.intensity = (playing ? 15 + beatPulse * 8 : 11) * (1 - cosmicW * 0.55) + cosmicW * (playing ? 14 + beatPulse * 18 : 8);
 
     // Also boost wheel rim emissives smoothly in Cosmic mode
     for (const sk of crewSkaters) {
@@ -4897,8 +4897,8 @@ export function createSkateScene(renderer) {
     }
 
     // Center HV Music logo subtly glows under blacklight/Cosmic beams so it stays crisp & iconic
-    centerMedallionMat.emissiveIntensity = THREE.MathUtils.lerp(0.26, 0.78 + beatPulse * 0.32, cosmicW) + (playing ? beatPulse * 0.14 : 0);
-    centerMedallionGlowMat.emissiveIntensity = (playing ? 1.25 + beatPulse * 1.65 : 0.75) + cosmicW * 1.2;
+    centerMedallionMat.emissiveIntensity = THREE.MathUtils.lerp(0.22, 0.58 + beatPulse * 0.24, cosmicW) + (playing ? beatPulse * 0.10 : 0);
+    centerMedallionGlowMat.emissiveIntensity = (playing ? 0.95 + beatPulse * 0.95 : 0.58) + cosmicW * 0.85;
 
     if (now - state.lastDjUpdate > 0.042) {
       state.lastDjUpdate = now;
