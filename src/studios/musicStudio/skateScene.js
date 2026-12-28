@@ -1241,89 +1241,90 @@ function applyPoseToNpc(npc, p) {
 // =============================================================================
 // =============================================================================
 // SINGLE FIGURE-8 CROSSOVER / CROSS-SLIDE (Left-over-Right OR Right-over-Left)
-// One clean, smooth, unmistakable cross at a time — NOT a torso twist:
-//   - Pelvis & shoulders stay square forward (minimal yaw/twist!)
-//   - Crossing skate sweeps wide -> crosses FULLY in front past midline -> uncrosses wide
-//   - `u` in [0..1] drives the full single cross arc; `crossLeft` picks which foot leads
+// Thorough, silky figure-8 motion with all 8 wheels gliding flat on the floor:
+//   - Pelvis & shoulders stay square forward (no torso twist!)
+//   - Exact ankle counter-roll cancels hipZ + pelvisRotZ so sides never lift off
+//   - Tiny optional edge lift only when actually carving through a turn
 // =============================================================================
-function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = false) {
+function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = false, turnAmt = 0) {
   if (u <= 0.005 || u >= 0.995) return 0;
   const L = THREE.MathUtils.lerp;
 
-  // Envelope: fades cleanly in and out at ends of the move
+  // Continuous raised-cosine bell for smooth entry -> deep cross apex -> smooth exit
   const env = smoothstep(0.0, 0.14, u) * (1 - smoothstep(0.86, 1.0, u));
-
-  // Two-phase figure-8 curve:
-  //   openWide: peaks gently at entry (~0.18) and exit (~0.82) as skates carve outward
-  //   crossPeak: holds smoothly at apex (~0.42-0.60) where leading skate crosses past midline
-  const openIn = Math.sin(THREE.MathUtils.clamp(u / 0.30, 0, 1) * Math.PI);
-  const openOut = Math.sin(THREE.MathUtils.clamp((u - 0.70) / 0.30, 0, 1) * Math.PI);
-  const wide = Math.max(openIn * 0.75, openOut * 0.65);
-  const cross = smoothstep(0.18, 0.44, u) * (1 - smoothstep(0.58, 0.84, u));
+  const cross = 0.5 - 0.5 * Math.cos(u * Math.PI * 2); // 0 -> 1 (at u=0.5) -> 0
+  const open = Math.max(0, Math.sin(u * Math.PI) * (1 - cross * 1.25)); // wide lobe in & out
 
   // Sign: +1 when Left crosses in front of Right, -1 when Right crosses in front of Left
   const lead = crossLeft ? 'l' : 'r';
   const trail = crossLeft ? 'r' : 'l';
   const sLead = crossLeft ? 1 : -1;
 
-  // Deep grounded opposite-side crossover (NO kick!):
-  //   - Minimal front/back hipX stagger purely for boot clearance
-  //   - Symmetric deep hipZ crosses skates into almost opposite positions
-  //   - Heavy knee-bend drop (returned below) keeps BOTH skates flat on the floor
-  const leadHipX = -0.02 * wide - 0.14 * cross;
-  const leadHipZ = sLead * (0.22 * wide - 0.52 * cross);
-  const leadHipY = sLead * (0.06 * wide - 0.06 * cross);
-  const leadKneeX = 0.04 * wide + 0.08 * cross;
-  const leadFootX = -(leadHipX + leadKneeX) * 0.85;
-  const leadFootZ = -sLead * 0.06 * cross;
+  // Symmetric figure-8 lateral path: wide outward -> deep opposite-side cross -> wide outward
+  // Equal |hipZ| on both legs keeps both skates at the exact same floor height
+  const targetPelvisZ = sLead * 0.022 * cross;
+  const leadHipZ = sLead * (0.20 * open - 0.46 * cross);
+  const trailHipZ = -sLead * (0.20 * open - 0.46 * cross);
 
-  const trailHipX = -0.02 * wide + 0.08 * cross;
-  const trailHipZ = -sLead * (0.22 * wide - 0.44 * cross);
-  const trailHipY = -sLead * (0.06 * wide - 0.04 * cross);
-  const trailKneeX = 0.04 * wide + 0.06 * cross;
-  const trailFootX = -(trailHipX + trailKneeX) * 0.85;
-  const trailFootZ = sLead * 0.06 * cross;
+  // Subtle front/back stagger purely for boot clearance (NO kick!)
+  const leadHipX = -0.02 * open - 0.12 * cross;
+  const trailHipX = -0.02 * open + 0.09 * cross;
+  const leadHipY = sLead * (0.06 * open - 0.07 * cross);
+  const trailHipY = -sLead * (0.06 * open - 0.05 * cross);
 
-  const w = Math.min(1, Math.max(cross, wide * 0.85)) * env;
+  // Gentle symmetric knee bend + exact floor-flat ankle pitch & roll
+  const turnLift = THREE.MathUtils.clamp((turnAmt - 0.30) / 0.55, 0, 1);
+  const leadKneeX = 0.04 * open + 0.09 * cross + 0.08 * turnLift * cross;
+  const trailKneeX = 0.04 * open + 0.07 * cross;
+  const leadFootX = -(leadHipX + leadKneeX) * 0.88;
+  const trailFootX = -(trailHipX + trailKneeX) * 0.88;
+
+  // Exact counter-roll cancels hipZ + pelvisRotZ so all 8 wheels stay FLAT on the maple floor
+  // (Releases slightly only on the crossing side during an actual turn carve)
+  const rollCancelLead = 0.94 - 0.16 * turnLift;
+  const leadFootZ = -(leadHipZ + targetPelvisZ) * rollCancelLead;
+  const trailFootZ = -(trailHipZ + targetPelvisZ) * 0.94;
+
+  const w = Math.min(1, Math.max(cross, open * 0.9)) * env;
 
   p[lead + 'HipX'] = L(p[lead + 'HipX'], leadHipX, w * 0.94);
   p[lead + 'HipZ'] = L(p[lead + 'HipZ'], leadHipZ, w * 0.96);
-  p[lead + 'HipY'] = L(p[lead + 'HipY'], leadHipY, w * 0.82);
+  p[lead + 'HipY'] = L(p[lead + 'HipY'], leadHipY, w * 0.84);
   p[lead + 'KneeX'] = L(p[lead + 'KneeX'], leadKneeX, w * 0.90);
   p[lead + 'FootX'] = L(p[lead + 'FootX'], leadFootX, w * 0.92);
-  p[lead + 'FootZ'] = L(p[lead + 'FootZ'], leadFootZ, w * 0.80);
+  p[lead + 'FootZ'] = L(p[lead + 'FootZ'], leadFootZ, w * 0.94);
 
   p[trail + 'HipX'] = L(p[trail + 'HipX'], trailHipX, w * 0.94);
   p[trail + 'HipZ'] = L(p[trail + 'HipZ'], trailHipZ, w * 0.96);
-  p[trail + 'HipY'] = L(p[trail + 'HipY'], trailHipY, w * 0.82);
+  p[trail + 'HipY'] = L(p[trail + 'HipY'], trailHipY, w * 0.84);
   p[trail + 'KneeX'] = L(p[trail + 'KneeX'], trailKneeX, w * 0.90);
   p[trail + 'FootX'] = L(p[trail + 'FootX'], trailFootX, w * 0.92);
-  p[trail + 'FootZ'] = L(p[trail + 'FootZ'], trailFootZ, w * 0.80);
+  p[trail + 'FootZ'] = L(p[trail + 'FootZ'], trailFootZ, w * 0.94);
 
   // Keep pelvis & torso SQUARE facing forward (no twisting!)
-  p.pelvisRotY = L(p.pelvisRotY, -sLead * 0.05 * cross, w * 0.85);
-  p.pelvisRotZ = L(p.pelvisRotZ, sLead * 0.032 * cross, w * 0.78);
-  const leanTarget = isBackward ? 0.045 + 0.02 * cross : 0.105 + 0.025 * cross;
+  p.pelvisRotY = L(p.pelvisRotY, -sLead * 0.04 * cross, w * 0.85);
+  p.pelvisRotZ = L(p.pelvisRotZ, targetPelvisZ, w * 0.82);
+  const leanTarget = isBackward ? 0.045 + 0.02 * cross : 0.10 + 0.025 * cross;
   p.spineRotX = L(p.spineRotX, leanTarget, w * 0.80);
-  p.spineRotY = L(p.spineRotY, sLead * 0.055 * cross, w * 0.82);
-  p.spineRotZ = L(p.spineRotZ, -sLead * 0.032 * cross, w * 0.78);
+  p.spineRotY = L(p.spineRotY, sLead * 0.045 * cross, w * 0.82);
+  p.spineRotZ = L(p.spineRotZ, -sLead * 0.024 * cross, w * 0.78);
 
   // Calm stabilizing arms (normal) or subtle relaxed groove carriage (music)
   if (grooveW > 0.05) {
-    p.lShZ = L(p.lShZ, 0.44 + 0.18 * cross, w * 0.55 * grooveW);
-    p.rShZ = L(p.rShZ, -0.44 - 0.18 * cross, w * 0.55 * grooveW);
-    p.headRotZ = L(p.headRotZ, sLead * 0.04 * cross, w * 0.5 * grooveW);
+    p.lShZ = L(p.lShZ, 0.44 + 0.16 * cross, w * 0.55 * grooveW);
+    p.rShZ = L(p.rShZ, -0.44 - 0.16 * cross, w * 0.55 * grooveW);
+    p.headRotZ = L(p.headRotZ, sLead * 0.035 * cross, w * 0.5 * grooveW);
   } else {
     p.lShX = L(p.lShX, -0.06, w * 0.65);
     p.rShX = L(p.rShX, -0.06, w * 0.65);
-    p.lShZ = L(p.lShZ, 0.66 + 0.16 * cross, w * 0.68);
-    p.rShZ = L(p.rShZ, -0.66 - 0.16 * cross, w * 0.68);
+    p.lShZ = L(p.lShZ, 0.64 + 0.16 * cross, w * 0.68);
+    p.rShZ = L(p.rShZ, -0.64 - 0.16 * cross, w * 0.68);
     p.lElX = L(p.lElX, -0.26, w * 0.65);
     p.rElX = L(p.rElX, -0.26, w * 0.65);
   }
 
-  // Deep symmetric knee bend compensates for the opposite-side cross while keeping BOTH skates smooth on the ground
-  return (0.068 * cross + 0.015 * wide) * env;
+  // Smooth symmetric knee-bend drop matches cos(0.46) floor reach so both skates stay glued down
+  return (0.072 * cross + 0.016 * open) * env;
 }
 
 const formationScratch = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
@@ -1884,9 +1885,10 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
 
     // 1: Single smooth Left-over-Right figure-8 cross (beats 2-6) before Misstep Stutter.
     if (routineIdx === 1) {
+      const crewTurn = THREE.MathUtils.clamp((sk.curvature - 0.015) / 0.075, 0, 1);
       if (fwdW > 0.25 && rb >= 2.0 && rb <= 6.2) {
         const u = (rb - 2.0) / 4.2;
-        drop += applySingleCrossMove(p, u, true, 0.85);
+        drop += applySingleCrossMove(p, u, true, 0.85, false, crewTurn);
       }
       const e = smoothstep(7.5, 9, rb) * (1 - smoothstep(13.5, 15, rb)) * fwdW;
       if (e > 0.01) {
@@ -1946,21 +1948,22 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
     }
 
     // 0: Single smooth Left-over-Right figure-8 cross (beats 11.8-15.8) near end of Routine 0.
+    const crewTurnAmt = THREE.MathUtils.clamp((sk.curvature - 0.015) / 0.075, 0, 1);
     if (routineIdx === 0 && fwdW > 0.25 && rb >= 11.8 && rb <= 15.8) {
       const u = (rb - 11.8) / 4.0;
-      drop += applySingleCrossMove(p, u, true, 0.80);
+      drop += applySingleCrossMove(p, u, true, 0.80, false, crewTurnAmt);
     }
 
     // 5: Single smooth Right-over-Left figure-8 cross (beats 1.0-5.0) before Soul Train clap line.
     if (routineIdx === 5 && fwdW > 0.25 && rb >= 1.0 && rb <= 5.0) {
       const u = (rb - 1.0) / 4.0;
-      drop += applySingleCrossMove(p, u, false, 0.80);
+      drop += applySingleCrossMove(p, u, false, 0.80, false, crewTurnAmt);
     }
 
     // 7: Single smooth Right-over-Left figure-8 cross (beats 1.5-5.5) opening the finale.
     if (routineIdx === 7 && fwdW > 0.25 && rb >= 1.5 && rb <= 5.5) {
       const u = (rb - 1.5) / 4.0;
-      drop += applySingleCrossMove(p, u, false, 0.85);
+      drop += applySingleCrossMove(p, u, false, 0.85, false, crewTurnAmt);
     }
 
     // 2 & 6: TURNAROUND FINISH while skating backward: leg sweep with a back lean,
@@ -2213,7 +2216,7 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
       if (posInCycle >= 2.0 && posInCycle <= 2.0 + crossDur) {
         const u = (posInCycle - 2.0) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
-        drop += applySingleCrossMove(p, u, crossLeft, 0.88, backW > 0.5);
+        drop += applySingleCrossMove(p, u, crossLeft, 0.88, backW > 0.5, turnAbs);
       }
     }
   } else {
@@ -2280,7 +2283,7 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
       if (posInCycle >= 1.4 && posInCycle <= 1.4 + crossDur) {
         const u = (posInCycle - 1.4) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
-        drop += applySingleCrossMove(p, u, crossLeft, 0.0, backW > 0.5);
+        drop += applySingleCrossMove(p, u, crossLeft, 0.0, backW > 0.5, turnAbs);
       }
     }
   }
