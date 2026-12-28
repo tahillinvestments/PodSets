@@ -4840,12 +4840,22 @@ function init() {
         const joyBack = joyActive ? Math.max(0, vjoyState.y) : 0;
         const joySteer = joyActive ? -vjoyState.x : 0;
 
+        const isFpvBack = Boolean(
+          skateScene.isFreeFpv && skateScene.isFreeFpv() &&
+          skateScene.isBackwardMode && skateScene.isBackwardMode()
+        );
+        const fwdInput = Math.min(1, Math.max(kbFwd, joyFwd, gp.fwd));
+        const backInput = Math.min(1, Math.max(kbBack, joyBack, gp.back));
         const throttle = freeSkateCtrlState.altAuto
           ? 1
-          : Math.min(1, Math.max(kbFwd, joyFwd, gp.fwd));
+          : isFpvBack
+            ? backInput
+            : fwdInput;
         const braking = freeSkateCtrlState.altAuto
           ? false
-          : Boolean(kbBack > 0.5 || joyBack > 0.45 || gp.back > 0.45);
+          : isFpvBack
+            ? Boolean(kbFwd > 0.5 || joyFwd > 0.45 || gp.fwd > 0.45)
+            : Boolean(kbBack > 0.5 || joyBack > 0.45 || gp.back > 0.45);
         const steer = THREE.MathUtils.clamp(kbSteer + altSteer + joySteer + gp.steer, -1, 1);
 
         skateScene.setFreeInput({ throttle, steer, braking });

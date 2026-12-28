@@ -4959,7 +4959,7 @@ export function createSkateScene(renderer) {
           camera.updateProjectionMatrix();
         }
         // Visceral carving bank into turns when viewed from the skater's eyes
-        camera.rotation.z += -userSkater.leanAngle * 0.22 * Math.cos(userSkater.spinYaw);
+        camera.rotation.z += -userSkater.leanAngle * 0.22;
         return;
       }
 
