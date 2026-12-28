@@ -1266,19 +1266,19 @@ function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = 
   const trail = crossLeft ? 'r' : 'l';
   const sLead = crossLeft ? 1 : -1;
 
-  // Leading skate: swings wide outward, then crosses cleanly IN FRONT & PAST the midline
-  const leadHipX = -0.06 * wide - 0.44 * cross;
-  const leadHipZ = sLead * (0.24 * wide - 0.36 * cross);
-  const leadHipY = sLead * (0.07 * wide - 0.08 * cross);   // gentle edge steer, no spin/twist
-  const leadKneeX = 0.06 * wide + 0.24 * cross;
-  const leadFootZ = -sLead * 0.09 * cross;
+  // Leading skate: swings wide outward, then crosses DEEPLY in front onto the other side
+  const leadHipX = -0.06 * wide - 0.50 * cross;
+  const leadHipZ = sLead * (0.26 * wide - 0.48 * cross);
+  const leadHipY = sLead * (0.07 * wide - 0.09 * cross);   // gentle edge steer, no spin/twist
+  const leadKneeX = 0.06 * wide + 0.28 * cross;
+  const leadFootZ = -sLead * 0.11 * cross;
 
-  // Trailing/stance skate: stays behind and tucks slightly inward behind the crossing leg
-  const trailHipX = -0.02 * wide + 0.18 * cross;
-  const trailHipZ = -sLead * (0.22 * wide - 0.14 * cross);
-  const trailHipY = -sLead * (0.06 * wide - 0.04 * cross);
-  const trailKneeX = 0.05 * wide + 0.10 * cross;
-  const trailFootZ = sLead * 0.07 * cross;
+  // Trailing/stance skate: sits back and tucks clearly behind on the opposite side
+  const trailHipX = -0.02 * wide + 0.22 * cross;
+  const trailHipZ = -sLead * (0.24 * wide - 0.22 * cross);
+  const trailHipY = -sLead * (0.06 * wide - 0.05 * cross);
+  const trailKneeX = 0.05 * wide + 0.12 * cross;
+  const trailFootZ = sLead * 0.09 * cross;
 
   const w = Math.min(1, Math.max(cross, wide * 0.85)) * env;
 
@@ -1319,7 +1319,7 @@ function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = 
   }
 
   // Slight athletic knee dip through the cross so both skates glide cleanly on the maple floor
-  return (0.028 * cross + 0.012 * wide) * env;
+  return (0.036 * cross + 0.012 * wide) * env;
 }
 
 const formationScratch = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
@@ -2199,15 +2199,15 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rHaX = -waveWrist * 0.18 * energy * upperGroove;
     p.rHaZ = waveArm * 0.10 * upperGroove;
 
-    // Single smooth figure-8 crossover infused once every ~16 beats while rolling forward
+    // Single smooth figure-8 crossover infused once every ~10 beats while rolling forward
     // OR backward with music on (alternates Left-over-Right / Right-over-Left each occurrence).
     if (legActive > 0.30 && pivotMid < 0.35 && turnAbs < 0.72 && !braking) {
       const totalB = beatPhase / (Math.PI * 2);
-      const cycleIdx = Math.floor(totalB / 16);
-      const posInCycle = ((totalB % 16) + 16) % 16;
-      const crossDur = 4.2; // ~2.1s at 120 BPM for one clean, unhurried cross
-      if (posInCycle >= 4.0 && posInCycle <= 4.0 + crossDur) {
-        const u = (posInCycle - 4.0) / crossDur;
+      const cycleIdx = Math.floor(totalB / 10);
+      const posInCycle = ((totalB % 10) + 10) % 10;
+      const crossDur = 4.0; // ~2.0s at 120 BPM for one clean, deep cross
+      if (posInCycle >= 2.0 && posInCycle <= 2.0 + crossDur) {
+        const u = (posInCycle - 2.0) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
         drop += applySingleCrossMove(p, u, crossLeft, 0.88, backW > 0.5);
       }
@@ -2267,14 +2267,14 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rElX = (-0.48 - pushL * 0.18 - throttle * 0.14) * skateActive + balanceFlare * 0.18;
     p.rElY = (0.10 + balanceFlare * 0.25) * skateActive;
 
-    // Single smooth figure-8 crossover infused once every ~10s during forward OR backward cruising
+    // Single smooth figure-8 crossover infused once every ~6.5s during forward OR backward cruising
     // (alternates Left-over-Right / Right-over-Left each occurrence).
     if (skateActive > 0.35 && pivotMid < 0.35 && turnAbs < 0.72 && !braking) {
-      const cycleIdx = Math.floor(now / 10);
-      const posInCycle = ((now % 10) + 10) % 10;
-      const crossDur = 2.4; // one full, silky cross -> apex -> uncross glide
-      if (posInCycle >= 2.2 && posInCycle <= 2.2 + crossDur) {
-        const u = (posInCycle - 2.2) / crossDur;
+      const cycleIdx = Math.floor(now / 6.5);
+      const posInCycle = ((now % 6.5) + 6.5) % 6.5;
+      const crossDur = 2.3; // one full, silky cross -> deep apex -> uncross glide
+      if (posInCycle >= 1.4 && posInCycle <= 1.4 + crossDur) {
+        const u = (posInCycle - 1.4) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
         drop += applySingleCrossMove(p, u, crossLeft, 0.0, backW > 0.5);
       }
