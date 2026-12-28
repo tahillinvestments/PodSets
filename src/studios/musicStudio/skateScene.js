@@ -1445,37 +1445,39 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       p.rElY = 0.16;
       p.rHaX = -step * 0.08;
     } else if (routineIdx === 2) {
-      // Routine 2: Synchronized 180° Pivot -> Backward Cruise -> 180° Pivot Forward
+      // Routine 2: Synchronized Slow Stylish 180° Pivot -> Backward Cruise -> 180° Pivot Forward
       const pump = Math.sin(halfPhase);
-      const backActive = Math.sin(sk.spinYaw * 0.5);
-      drop = 0.036 + Math.abs(pump) * 0.032 + beatPulse * 0.014;
+      const backActive = Math.abs(Math.sin(sk.spinYaw * 0.5));
+      const pivotMid = Math.abs(Math.sin(sk.spinYaw));
+      const pivotDir = sk.pivotDir || 1;
+      drop = 0.036 + Math.abs(pump) * 0.032 + beatPulse * 0.014 + pivotMid * 0.048;
 
-      p.pelvisRotY = pump * 0.20;
-      p.pelvisRotZ = -pump * 0.04;
-      p.spineRotX = 0.06 + downbeatBounce * 0.04;
-      p.spineRotY = -pump * 0.14 - backActive * 0.34;
-      p.spineRotZ = pump * 0.05;
+      p.pelvisRotY = pump * 0.20 + pivotDir * 0.14 * pivotMid;
+      p.pelvisRotZ = -pump * 0.04 - pivotDir * 0.05 * pivotMid;
+      p.spineRotX = 0.06 + downbeatBounce * 0.04 + pivotMid * 0.06;
+      p.spineRotY = -pump * 0.14 - backActive * 0.34 * pivotDir + pivotDir * 0.30 * pivotMid;
+      p.spineRotZ = pump * 0.05 + pivotDir * 0.09 * pivotMid;
       p.headRotX = -0.02 + beatSin * 0.07;
-      p.headRotY = -backActive * 0.62 + pump * 0.08;
+      p.headRotY = -backActive * 0.62 * pivotDir + pivotDir * 0.24 * pivotMid + pump * 0.08;
 
-      p.lHipZ = 0.09 + Math.max(0, pump) * 0.22;
-      p.lHipY = -pump * 0.24;
-      p.lHipX = -0.08 - Math.max(0, pump) * 0.12;
-      p.lKneeX = 0.16 + Math.abs(pump) * 0.16;
+      p.lHipZ = 0.09 + Math.max(0, pump) * 0.22 + 0.14 * pivotMid;
+      p.lHipY = -pump * 0.24 + 0.36 * pivotMid;
+      p.lHipX = -0.08 - Math.max(0, pump) * 0.12 - 0.06 * pivotMid;
+      p.lKneeX = 0.16 + Math.abs(pump) * 0.16 + 0.22 * pivotMid;
 
-      p.rHipZ = -0.09 - Math.max(0, -pump) * 0.22;
-      p.rHipY = pump * 0.24;
-      p.rHipX = -0.08 - Math.max(0, -pump) * 0.12;
-      p.rKneeX = 0.16 + Math.abs(pump) * 0.16;
+      p.rHipZ = -0.09 - Math.max(0, -pump) * 0.22 - 0.14 * pivotMid;
+      p.rHipY = pump * 0.24 - 0.36 * pivotMid;
+      p.rHipX = -0.08 - Math.max(0, -pump) * 0.12 - 0.06 * pivotMid;
+      p.rKneeX = 0.16 + Math.abs(pump) * 0.16 + 0.22 * pivotMid;
 
-      p.lShX = -0.22 + beatSin * 0.18;
-      p.lShZ = 0.34 + Math.abs(pump) * 0.14;
-      p.lElX = -0.68 - downbeatBounce * 0.28;
+      p.lShX = -0.22 + beatSin * 0.18 - (pivotDir > 0 ? 0.32 : 0.08) * pivotMid;
+      p.lShZ = 0.34 + Math.abs(pump) * 0.14 + 0.42 * pivotMid;
+      p.lElX = -0.68 - downbeatBounce * 0.28 + 0.18 * pivotMid;
       p.lElY = -0.18;
 
-      p.rShX = -0.22 - beatSin * 0.18;
-      p.rShZ = -0.34 - Math.abs(pump) * 0.14;
-      p.rElX = -0.68 - downbeatBounce * 0.28;
+      p.rShX = -0.22 - beatSin * 0.18 - (pivotDir < 0 ? 0.32 : 0.08) * pivotMid;
+      p.rShZ = -0.34 - Math.abs(pump) * 0.14 - 0.42 * pivotMid;
+      p.rElX = -0.68 - downbeatBounce * 0.28 + 0.18 * pivotMid;
       p.rElY = 0.18;
     } else if (routineIdx === 3) {
       // Routine 3: Low Dip & Synced Arm Wave
@@ -1592,37 +1594,39 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       p.rElY = 0.20;
       p.rHaX = -drift * 0.08;
     } else if (routineIdx === 6) {
-      // Routine 6: Backward Showcase Pivot -> Reverse Wave -> 180° Pivot Forward
+      // Routine 6: Backward Showcase Slow Stylish Pivot -> Reverse Wave -> 180° Pivot Forward
       const pump = Math.sin(halfPhase);
-      const backActive = Math.sin(sk.spinYaw * 0.5);
+      const backActive = Math.abs(Math.sin(sk.spinYaw * 0.5));
+      const pivotMid = Math.abs(Math.sin(sk.spinYaw));
+      const pivotDir = sk.pivotDir || 1;
       const wave = Math.sin(phase * 0.5 + 0.6);
-      drop = 0.040 + Math.abs(pump) * 0.036 + beatPulse * 0.014;
+      drop = 0.040 + Math.abs(pump) * 0.036 + beatPulse * 0.014 + pivotMid * 0.052;
 
-      p.pelvisRotY = pump * 0.22;
-      p.pelvisRotZ = -pump * 0.045;
-      p.spineRotX = 0.08 + downbeatBounce * 0.045;
-      p.spineRotY = -pump * 0.16 - backActive * 0.38;
-      p.spineRotZ = pump * 0.055;
+      p.pelvisRotY = pump * 0.22 + pivotDir * 0.15 * pivotMid;
+      p.pelvisRotZ = -pump * 0.045 - pivotDir * 0.055 * pivotMid;
+      p.spineRotX = 0.08 + downbeatBounce * 0.045 + pivotMid * 0.065;
+      p.spineRotY = -pump * 0.16 - backActive * 0.38 * pivotDir + pivotDir * 0.32 * pivotMid;
+      p.spineRotZ = pump * 0.055 + pivotDir * 0.10 * pivotMid;
       p.headRotX = -0.04 + beatSin * 0.075;
-      p.headRotY = -backActive * 0.66 + pump * 0.10;
+      p.headRotY = -backActive * 0.66 * pivotDir + pivotDir * 0.26 * pivotMid + pump * 0.10;
 
-      p.lHipZ = 0.10 + Math.max(0, pump) * 0.24;
-      p.lHipY = -pump * 0.26;
-      p.lHipX = -0.10 - Math.max(0, pump) * 0.12;
-      p.lKneeX = 0.18 + Math.abs(pump) * 0.16;
+      p.lHipZ = 0.10 + Math.max(0, pump) * 0.24 + 0.15 * pivotMid;
+      p.lHipY = -pump * 0.26 + 0.38 * pivotMid;
+      p.lHipX = -0.10 - Math.max(0, pump) * 0.12 - 0.06 * pivotMid;
+      p.lKneeX = 0.18 + Math.abs(pump) * 0.16 + 0.24 * pivotMid;
 
-      p.rHipZ = -0.10 - Math.max(0, -pump) * 0.24;
-      p.rHipY = pump * 0.26;
-      p.rHipX = -0.10 - Math.max(0, -pump) * 0.12;
-      p.rKneeX = 0.18 + Math.abs(pump) * 0.16;
+      p.rHipZ = -0.10 - Math.max(0, -pump) * 0.24 - 0.15 * pivotMid;
+      p.rHipY = pump * 0.26 - 0.38 * pivotMid;
+      p.rHipX = -0.10 - Math.max(0, -pump) * 0.12 - 0.06 * pivotMid;
+      p.rKneeX = 0.18 + Math.abs(pump) * 0.16 + 0.24 * pivotMid;
 
-      p.lShX = -0.46 + wave * 0.32;
-      p.lShZ = 0.38 + Math.max(0, pump) * 0.18;
-      p.lElX = -0.84 - downbeatBounce * 0.26;
+      p.lShX = -0.46 + wave * 0.32 - (pivotDir > 0 ? 0.34 : 0.08) * pivotMid;
+      p.lShZ = 0.38 + Math.max(0, pump) * 0.18 + 0.44 * pivotMid;
+      p.lElX = -0.84 - downbeatBounce * 0.26 + 0.22 * pivotMid;
       p.lElY = -0.22;
 
-      p.rShX = -0.46 - wave * 0.32;
-      p.rShZ = -0.38 - Math.max(0, -pump) * 0.18;
+      p.rShX = -0.46 - wave * 0.32 - (pivotDir < 0 ? 0.34 : 0.08) * pivotMid;
+      p.rShZ = -0.38 - Math.max(0, -pump) * 0.18 - 0.44 * pivotMid;
       p.rElX = -0.84 - downbeatBounce * 0.26;
       p.rElY = 0.22;
     } else {
@@ -2092,8 +2096,10 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
   const maxSpd = Math.max(1.0, sk.maxSpeed || 5.8);
   const speedRatio = THREE.MathUtils.clamp(speed / maxSpd, 0, 1.25);
   const skateActive = THREE.MathUtils.clamp(speed / 0.55, 0, 1);
-  const backW = smoothstep(0.35, 2.75, sk.spinYaw);       // 0 = forward, 1 = backward
-  const pivotMid = Math.sin(THREE.MathUtils.clamp(sk.spinYaw / Math.PI, 0, 1) * Math.PI); // peaks at 90° mid-transition
+  const backAmount = (1 - Math.cos(sk.spinYaw)) * 0.5;     // 0 = forward, 1 = backward for ANY signed spinYaw
+  const backW = smoothstep(0.08, 0.92, backAmount);        // 0 = forward, 1 = backward
+  const pivotMid = Math.abs(Math.sin(sk.spinYaw));         // peaks at 1.0 at ±90° mid-transition
+  const pivotDir = sk.pivotDir || 1;                       // +1 = left/CCW pivot, -1 = right/CW pivot
   const turn = THREE.MathUtils.clamp(sk.turnRate || 0, -2.8, 2.8);
   const turnAbs = Math.min(1, Math.abs(turn) / 1.45);
   const turnDir = Math.sign(turn); // +1 = turning left (CCW), -1 = turning right (CW)
@@ -2289,17 +2295,31 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     }
   }
 
-  // Smooth open-hip Mohawk / heel-to-toe transition accent while rotating between forward & backward
-  if (pivotMid > 0.03) {
-    drop = Math.max(drop, 0.052 * pivotMid);
-    p.lHipY += 0.28 * pivotMid;
-    p.rHipY -= 0.28 * pivotMid;
-    p.lHipZ += 0.10 * pivotMid;
-    p.rHipZ -= 0.10 * pivotMid;
-    p.lShZ += 0.26 * pivotMid;
-    p.rShZ -= 0.26 * pivotMid;
-    p.lElX = L(p.lElX, -0.50, pivotMid * 0.45);
-    p.rElX = L(p.rElX, -0.50, pivotMid * 0.45);
+  // Stylish open-hip Mohawk / heel-to-toe flare with torso lead, head spot & sweeping arms
+  if (pivotMid > 0.02) {
+    const pSmooth = pivotMid * pivotMid * (3 - 2 * pivotMid);
+    const leadIsLeft = pivotDir > 0;
+    drop = Math.max(drop, 0.088 * pSmooth);
+    p.pelvisRotY += pivotDir * 0.16 * pSmooth;
+    p.pelvisRotZ -= pivotDir * 0.055 * pSmooth;
+    p.spineRotX += 0.06 * pSmooth;
+    p.spineRotY += pivotDir * 0.34 * pSmooth;
+    p.spineRotZ += pivotDir * 0.10 * pSmooth;
+    p.headRotY += pivotDir * 0.28 * pSmooth;
+    p.lHipY += 0.42 * pSmooth;
+    p.rHipY -= 0.42 * pSmooth;
+    p.lHipZ += 0.16 * pSmooth;
+    p.rHipZ -= 0.16 * pSmooth;
+    p.lKneeX = L(p.lKneeX, 0.28, pSmooth * 0.55);
+    p.rKneeX = L(p.rKneeX, 0.28, pSmooth * 0.55);
+    p.lShZ = L(p.lShZ, leadIsLeft ? 0.78 : 0.54, pSmooth * 0.72);
+    p.rShZ = L(p.rShZ, leadIsLeft ? -0.54 : -0.78, pSmooth * 0.72);
+    p.lShX = L(p.lShX, leadIsLeft ? -0.52 : -0.22, pSmooth * 0.58);
+    p.rShX = L(p.rShX, leadIsLeft ? -0.22 : -0.52, pSmooth * 0.58);
+    p.lElX = L(p.lElX, -0.34, pSmooth * 0.55);
+    p.rElX = L(p.rElX, -0.34, pSmooth * 0.55);
+    p.lHaX = L(p.lHaX, 0.10 * pivotDir, pSmooth * 0.5);
+    p.rHaX = L(p.rHaX, -0.10 * pivotDir, pSmooth * 0.5);
   }
 
   // Dynamic turning crossovers (forward over-under) & backward C-cut sculls
@@ -2780,14 +2800,38 @@ export function createSkateScene(renderer) {
     return setFreeSkate(!state.freeSkate);
   }
 
+  function triggerFreePivot(toBackward) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const cur = userSkater.spinYaw || 0;
+    const targetMod = toBackward ? Math.PI : 0;
+    // Choose a clean ±180° path in the randomized direction
+    let delta = Math.atan2(Math.sin(targetMod - cur), Math.cos(targetMod - cur));
+    if (Math.abs(delta) < 0.08) return;
+    if (Math.abs(Math.abs(delta) - Math.PI) < 0.2) {
+      delta = dir * Math.PI;
+    } else {
+      delta = dir * Math.abs(delta);
+    }
+    userSkater.pivotDir = dir;
+    userSkater.freePivotFrom = cur;
+    userSkater.freePivotTo = cur + delta;
+    userSkater.freePivotT = 0;
+    userSkater.freePivotDur = 1.08;
+  }
+
   function setBackwardMode(enabled) {
-    state.backwardMode = Boolean(enabled);
+    const next = Boolean(enabled);
+    if (next !== state.backwardMode) {
+      state.backwardMode = next;
+      triggerFreePivot(next);
+    }
     return state.backwardMode;
   }
 
   function toggleBackwardMode() {
     if (!state.freeSkate) return false;
     state.backwardMode = !state.backwardMode;
+    triggerFreePivot(state.backwardMode);
     return state.backwardMode;
   }
 
@@ -4180,7 +4224,7 @@ export function createSkateScene(renderer) {
     sk.skateBlend += (skateTarget - sk.skateBlend) * Math.min(1, dt * 4.2);
 
     const spinGoal = playing && sk.motionState === 'skating' ? targetSpinYaw : 0;
-    sk.spinYaw += (spinGoal - sk.spinYaw) * Math.min(1, dt * 3.8);
+    sk.spinYaw += (spinGoal - sk.spinYaw) * Math.min(1, dt * 2.4);
 
     if (!sk.isCrew && sk.speed > 0.05) {
       sk.personalPhase += dt * (sk.speed * 1.45) * Math.PI * 0.65;
@@ -4226,6 +4270,11 @@ export function createSkateScene(renderer) {
     userSkater.speed = 0;
     userSkater.motionState = 'idle';
     userSkater.spinYaw = 0;
+    userSkater.pivotDir = 1;
+    userSkater.freePivotFrom = 0;
+    userSkater.freePivotTo = 0;
+    userSkater.freePivotT = 1;
+    userSkater.freePivotDur = 1.08;
     userSkater.stateTimer = 10;
     crewLeadSkater.s = 5.5;
     crewLeadSkater.speed = 0;
@@ -4333,16 +4382,54 @@ export function createSkateScene(renderer) {
     const routineBeat = state.totalBeats % 16;
     state.routineIdx = routineIdx;
 
-    let crewSpinYaw = 0;
+    // Determine crew forward <-> backward phase with slower, stylish 3.2-3.4 beat turns
+    // and randomized left/right turn direction on every transition
+    let crewTurnPhase = 'fwd';
     if (routineIdx === 2 || routineIdx === 6) {
-      if (routineBeat < 2) {
-        crewSpinYaw = smoothstep(0, 2, routineBeat) * Math.PI;
-      } else if (routineBeat < 14) {
-        crewSpinYaw = Math.PI;
-      } else {
-        crewSpinYaw = (1 - smoothstep(14, 16, routineBeat)) * Math.PI;
-      }
+      if (routineBeat < 3.4) crewTurnPhase = 'enterBack';
+      else if (routineBeat < 12.8) crewTurnPhase = 'holdBack';
+      else crewTurnPhase = 'exitBack';
     }
+    if (crewTurnPhase !== state.lastCrewTurnPhase) {
+      if (crewTurnPhase === 'enterBack') {
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        state.crewTurnDir = dir;
+        userSkater.pivotDir = dir;
+        crewLeadSkater.pivotDir = dir;
+        crewSkaters.forEach((sk) => {
+          sk.pivotDir = Math.random() < 0.5 ? -1 : 1;
+        });
+      } else if (crewTurnPhase === 'exitBack') {
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        state.crewTurnDir = dir;
+        userSkater.pivotDir = dir;
+        userSkater.exitFromYaw = userSkater.spinYaw;
+        crewLeadSkater.pivotDir = dir;
+        crewLeadSkater.exitFromYaw = crewLeadSkater.spinYaw;
+        crewSkaters.forEach((sk) => {
+          sk.pivotDir = Math.random() < 0.5 ? -1 : 1;
+          sk.exitFromYaw = sk.spinYaw;
+        });
+      } else if (crewTurnPhase === 'fwd') {
+        // Normalize completed 2*PI turns cleanly back to 0 when forward
+        userSkater.spinYaw = Math.atan2(Math.sin(userSkater.spinYaw), Math.cos(userSkater.spinYaw));
+        crewLeadSkater.spinYaw = Math.atan2(Math.sin(crewLeadSkater.spinYaw), Math.cos(crewLeadSkater.spinYaw));
+        crewSkaters.forEach((sk) => {
+          sk.spinYaw = Math.atan2(Math.sin(sk.spinYaw), Math.cos(sk.spinYaw));
+        });
+      }
+      state.lastCrewTurnPhase = crewTurnPhase;
+    }
+
+    const enterProg = crewTurnPhase === 'enterBack' ? smoothstep(0, 3.4, routineBeat) : 0;
+    const exitProg = crewTurnPhase === 'exitBack' ? smoothstep(12.8, 16, routineBeat) : 0;
+    const computeCrewTargetSpin = (sk) => {
+      if (crewTurnPhase === 'enterBack') return enterProg * Math.PI * (sk.pivotDir || 1);
+      if (crewTurnPhase === 'holdBack') return Math.PI * (sk.pivotDir || 1);
+      if (crewTurnPhase === 'exitBack') return (sk.exitFromYaw ?? (Math.PI * (sk.pivotDir || 1))) + (sk.pivotDir || 1) * Math.PI * exitProg;
+      return 0;
+    };
+    const crewSpinYaw = computeCrewTargetSpin(crewAnchor);
 
     // In free skate, the crew keeps skating smoothly around the oval independently!
     const crewAnchor = state.freeSkate ? crewLeadSkater : userSkater;
@@ -4373,10 +4460,19 @@ export function createSkateScene(renderer) {
       const maxFreeSpeed = 5.8 * bpmMul;
       userSkater.maxSpeed = maxFreeSpeed;
 
-      // Smooth 180° forward <-> backward transition pivot (preserves velocity vector!)
-      const targetSpin = state.backwardMode ? Math.PI : 0;
-      const spinDiff = targetSpin - userSkater.spinYaw;
-      userSkater.spinYaw += spinDiff * Math.min(1, dt * 6.2);
+      // Slow, stylish 180° forward <-> backward pivot (randomized left/right, quintic ease)
+      if (userSkater.freePivotT !== undefined && userSkater.freePivotT < 1) {
+        const dur = Math.max(0.4, userSkater.freePivotDur || 1.08);
+        userSkater.freePivotT = Math.min(1, userSkater.freePivotT + dt / dur);
+        const t = userSkater.freePivotT;
+        const ease = t * t * t * (t * (t * 6 - 15) + 10); // silky quintic smootherstep
+        userSkater.spinYaw = THREE.MathUtils.lerp(userSkater.freePivotFrom, userSkater.freePivotTo, ease);
+        if (t >= 1) {
+          userSkater.spinYaw = state.backwardMode ? Math.PI : 0;
+        }
+      } else {
+        userSkater.spinYaw = state.backwardMode ? Math.PI : 0;
+      }
 
       // Desired heading turn rate from lean angle (smooth, arcade-balanced carving!)
       const steer = freeInput.steer; // +1 = left (CCW), -1 = right (CW)
@@ -4592,7 +4688,8 @@ export function createSkateScene(renderer) {
     // Choreographed formation: lane/along-track targets for each crew member (planned collision-free)
     sampleFormation(routineIdx, routineBeat, formationScratch);
     crewSkaters.forEach((sk, ci) => {
-      stepSkaterKinematics(sk, dt, playing, bpm, crewSpinYaw);
+      const skSpinYaw = computeCrewTargetSpin(sk);
+      stepSkaterKinematics(sk, dt, playing, bpm, skSpinYaw);
       const [lane, ds] = formationScratch[ci];
       const prevLane = sk._prevLane === undefined ? lane : sk._prevLane;
       sk._prevLane = lane;
