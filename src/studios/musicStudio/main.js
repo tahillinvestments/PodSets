@@ -1698,6 +1698,7 @@ function init() {
   const btnArQuickFreeSkate = document.getElementById('btn-ar-quick-free-skate');
   const btnArQuickSkateDir = document.getElementById('btn-ar-quick-skate-dir');
   const btnArQuickSkateCtrl = document.getElementById('btn-ar-quick-skate-ctrl');
+  const btnArQuickSkateFpv = document.getElementById('btn-ar-quick-skate-fpv');
   const btnActivateConsole = document.getElementById('btn-activate-console');
   const consolePanel = document.getElementById('console-panel');
   const btnPanelMin = document.getElementById('btn-panel-min');
@@ -1736,6 +1737,7 @@ function init() {
   const btnMiniFreeSkate = document.getElementById('btn-mini-free-skate');
   const btnMiniSkateDir = document.getElementById('btn-mini-skate-dir');
   const btnMiniSkateCtrl = document.getElementById('btn-mini-skate-ctrl');
+  const btnMiniSkateFpv = document.getElementById('btn-mini-skate-fpv');
   const btnAltLeft = document.getElementById('btn-alt-left');
   const btnAltRight = document.getElementById('btn-alt-right');
   const btnAltRev = document.getElementById('btn-alt-rev');
@@ -3432,10 +3434,12 @@ function init() {
   function syncFreeSkateButtons() {
     const isFree = Boolean(skateState.active && skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate());
     const isBack = Boolean(isFree && skateScene && skateScene.isBackwardMode && skateScene.isBackwardMode());
+    const isFpv = Boolean(isFree && skateScene && skateScene.isFreeFpv && skateScene.isFreeFpv());
     const isMimic = Boolean(isFree && skateScene && skateScene.isMimicking && skateScene.isMimicking());
     const isAlt = Boolean(isFree && freeSkateCtrlState.altAuto);
     document.body.classList.toggle('free-skate-mode', isFree);
     document.body.classList.toggle('free-skate-alt-ctrl', isAlt);
+    document.body.classList.toggle('free-skate-fpv', isFpv);
     document.body.classList.toggle('skate-mimicking', isMimic);
     for (const btn of [btnArQuickFreeSkate, btnMiniFreeSkate]) {
       if (!btn) continue;
@@ -3458,6 +3462,13 @@ function init() {
       btn.setAttribute('aria-pressed', isAlt ? 'true' : 'false');
       btn.title = isAlt ? 'Switch to D-pad controls [M]' : 'Switch to Auto-speed Left/Right/Reverse controls [M]';
     }
+    for (const btn of [btnArQuickSkateFpv, btnMiniSkateFpv]) {
+      if (!btn) continue;
+      btn.classList.toggle('active', isFpv);
+      btn.textContent = isFpv ? '1P' : '3P';
+      btn.setAttribute('aria-pressed', isFpv ? 'true' : 'false');
+      btn.title = isFpv ? 'Switch to Third-Person View [V]' : 'Switch to First-Person View [V]';
+    }
     if (btnAltRev) {
       btnAltRev.classList.toggle('backward', isBack);
       btnAltRev.textContent = isBack ? 'Fwd' : 'Rev';
@@ -3474,11 +3485,26 @@ function init() {
     if (btnAltLeft) btnAltLeft.classList.remove('active');
     if (btnAltRight) btnAltRight.classList.remove('active');
   }
+  function toggleFreeSkateFpv() {
+    if (!skateState.active || !skateScene || !skateScene.toggleFreeFpv) return;
+    if (!skateScene.isFreeSkate || !skateScene.isFreeSkate()) return;
+    skateScene.toggleFreeFpv();
+    syncFreeSkateButtons();
+    wakeSkateQuickMenu();
+  }
   for (const btn of [btnArQuickSkateCtrl, btnMiniSkateCtrl]) {
     if (btn) {
       btn.addEventListener('click', (e) => {
         e.currentTarget.blur();
         toggleFreeSkateCtrlMode();
+      });
+    }
+  }
+  for (const btn of [btnArQuickSkateFpv, btnMiniSkateFpv]) {
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        toggleFreeSkateFpv();
       });
     }
   }
@@ -4094,6 +4120,9 @@ function init() {
       } else if (skateState.active && lower === 'm') {
         e.preventDefault();
         toggleFreeSkateCtrlMode();
+      } else if (skateState.active && lower === 'v') {
+        e.preventDefault();
+        toggleFreeSkateFpv();
       } else if (
         skateState.active &&
         (lower === 'w' || lower === 'a' || lower === 's' || lower === 'd' ||

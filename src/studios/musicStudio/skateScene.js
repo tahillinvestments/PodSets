@@ -2710,6 +2710,7 @@ export function createSkateScene(renderer) {
     lastSongKey: '',
     // Free Skate state
     freeSkate: false,
+    freeFpv: false,
     backwardMode: false,
     crewLeaderS: 5.5,
     crewLeaderSpeed: 0,
@@ -2754,6 +2755,27 @@ export function createSkateScene(renderer) {
     return state.backwardMode;
   }
 
+  function isFreeFpv() {
+    return state.freeFpv;
+  }
+
+  function setFreeFpv(enabled) {
+    if (!state.freeSkate) {
+      state.freeFpv = false;
+      return false;
+    }
+    state.freeFpv = Boolean(enabled);
+    if (!state.freeFpv) {
+      state.freeCamInitialized = false;
+    }
+    return state.freeFpv;
+  }
+
+  function toggleFreeFpv() {
+    if (!state.freeSkate) return false;
+    return setFreeFpv(!state.freeFpv);
+  }
+
   function isMimicking() {
     return state.mimicActive;
   }
@@ -2790,6 +2812,7 @@ export function createSkateScene(renderer) {
       state.mimicActive = false;
       state.mimicBlend = 0;
       state.backwardMode = false;
+      state.freeFpv = false;
       userSkater.s = state.crewLeaderS;
       userSkater.laneR = USER_LANE_R;
     }
@@ -4296,6 +4319,7 @@ export function createSkateScene(renderer) {
     crewLeadSkater.spinYaw = 0;
     crewLeadSkater.stateTimer = 10;
     state.freeSkate = false;
+    state.freeFpv = false;
     state.backwardMode = false;
     state.crewLeaderS = 5.5;
     state.crewLeaderSpeed = 0;
@@ -4656,7 +4680,7 @@ export function createSkateScene(renderer) {
       character.group.position.set(0, SKATE_HEIGHT, 0);
       character.group.rotation.set(0, 0, userPose.leanRoll || 0);
       character.setSkatePose(userPose);
-      userMount.visible = true;
+      userMount.visible = !state.freeFpv;
       character.setHeadVisible(true);
       userShadow.position.set(userSkater.freeX, 0.009, userSkater.freeZ);
     } else {
@@ -4897,6 +4921,48 @@ export function createSkateScene(renderer) {
     const pulse = telemetry?.playing ? (telemetry.beatPulse || 0) : (0.12 * (0.5 + 0.5 * Math.sin(now * 2.2)));
 
     if (state.freeSkate) {
+      const spdFrac = THREE.MathUtils.clamp(userSkater.speed / 5.8, 0, 1);
+
+      if (state.freeFpv) {
+        // First-Person Free Skate POV: follows skater eyes and smoothly turns through
+        // forward <-> backward pivots using userSkater.spinYaw (no head clipping!)
+        const eyeYaw = userSkater.freeHeading + userSkater.spinYaw;
+        const efX = Math.sin(eyeYaw);
+        const efZ = Math.cos(eyeYaw);
+        const erX = Math.cos(eyeYaw);
+        const erZ = -Math.sin(eyeYaw);
+        const bob = userPose.pelvisYOffset || 0;
+        const sway = Math.sin(now * 2.2) * 0.025 * spdFrac;
+
+        const eyeY = 1.62 + bob + SKATE_HEIGHT;
+        camPosScratch.set(
+          userSkater.freeX + efX * 0.22 + erX * sway,
+          eyeY,
+          userSkater.freeZ + efZ * 0.22 + erZ * sway
+        );
+        camPosScratch.x = THREE.MathUtils.clamp(camPosScratch.x, -59.5, 59.5);
+        camPosScratch.z = THREE.MathUtils.clamp(camPosScratch.z, -17.6, 17.6);
+
+        const lookFwd = 8.5;
+        camTargetScratch.set(
+          userSkater.freeX + efX * lookFwd,
+          eyeY - 0.26 + bob * 0.35,
+          userSkater.freeZ + efZ * lookFwd
+        );
+
+        camera.position.copy(camPosScratch);
+        camera.lookAt(camTargetScratch);
+
+        const targetFov = THREE.MathUtils.lerp(68, 76, spdFrac) - pulse * 1.6;
+        if (Math.abs(camera.fov - targetFov) > 0.04) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 9.5);
+          camera.updateProjectionMatrix();
+        }
+        // Visceral carving bank into turns when viewed from the skater's eyes
+        camera.rotation.z += -userSkater.leanAngle * 0.22 * Math.cos(userSkater.spinYaw);
+        return;
+      }
+
       // Silky third-person Free Skate follow camera that tracks travel direction
       // and leans dynamically on turns & beat pulses (zero snap on forward <-> backward flip!)
       const yawDiff = Math.atan2(
@@ -4909,7 +4975,6 @@ export function createSkateScene(renderer) {
       const crX = Math.cos(state.freeCamYaw);
       const crZ = -Math.sin(state.freeCamYaw);
 
-      const spdFrac = THREE.MathUtils.clamp(userSkater.speed / 5.8, 0, 1);
       const dist = THREE.MathUtils.lerp(4.2, 4.95, spdFrac) - pulse * 0.14;
       const fwdSwayW = Math.max(0, Math.cos(userSkater.spinYaw)) * (0.35 + 0.65 * spdFrac);
       const slowSwaySide = Math.sin(now * 0.42) * 0.62 * fwdSwayW;
@@ -5007,6 +5072,9 @@ export function createSkateScene(renderer) {
     setBackwardMode,
     toggleBackwardMode,
     isBackwardMode,
+    setFreeFpv,
+    toggleFreeFpv,
+    isFreeFpv,
     isMimicking,
     setFreeInput,
     isReady: () => glbAllReady,

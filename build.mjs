@@ -472,7 +472,9 @@ function renderStudioHtml(studio, bundledJs) {
   #btn-mini-skate-dir,
   #btn-ar-quick-skate-dir,
   #btn-mini-skate-ctrl,
-  #btn-ar-quick-skate-ctrl {
+  #btn-ar-quick-skate-ctrl,
+  #btn-mini-skate-fpv,
+  #btn-ar-quick-skate-fpv {
     display: none;
   }
   body.skate-mode #btn-mini-free-skate,
@@ -503,7 +505,9 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode.free-skate-mode #btn-mini-skate-dir,
   body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir,
   body.skate-mode.free-skate-mode #btn-mini-skate-ctrl,
-  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl {
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl,
+  body.skate-mode.free-skate-mode #btn-mini-skate-fpv,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-fpv {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -522,7 +526,9 @@ function renderStudioHtml(studio, bundledJs) {
     transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.14s ease;
   }
   body.skate-mode.free-skate-mode #btn-mini-skate-ctrl.active,
-  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl.active {
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl.active,
+  body.skate-mode.free-skate-mode #btn-mini-skate-fpv.active,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-fpv.active {
     border-color: #c8a951;
     background: rgba(200, 169, 81, 0.22);
     color: #ffe8a3;
@@ -538,7 +544,9 @@ function renderStudioHtml(studio, bundledJs) {
   body.skate-mode.free-skate-mode #btn-mini-skate-dir:active,
   body.skate-mode.free-skate-mode #btn-ar-quick-skate-dir:active,
   body.skate-mode.free-skate-mode #btn-mini-skate-ctrl:active,
-  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl:active {
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-ctrl:active,
+  body.skate-mode.free-skate-mode #btn-mini-skate-fpv:active,
+  body.skate-mode.free-skate-mode #btn-ar-quick-skate-fpv:active {
     transform: scale(0.95);
   }
   /* Show touch/virtual steering joystick cleanly in Free Skate (hidden in Auto-buttons mode) */
@@ -2601,6 +2609,7 @@ function renderStudioHtml(studio, bundledJs) {
     <button id="btn-ar-quick-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
     <button id="btn-ar-quick-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
     <button id="btn-ar-quick-skate-ctrl" class="ar-quick-btn" type="button" title="Switch Pad / Auto Controls [M]" aria-label="Switch between D-pad and Auto Left/Right controls" aria-pressed="false">Pad</button>
+    <button id="btn-ar-quick-skate-fpv" class="ar-quick-btn" type="button" title="Switch Third-Person / First-Person View [V]" aria-label="Toggle First-Person View in Free Skate" aria-pressed="false">3P</button>
     <button id="btn-ar-quick-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
     <button id="btn-ar-quick-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
   </div>
@@ -2627,6 +2636,7 @@ function renderStudioHtml(studio, bundledJs) {
       <button id="btn-mini-free-skate" class="ar-quick-btn" type="button" title="Toggle Free Skate [F]" aria-label="Toggle Free Skate" aria-pressed="false">Free Skate</button>
       <button id="btn-mini-skate-dir" class="ar-quick-btn" type="button" title="Toggle Forward / Backward [B]" aria-label="Toggle Forward or Backward skating" aria-pressed="false">Fwd</button>
       <button id="btn-mini-skate-ctrl" class="ar-quick-btn" type="button" title="Switch Pad / Auto Controls [M]" aria-label="Switch between D-pad and Auto Left/Right controls" aria-pressed="false">Pad</button>
+      <button id="btn-mini-skate-fpv" class="ar-quick-btn" type="button" title="Switch Third-Person / First-Person View [V]" aria-label="Toggle First-Person View in Free Skate" aria-pressed="false">3P</button>
       <button id="btn-mini-step-speed" class="ar-quick-btn" type="button" title="Skate Step Speed: 1x" aria-label="Cycle skate step speed">1x</button>
       <button id="btn-mini-lights" class="ar-quick-btn" type="button" title="Interior Lighting: Platinum [L]" aria-label="Cycle interior lighting scheme"><span class="ride-light-dot" aria-hidden="true"></span><span class="ride-light-label">Platinum</span></button>
       <span id="mini-transport-title" class="mini-transport-title">&#8734; Beats</span>
