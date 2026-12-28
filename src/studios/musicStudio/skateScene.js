@@ -4429,10 +4429,9 @@ export function createSkateScene(renderer) {
       if (crewTurnPhase === 'exitBack') return (sk.exitFromYaw ?? (Math.PI * (sk.pivotDir || 1))) + (sk.pivotDir || 1) * Math.PI * exitProg;
       return 0;
     };
-    const crewSpinYaw = computeCrewTargetSpin(crewAnchor);
-
     // In free skate, the crew keeps skating smoothly around the oval independently!
     const crewAnchor = state.freeSkate ? crewLeadSkater : userSkater;
+    const crewSpinYaw = computeCrewTargetSpin(crewAnchor);
     if (state.freeSkate) {
       stepSkaterKinematics(crewLeadSkater, dt, playing, bpm, crewSpinYaw);
       state.crewLeaderS = crewLeadSkater.s;
