@@ -1266,34 +1266,38 @@ function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = 
   const trail = crossLeft ? 'r' : 'l';
   const sLead = crossLeft ? 1 : -1;
 
-  // Leading skate: swings wide outward, then crosses DEEPLY in front onto the other side
-  const leadHipX = -0.06 * wide - 0.50 * cross;
-  const leadHipZ = sLead * (0.26 * wide - 0.48 * cross);
-  const leadHipY = sLead * (0.07 * wide - 0.09 * cross);   // gentle edge steer, no spin/twist
-  const leadKneeX = 0.06 * wide + 0.28 * cross;
-  const leadFootZ = -sLead * 0.11 * cross;
+  // Deep grounded opposite-side crossover (NO kick!):
+  //   - Minimal front/back hipX stagger purely for boot clearance
+  //   - Symmetric deep hipZ crosses skates into almost opposite positions
+  //   - Heavy knee-bend drop (returned below) keeps BOTH skates flat on the floor
+  const leadHipX = -0.02 * wide - 0.14 * cross;
+  const leadHipZ = sLead * (0.22 * wide - 0.52 * cross);
+  const leadHipY = sLead * (0.06 * wide - 0.06 * cross);
+  const leadKneeX = 0.04 * wide + 0.08 * cross;
+  const leadFootX = -(leadHipX + leadKneeX) * 0.85;
+  const leadFootZ = -sLead * 0.06 * cross;
 
-  // Trailing/stance skate: sits back and tucks clearly behind on the opposite side
-  const trailHipX = -0.02 * wide + 0.22 * cross;
-  const trailHipZ = -sLead * (0.24 * wide - 0.22 * cross);
-  const trailHipY = -sLead * (0.06 * wide - 0.05 * cross);
-  const trailKneeX = 0.05 * wide + 0.12 * cross;
-  const trailFootZ = sLead * 0.09 * cross;
+  const trailHipX = -0.02 * wide + 0.08 * cross;
+  const trailHipZ = -sLead * (0.22 * wide - 0.44 * cross);
+  const trailHipY = -sLead * (0.06 * wide - 0.04 * cross);
+  const trailKneeX = 0.04 * wide + 0.06 * cross;
+  const trailFootX = -(trailHipX + trailKneeX) * 0.85;
+  const trailFootZ = sLead * 0.06 * cross;
 
   const w = Math.min(1, Math.max(cross, wide * 0.85)) * env;
 
   p[lead + 'HipX'] = L(p[lead + 'HipX'], leadHipX, w * 0.94);
   p[lead + 'HipZ'] = L(p[lead + 'HipZ'], leadHipZ, w * 0.96);
   p[lead + 'HipY'] = L(p[lead + 'HipY'], leadHipY, w * 0.82);
-  p[lead + 'KneeX'] = L(p[lead + 'KneeX'], leadKneeX, w * 0.85);
-  p[lead + 'FootX'] = L(p[lead + 'FootX'], 0, w * 0.82);
+  p[lead + 'KneeX'] = L(p[lead + 'KneeX'], leadKneeX, w * 0.90);
+  p[lead + 'FootX'] = L(p[lead + 'FootX'], leadFootX, w * 0.92);
   p[lead + 'FootZ'] = L(p[lead + 'FootZ'], leadFootZ, w * 0.80);
 
   p[trail + 'HipX'] = L(p[trail + 'HipX'], trailHipX, w * 0.94);
   p[trail + 'HipZ'] = L(p[trail + 'HipZ'], trailHipZ, w * 0.96);
   p[trail + 'HipY'] = L(p[trail + 'HipY'], trailHipY, w * 0.82);
-  p[trail + 'KneeX'] = L(p[trail + 'KneeX'], trailKneeX, w * 0.80);
-  p[trail + 'FootX'] = L(p[trail + 'FootX'], 0, w * 0.82);
+  p[trail + 'KneeX'] = L(p[trail + 'KneeX'], trailKneeX, w * 0.90);
+  p[trail + 'FootX'] = L(p[trail + 'FootX'], trailFootX, w * 0.92);
   p[trail + 'FootZ'] = L(p[trail + 'FootZ'], trailFootZ, w * 0.80);
 
   // Keep pelvis & torso SQUARE facing forward (no twisting!)
@@ -1318,8 +1322,8 @@ function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = 
     p.rElX = L(p.rElX, -0.26, w * 0.65);
   }
 
-  // Slight athletic knee dip through the cross so both skates glide cleanly on the maple floor
-  return (0.036 * cross + 0.012 * wide) * env;
+  // Deep symmetric knee bend compensates for the opposite-side cross while keeping BOTH skates smooth on the ground
+  return (0.068 * cross + 0.015 * wide) * env;
 }
 
 const formationScratch = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
