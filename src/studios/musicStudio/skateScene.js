@@ -3947,9 +3947,12 @@ export function createSkateScene(renderer) {
     { laneR: 3.7,  sStart: 15.0, speed: 1.85, style: 'hoodie',  skin: 0xb9825c, top: 0x7d323e, sleeve: 0x7d323e, accent: 0xfda4af, rib: 0x2b171b, pants: 0x292d38, boot: 0xebeef2, wheelRim: '#fb7185', hat: 'beanie', trackStripe: true, heightScale: 0.90, seed: 15.7 },
   ];
 
-  // Expand to 28 skaters (4 waves x 7 models) spread smoothly across the inner lane band (3.55 - 6.95)
-  // with distinct individual cruising speeds from relaxed (1.48 m/s) to brisk (3.42 m/s)
-  const INNER_LANE_MIN = 3.50;
+  // Expand to 28 skaters (4 waves x 7 models) spread smoothly across the inner lane band (3.52 - 7.05)
+  // with distinct individual cruising speeds from relaxed (1.48 m/s) to brisk (3.42 m/s).
+  // Exactly 5 innermost skaters are allowed to cross just inside the 3.25 inner line (down to 2.92).
+  const INNER_LANE_MIN = 3.52;
+  const INNER_CROSS_MIN = 2.92;
+  const INNER_CROSS_COUNT = 5;
   const INNER_LANE_MAX = 7.05;
   const INNER_COPY_COUNT = 4;
   const INNER_SPEED_OFFSETS = [0.0, -0.34, 0.38, -0.16];
@@ -3984,6 +3987,16 @@ export function createSkateScene(renderer) {
     }
   }
 
+  // Mark the 5 innermost skaters so they can drift just inside the 3.25 inner line to even out space
+  INNER_SPECS
+    .map((spec, idx) => ({ idx, laneR: spec.laneR }))
+    .sort((a, b) => a.laneR - b.laneR)
+    .slice(0, INNER_CROSS_COUNT)
+    .forEach(({ idx }, rank) => {
+      INNER_SPECS[idx].canCrossInnerLine = true;
+      INNER_SPECS[idx].laneR = Number((3.04 + rank * 0.085).toFixed(2));
+    });
+
   const innerSkaters = INNER_SPECS.map((cfg) => {
     const npc = buildNpcSkater({ ...cfg, isCrew: false }, shadowTex);
     scene.add(npc.root);
@@ -3993,6 +4006,7 @@ export function createSkateScene(renderer) {
       npc,
       laneR: cfg.laneR,
       laneOffset: 0,
+      canCrossInnerLine: Boolean(cfg.canCrossInnerLine),
       modelScale: cfg.modelScale,
       dsOffset: 0,
       s: cfg.sStart,
@@ -4738,9 +4752,11 @@ export function createSkateScene(renderer) {
       const sk = innerSkaters[i];
       // Inner skaters always keep cruising calmly around the rink even when no music plays
       stepSkaterKinematics(sk, dt, true, playing ? bpm : 102, 0);
-      const targetOff = THREE.MathUtils.clamp(laneOffsetTargets[i], -0.85, 0.85);
+      const weave = sk.canCrossInnerLine ? Math.sin(now * 0.24 + sk.seed) * 0.20 : 0;
+      const targetOff = THREE.MathUtils.clamp(laneOffsetTargets[i] + weave, -0.85, 0.85);
       sk.laneOffset += (targetOff - sk.laneOffset) * Math.min(1, dt * 3.2);
-      const effLaneR = THREE.MathUtils.clamp(sk.laneR + sk.laneOffset, INNER_LANE_MIN, INNER_LANE_MAX);
+      const minLane = sk.canCrossInnerLine ? INNER_CROSS_MIN : INNER_LANE_MIN;
+      const effLaneR = THREE.MathUtils.clamp(sk.laneR + sk.laneOffset, minLane, INNER_LANE_MAX);
       sampleOval(sk.s, effLaneR, sk.sample);
       sk.curvature = sk.sample.curvature;
       const pose = computeSkatePose(sk, state.beatPhase, 0, 0, beatPulse * 0.4, now, dt, theme);
