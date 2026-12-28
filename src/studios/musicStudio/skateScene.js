@@ -4564,8 +4564,11 @@ export function createSkateScene(renderer) {
 
       const spdFrac = THREE.MathUtils.clamp(userSkater.speed / 5.8, 0, 1);
       const dist = THREE.MathUtils.lerp(4.2, 4.95, spdFrac) - pulse * 0.14;
-      const height = THREE.MathUtils.lerp(1.92, 2.25, spdFrac);
-      const driftSide = THREE.MathUtils.clamp(userSkater.leanAngle * 1.4, -0.55, 0.55);
+      const fwdSwayW = Math.max(0, Math.cos(userSkater.spinYaw)) * (0.35 + 0.65 * spdFrac);
+      const slowSwaySide = Math.sin(now * 0.42) * 0.62 * fwdSwayW;
+      const slowSwayY = Math.cos(now * 0.31) * 0.08 * fwdSwayW;
+      const height = THREE.MathUtils.lerp(1.92, 2.25, spdFrac) + slowSwayY;
+      const driftSide = THREE.MathUtils.clamp(userSkater.leanAngle * 1.4, -0.55, 0.55) + slowSwaySide;
 
       camPosScratch.set(
         userSkater.freeX - cfX * dist + crX * driftSide,

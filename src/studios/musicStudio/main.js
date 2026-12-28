@@ -1746,6 +1746,7 @@ function init() {
     rightHeld: false,
     gpPrevRev: false,
     gpPrevFree: false,
+    gpPrevNext: false,
     gpPrevPlay: false,
   };
   const miniTransportTitle = document.getElementById('mini-transport-title');
@@ -3552,11 +3553,17 @@ function init() {
     }
     freeSkateCtrlState.gpPrevRev = revNow;
 
-    const freeNow = btnPressed(1) || btnPressed(2); // B / X
+    const freeNow = btnPressed(2); // X = Toggle Free Skate
     if (freeNow && !freeSkateCtrlState.gpPrevFree) {
       toggleFreeSkateMode();
     }
     freeSkateCtrlState.gpPrevFree = freeNow;
+
+    const nextNow = btnPressed(1); // B = Skip to next track
+    if (nextNow && !freeSkateCtrlState.gpPrevNext && btnNext) {
+      btnNext.click();
+    }
+    freeSkateCtrlState.gpPrevNext = nextNow;
 
     const playNow = btnPressed(9); // Start
     if (playNow && !freeSkateCtrlState.gpPrevPlay && btnPlay) {
