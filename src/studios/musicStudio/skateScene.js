@@ -1246,7 +1246,7 @@ function applyPoseToNpc(npc, p) {
 //   - Crossing skate sweeps wide -> crosses FULLY in front past midline -> uncrosses wide
 //   - `u` in [0..1] drives the full single cross arc; `crossLeft` picks which foot leads
 // =============================================================================
-function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0) {
+function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0, isBackward = false) {
   if (u <= 0.005 || u >= 0.995) return 0;
   const L = THREE.MathUtils.lerp;
 
@@ -1299,7 +1299,8 @@ function applySingleCrossMove(p, u, crossLeft = true, grooveW = 0) {
   // Keep pelvis & torso SQUARE facing forward (no twisting!)
   p.pelvisRotY = L(p.pelvisRotY, -sLead * 0.05 * cross, w * 0.85);
   p.pelvisRotZ = L(p.pelvisRotZ, sLead * 0.032 * cross, w * 0.78);
-  p.spineRotX = L(p.spineRotX, 0.105 + 0.025 * cross, w * 0.80);
+  const leanTarget = isBackward ? 0.045 + 0.02 * cross : 0.105 + 0.025 * cross;
+  p.spineRotX = L(p.spineRotX, leanTarget, w * 0.80);
   p.spineRotY = L(p.spineRotY, sLead * 0.055 * cross, w * 0.82);
   p.spineRotZ = L(p.spineRotZ, -sLead * 0.032 * cross, w * 0.78);
 
@@ -2199,8 +2200,8 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rHaZ = waveArm * 0.10 * upperGroove;
 
     // Single smooth figure-8 crossover infused once every ~16 beats while rolling forward
-    // with music on (alternates Left-over-Right / Right-over-Left each occurrence).
-    if (legActive > 0.30 && backW < 0.35 && turnAbs < 0.72 && !braking) {
+    // OR backward with music on (alternates Left-over-Right / Right-over-Left each occurrence).
+    if (legActive > 0.30 && pivotMid < 0.35 && turnAbs < 0.72 && !braking) {
       const totalB = beatPhase / (Math.PI * 2);
       const cycleIdx = Math.floor(totalB / 16);
       const posInCycle = ((totalB % 16) + 16) % 16;
@@ -2208,7 +2209,7 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
       if (posInCycle >= 4.0 && posInCycle <= 4.0 + crossDur) {
         const u = (posInCycle - 4.0) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
-        drop += applySingleCrossMove(p, u, crossLeft, 0.88);
+        drop += applySingleCrossMove(p, u, crossLeft, 0.88, backW > 0.5);
       }
     }
   } else {
@@ -2266,16 +2267,16 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rElX = (-0.48 - pushL * 0.18 - throttle * 0.14) * skateActive + balanceFlare * 0.18;
     p.rElY = (0.10 + balanceFlare * 0.25) * skateActive;
 
-    // Single smooth figure-8 crossover infused once every ~10s during forward cruising
+    // Single smooth figure-8 crossover infused once every ~10s during forward OR backward cruising
     // (alternates Left-over-Right / Right-over-Left each occurrence).
-    if (skateActive > 0.35 && backW < 0.35 && turnAbs < 0.72 && !braking) {
+    if (skateActive > 0.35 && pivotMid < 0.35 && turnAbs < 0.72 && !braking) {
       const cycleIdx = Math.floor(now / 10);
       const posInCycle = ((now % 10) + 10) % 10;
       const crossDur = 2.4; // one full, silky cross -> apex -> uncross glide
       if (posInCycle >= 2.2 && posInCycle <= 2.2 + crossDur) {
         const u = (posInCycle - 2.2) / crossDur;
         const crossLeft = (cycleIdx % 2) === 0;
-        drop += applySingleCrossMove(p, u, crossLeft, 0.0);
+        drop += applySingleCrossMove(p, u, crossLeft, 0.0, backW > 0.5);
       }
     }
   }
