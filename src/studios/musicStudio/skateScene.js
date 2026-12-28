@@ -1239,6 +1239,88 @@ function applyPoseToNpc(npc, p) {
 // =============================================================================
 // PHYSICS-GROUNDED ROLLER SKATING BIOMECHANICS
 // =============================================================================
+// =============================================================================
+// GROUNDED ALTERNATING CROSS-SLIDE ("Quick Win" scissor-cross)
+// Modeled from Skatie crossrolls video (1:32-1:50):
+//   - 0 cm lift (all 8 wheels stay grounded on the maple floor)
+//   - Alternating cross-in-front horizontal diamond / figure-8 arcs
+//   - Heel-out/toe-in pull into tight cross, toe-out/heel-in push to wide stance
+//   - Subtle inside-edge ankle roll flattening through the center cross
+//   - 15-30 deg knee bend dipping slightly deeper on each cross; minimal pelvis tilt
+//   - Normal mode: wider stabilizing arms; Music groove: looser bent-arm bounce
+// =============================================================================
+function applyGroundedCrossSlide(p, crossPhase, e, grooveW = 0) {
+  if (e <= 0.01) return 0;
+  const L = THREE.MathUtils.lerp;
+  const c = Math.sin(crossPhase);          // +1 = L crosses front, -1 = R crosses front
+  const d = Math.cos(crossPhase);          // velocity / edge-transition phase
+  const crossAmt = Math.abs(c);            // 1 at tight midline cross, 0 at wide stance
+  const wideAmt = 1 - crossAmt;            // 1 at wide stance, 0 at cross
+  const lFront = Math.max(0, c);
+  const rFront = Math.max(0, -c);
+
+  // Horizontal cross-in-front stagger (zero vertical lift — flat floor contact)
+  const targetLHipX = -0.22 * lFront + 0.14 * rFront - 0.04 * wideAmt;
+  const targetRHipX = -0.22 * rFront + 0.14 * lFront - 0.04 * wideAmt;
+  const targetLHipZ = 0.19 * wideAmt - 0.15 * lFront + 0.08 * rFront;
+  const targetRHipZ = -0.19 * wideAmt + 0.15 * rFront - 0.08 * lFront;
+
+  // Toe-in/heel-out steer on inward pull, toe-out/heel-in on outward push
+  const lSteerY = 0.14 * wideAmt - 0.13 * lFront + 0.06 * rFront;
+  const rSteerY = -0.14 * wideAmt + 0.13 * rFront - 0.06 * lFront;
+
+  // Subtle inside-edge roll on wide-to-cross pull, flattening at centerline cross
+  const edgePull = Math.abs(d) * wideAmt;
+  const lRollZ = -0.075 * edgePull;
+  const rRollZ = 0.075 * edgePull;
+
+  p.lHipX = L(p.lHipX, targetLHipX, e * 0.88);
+  p.rHipX = L(p.rHipX, targetRHipX, e * 0.88);
+  p.lHipZ = L(p.lHipZ, targetLHipZ, e * 0.90);
+  p.rHipZ = L(p.rHipZ, targetRHipZ, e * 0.90);
+  p.lHipY = L(p.lHipY, lSteerY, e * 0.82);
+  p.rHipY = L(p.rHipY, rSteerY, e * 0.82);
+
+  // Keep foot pitch neutral so all 8 wheels stay firmly on the floor
+  p.lFootX = L(p.lFootX, 0, e * 0.78);
+  p.rFootX = L(p.rFootX, 0, e * 0.78);
+  p.lFootZ = L(p.lFootZ, lRollZ, e * 0.80);
+  p.rFootZ = L(p.rFootZ, rRollZ, e * 0.80);
+
+  // Small alternating hip yaw rotates the leading leg's hip forward across midline
+  p.pelvisRotY = L(p.pelvisRotY, -c * 0.14, e * 0.82);
+  p.pelvisRotZ = L(p.pelvisRotZ, c * 0.022, e * 0.75); // minimal pelvic tilt
+
+  // Upright torso (~5-10° forward lean) with gentle counter-rotation
+  p.spineRotX = L(p.spineRotX, 0.115 + 0.025 * crossAmt * grooveW, e * 0.78);
+  p.spineRotY = L(p.spineRotY, c * (0.11 + 0.07 * grooveW), e * 0.80);
+  p.spineRotZ = L(p.spineRotZ, -c * (0.032 + 0.028 * grooveW), e * 0.78);
+
+  if (grooveW > 0.05) {
+    // 1:43-1:47 groove: looser shoulders, slight head tilt, bent elbows w/ rhythmic lift
+    p.headRotZ = L(p.headRotZ, c * 0.065 * grooveW, e * 0.65);
+    p.headRotX = L(p.headRotX, -0.02 + crossAmt * 0.05 * grooveW, e * 0.6);
+    const armLift = Math.max(0, c);
+    p.lShX = L(p.lShX, -0.24 + c * 0.14, e * 0.55 * grooveW);
+    p.lShZ = L(p.lShZ, 0.42 + wideAmt * 0.16, e * 0.55 * grooveW);
+    p.lElX = L(p.lElX, -0.78 - crossAmt * 0.22, e * 0.55 * grooveW);
+    p.rShX = L(p.rShX, -0.34 - armLift * 0.28, e * 0.62 * grooveW);
+    p.rShZ = L(p.rShZ, -0.58 - armLift * 0.26, e * 0.62 * grooveW);
+    p.rElX = L(p.rElX, -0.82 + armLift * 0.20, e * 0.62 * grooveW);
+  } else {
+    // 1:34-1:39 demo: wider stabilizing arms near shoulder height, soft palms-down balance
+    p.lShX = L(p.lShX, -0.08, e * 0.72);
+    p.lShZ = L(p.lShZ, 0.92 + wideAmt * 0.14, e * 0.72);
+    p.lElX = L(p.lElX, -0.22, e * 0.70);
+    p.rShX = L(p.rShX, -0.08, e * 0.72);
+    p.rShZ = L(p.rShZ, -0.92 - wideAmt * 0.14, e * 0.72);
+    p.rElX = L(p.rElX, -0.22, e * 0.70);
+  }
+
+  // Shallow-to-moderate knee bend (15-30°), dipping slightly deeper through the center cross
+  return (0.022 + 0.024 * crossAmt) * e;
+}
+
 const formationScratch = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
 
 function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now, dt, theme) {
@@ -1795,8 +1877,13 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
       }
     }
 
-    // 1: MISSTEP STUTTER (beats 8-14). Sharp hitch, double-tap under the body, glide recovery.
+    // 1: GROUNDED CROSS-SLIDE (beats 0-7, ~2.4s/cycle groove cadence) into Misstep Stutter (beats 8-14).
     if (routineIdx === 1) {
+      const xSlide = smoothstep(0.0, 1.4, rb) * (1 - smoothstep(6.2, 7.6, rb)) * fwdW;
+      if (xSlide > 0.01) {
+        const crossPhase = phase * 0.5;
+        drop += applyGroundedCrossSlide(p, crossPhase, xSlide, 0.85);
+      }
       const e = smoothstep(7.5, 9, rb) * (1 - smoothstep(13.5, 15, rb)) * fwdW;
       if (e > 0.01) {
         const c = rb % 2;
@@ -1851,6 +1938,17 @@ function computeSkatePose(sk, beatPhase, routineIdx, routineBeat, beatPulse, now
         p.lElX = L(p.lElX, -1.55, k * 0.9);
         p.rElX = L(p.rElX, -1.55, k * 0.9);
         p.spineRotX += 0.06 * hit * k;
+      }
+    }
+
+    // 5: GROUNDED CROSS-SLIDE variation (beats 0-4 and 12-16) flanking the Soul Train clap line.
+    if (routineIdx === 5) {
+      const xA = smoothstep(0.0, 1.0, rb) * (1 - smoothstep(3.0, 4.2, rb));
+      const xB = smoothstep(11.8, 13.0, rb) * (1 - smoothstep(15.0, 16.0, rb));
+      const xSlide = Math.max(xA, xB) * fwdW;
+      if (xSlide > 0.01) {
+        const crossPhase = phase * 0.42;
+        drop += applyGroundedCrossSlide(p, crossPhase, xSlide, 0.72);
       }
     }
 
@@ -2093,6 +2191,18 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rElY = 0.16 * upperGroove + balanceFlare * 0.12 * legActive;
     p.rHaX = -waveWrist * 0.18 * energy * upperGroove;
     p.rHaZ = waveArm * 0.10 * upperGroove;
+
+    // Occasionally weave in the grounded alternating cross-slide (~10 beats every ~44 beats)
+    // when rolling straight forward with music on (groove cadence ~2.0-2.8s per L-R cycle).
+    if (legActive > 0.35 && backW < 0.35 && turnAbs < 0.42 && !braking) {
+      const cyclePos = ((beatPhase / (Math.PI * 2)) % 44 + 44) % 44;
+      const win = smoothstep(8, 10.5, cyclePos) * (1 - smoothstep(18, 20.5, cyclePos));
+      const xEnv = win * legActive * (1 - backW / 0.35) * (1 - turnAbs / 0.42);
+      if (xEnv > 0.01) {
+        const musicCrossPhase = beatPhase * 0.45;
+        drop += applyGroundedCrossSlide(p, musicCrossPhase, xEnv, 0.92);
+      }
+    }
   } else {
     // -------------------------------------------------------------------------
     // NO MUSIC: Authentic, grounded roller skating mechanics driven by ground speed!
@@ -2147,6 +2257,18 @@ function computeFreeSkatePose(sk, beatPhase, beatPulse, sub, rms, playing, now, 
     p.rShY = (0.08 + turnAbs * 0.12) * skateActive;
     p.rElX = (-0.48 - pushL * 0.18 - throttle * 0.14) * skateActive + balanceFlare * 0.18;
     p.rElY = (0.10 + balanceFlare * 0.25) * skateActive;
+
+    // Occasionally weave in the grounded alternating cross-slide (~7.5s every ~24s)
+    // during straight-ish forward cruising (slow demo cadence ~3.6-4.0s per L-R cycle).
+    if (skateActive > 0.45 && backW < 0.35 && turnAbs < 0.38 && !braking) {
+      const cycleSec = (now % 24 + 24) % 24;
+      const win = smoothstep(5.0, 6.8, cycleSec) * (1 - smoothstep(11.8, 13.6, cycleSec));
+      const xEnv = win * skateActive * (1 - backW / 0.35) * (1 - turnAbs / 0.38);
+      if (xEnv > 0.01) {
+        const normalCrossPhase = (now * (Math.PI * 2)) / 3.8;
+        drop += applyGroundedCrossSlide(p, normalCrossPhase, xEnv, 0.0);
+      }
+    }
   }
 
   // Smooth open-hip Mohawk / heel-to-toe transition accent while rotating between forward & backward
