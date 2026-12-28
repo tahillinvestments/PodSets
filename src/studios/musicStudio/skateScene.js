@@ -1,6 +1,7 @@
 import { sampleFormation, alignedLaneS } from './skateFormation.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { getSharedDracoLoader } from '../../scene/draco.js';
 import { buildQuadSkateMesh } from './skateModel.js';
 import {
@@ -15,7 +16,7 @@ import {
 // SKATE MODE — Urban Cinematic American Roller Skating Rink
 // Classic oval honey-maple floor + urban architectural atmosphere, beat-locked
 // synchronized outer crew (user front-and-center + 5 stylish streetwear skaters),
-// 7 slower inner-rink casual skaters, physics-grounded push-off / stride /
+// 28 slower inner-rink casual skaters, physics-grounded push-off / stride /
 // shuffle / backward-pivot / crossover / T-stop mechanics, and a 9-shot
 // music-video / action cinematic cut director.
 // =============================================================================
@@ -3449,7 +3450,7 @@ export function createSkateScene(renderer) {
   scene.add(strobeLight);
 
   // =============================================================================
-  // SKATER CAST: USER FRONT & CENTER + 5 URBAN CREW + 7 INNER CASUAL SKATERS
+  // SKATER CAST: USER FRONT & CENTER + 5 URBAN CREW + 28 INNER CASUAL SKATERS
   // =============================================================================
   const shadowTex = createContactShadowTexture();
   const userShadow = new THREE.Mesh(
@@ -3719,7 +3720,41 @@ export function createSkateScene(renderer) {
     ov.bind(src.skeleton, src.bindMatrix);
   }
   const glbLoadPromises = [];
+  const glbTemplateCache = new Map();
   let glbAllReady = false;
+
+  function loadGlbTemplate(url, stripSneakers) {
+    const cacheKey = `${url}|${stripSneakers ? 1 : 0}`;
+    if (glbTemplateCache.has(cacheKey)) return glbTemplateCache.get(cacheKey);
+    const promise = new Promise((resolve, reject) => {
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          if (!gltf?.scene) {
+            reject(new Error(`Empty GLTF scene for ${url}`));
+            return;
+          }
+          gltf.scene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              obj.frustumCulled = false;
+              // Trim original GLB sneakers once on the cached template so they NEVER poke out of the quad skates!
+              const trimmedIdx = stripSneakers
+                ? (stripBakedSneakers(obj, 0.2) || buildNpcShoeFreeIndex(obj, 0.05))
+                : buildNpcShoeFreeIndex(obj, 0.132);
+              if (trimmedIdx) obj.geometry.setIndex(trimmedIdx);
+            }
+          });
+          resolve(gltf.scene);
+        },
+        undefined,
+        reject
+      );
+    });
+    glbTemplateCache.set(cacheKey, promise);
+    return promise;
+  }
 
   function upgradeNpcSkaterToGlb(targetSk, glbCfg) {
     // Hide procedural placeholder so old skaters never flash before the final GLB loads
@@ -3730,23 +3765,16 @@ export function createSkateScene(renderer) {
     });
     glbLoadPromises.push(p);
 
-    gltfLoader.load(
-      glbCfg.url,
-      (gltf) => {
-        if (!targetSk || !gltf?.scene) return;
-        const model = gltf.scene;
-        model.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-            obj.frustumCulled = false;
-            // Trim original GLB sneakers below ankle cuff so they NEVER poke out of the quad skates!
-            const trimmedIdx = glbCfg.stripSneakers
-              ? (stripBakedSneakers(obj, 0.2) || buildNpcShoeFreeIndex(obj, 0.05))
-              : buildNpcShoeFreeIndex(obj, 0.132);
-            if (trimmedIdx) obj.geometry.setIndex(trimmedIdx);
-          }
-        });
+    loadGlbTemplate(glbCfg.url, Boolean(glbCfg.stripSneakers)).then(
+      (templateScene) => {
+        if (!targetSk) {
+          resolveOne(false);
+          return;
+        }
+        const model = cloneSkinned(templateScene);
+        if (targetSk.modelScale && targetSk.modelScale !== 1) {
+          model.scale.setScalar(targetSk.modelScale);
+        }
 
         if (glbCfg.face) addFaceOverlay(model, glbCfg.face);
 
@@ -3762,7 +3790,10 @@ export function createSkateScene(renderer) {
         const rightArm = { shoulder: findB('RightArm'), elbow: findB('RightForeArm'), hand: findB('RightHand') };
         const leftLeg = { hip: findB('LeftUpLeg'), knee: findB('LeftLeg'), foot: findB('LeftFoot') };
         const rightLeg = { hip: findB('RightUpLeg'), knee: findB('RightLeg'), foot: findB('RightFoot') };
-        if (!pelvis || !spine || !head || !leftArm.shoulder || !rightArm.shoulder || !leftLeg.hip || !rightLeg.hip) return;
+        if (!pelvis || !spine || !head || !leftArm.shoulder || !rightArm.shoulder || !leftLeg.hip || !rightLeg.hip) {
+          resolveOne(false);
+          return;
+        }
 
         const root = new THREE.Group();
         const shadow = new THREE.Mesh(
@@ -3849,7 +3880,6 @@ export function createSkateScene(renderer) {
         };
         resolveOne(true);
       },
-      undefined,
       (err) => {
         console.warn(`[skateScene] Optional ${glbCfg.url} skipped:`, err);
         if (targetSk?.npc?.root) targetSk.npc.root.visible = true;
@@ -3862,8 +3892,8 @@ export function createSkateScene(renderer) {
     upgradeNpcSkaterToGlb(crewSkaters[idx], glbCfg);
   });
 
-  // 7 slower inner-rink casual skaters with varied urban outfits & independent phases
-  const INNER_SPECS = [
+  // 28 inner-rink casual skaters (4x original cast) with varied urban outfits, speeds & independent phases
+  const INNER_BASE_SPECS = [
     { laneR: 6.7,  sStart: 4.0,  speed: 2.85, style: 'hoodie',  skin: 0xc99672, top: 0x385a82, sleeve: 0x385a82, accent: 0x7dd3fc, rib: 0x1f344d, pants: 0x2c3446, boot: 0xf4f4f6, wheelRim: '#60a5fa', hat: 'none', heightScale: 0.94, seed: 7.2 },
     { laneR: 6.1,  sStart: 22.0, speed: 2.55, style: 'varsity', skin: 0x6f452c, top: 0x8a3048, sleeve: 0xebe6dc, accent: 0xfbbf24, rib: 0x291a20, pants: 0x232530, boot: 0xf5f5f5, wheelRim: '#fbbf24', hat: 'afro', hoops: true, heightScale: 0.96, seed: 8.4 },
     { laneR: 5.5,  sStart: 41.0, speed: 2.35, style: 'puffer',  skin: 0xe0b596, top: 0x2d6654, sleeve: 0x242830, accent: 0x34d399, rib: 0x1f242c, pants: 0x323846, boot: 0xfafafa, wheelRim: '#34d399', hat: 'beanie', cargo: true, heightScale: 1.01, seed: 9.8 },
@@ -3873,6 +3903,43 @@ export function createSkateScene(renderer) {
     { laneR: 3.7,  sStart: 15.0, speed: 1.85, style: 'hoodie',  skin: 0xb9825c, top: 0x7d323e, sleeve: 0x7d323e, accent: 0xfda4af, rib: 0x2b171b, pants: 0x292d38, boot: 0xebeef2, wheelRim: '#fb7185', hat: 'beanie', trackStripe: true, heightScale: 0.90, seed: 15.7 },
   ];
 
+  // Expand to 28 skaters (4 waves x 7 models) spread smoothly across the inner lane band (3.55 - 6.95)
+  // with distinct individual cruising speeds from relaxed (1.48 m/s) to brisk (3.42 m/s)
+  const INNER_LANE_MIN = 3.50;
+  const INNER_LANE_MAX = 7.05;
+  const INNER_COPY_COUNT = 4;
+  const INNER_SPEED_OFFSETS = [0.0, -0.34, 0.38, -0.16];
+  const INNER_SCALE_VARIATIONS = [1.0, 0.96, 1.03, 0.98];
+  const INNER_SPECS = [];
+  const totalInnerCount = INNER_BASE_SPECS.length * INNER_COPY_COUNT;
+  for (let copy = 0; copy < INNER_COPY_COUNT; copy++) {
+    for (let i = 0; i < INNER_BASE_SPECS.length; i++) {
+      const base = INNER_BASE_SPECS[i];
+      const globalIdx = copy * INNER_BASE_SPECS.length + i;
+      // Spread lanes evenly across [3.62, 6.90] so faster and slower skaters share space comfortably
+      const laneBandT = ((globalIdx * 11) % totalInnerCount) / (totalInnerCount - 1);
+      const laneR = copy === 0 ? base.laneR : Number((3.62 + laneBandT * 3.28).toFixed(2));
+      const perim = ovalPerimeter(laneR);
+      // Evenly stagger starting positions around the full oval perimeter with slight wave shift
+      const sStart = (globalIdx * (perim / totalInnerCount) + copy * 11.5) % perim;
+      // Combine lane-position pace bias (slightly quicker further out) + individual speed variance
+      const laneBias = (laneR - 5.2) * 0.14;
+      const individualJitter = (((globalIdx * 17) % 11) - 5) * 0.085;
+      const rawSpeed = base.speed + INNER_SPEED_OFFSETS[copy] + laneBias + individualJitter;
+      const speed = Number(THREE.MathUtils.clamp(rawSpeed, 1.48, 3.42).toFixed(2));
+      INNER_SPECS.push({
+        ...base,
+        laneR,
+        sStart,
+        speed,
+        glbIndex: i,
+        heightScale: Number((base.heightScale * INNER_SCALE_VARIATIONS[copy]).toFixed(3)),
+        modelScale: INNER_SCALE_VARIATIONS[copy],
+        seed: Number((base.seed + copy * 13.3 + i * 0.9).toFixed(2)),
+      });
+    }
+  }
+
   const innerSkaters = INNER_SPECS.map((cfg) => {
     const npc = buildNpcSkater({ ...cfg, isCrew: false }, shadowTex);
     scene.add(npc.root);
@@ -3881,6 +3948,8 @@ export function createSkateScene(renderer) {
       isCrew: false,
       npc,
       laneR: cfg.laneR,
+      laneOffset: 0,
+      modelScale: cfg.modelScale,
       dsOffset: 0,
       s: cfg.sStart,
       targetSpeed: cfg.speed,
@@ -3903,7 +3972,7 @@ export function createSkateScene(renderer) {
     };
   });
 
-  // Upgrade ALL 7 inner-rink casual skaters seamlessly to their Meshy-generated rigged GLB models!
+  // Upgrade ALL 28 inner-rink casual skaters seamlessly to the 7 cached Meshy-generated rigged GLB models!
   const INNER_GLB_CONFIGS = [
     { url: './models/skater_inner_slate.glb',    boot: 0x385a82, accent: 0x7dd3fc, wheelRim: '#60a5fa' },
     { url: './models/skater_inner_burgundy.glb', boot: 0x8a3048, accent: 0xfbbf24, wheelRim: '#fbbf24' },
@@ -3913,8 +3982,8 @@ export function createSkateScene(renderer) {
     { url: './models/skater_inner_navy.glb',     boot: 0x2a455e, accent: 0x38d9f5, wheelRim: '#38d9f5' },
     { url: './models/skater_inner_crimson.glb',  boot: 0x7d323e, accent: 0xfda4af, wheelRim: '#fb7185' },
   ];
-  INNER_GLB_CONFIGS.forEach((glbCfg, idx) => {
-    upgradeNpcSkaterToGlb(innerSkaters[idx], glbCfg);
+  innerSkaters.forEach((sk, idx) => {
+    upgradeNpcSkaterToGlb(sk, INNER_GLB_CONFIGS[INNER_SPECS[idx].glbIndex]);
   });
   const glbReadyPromise = Promise.all(glbLoadPromises).then(() => {
     glbAllReady = true;
@@ -4546,10 +4615,37 @@ export function createSkateScene(renderer) {
       applyPoseToNpc(sk.npc, pose);
     });
 
-    for (const sk of innerSkaters) {
+    // Soft lane-passing separation so faster inner skaters smoothly glide around slower ones
+    const innerSepDist = 0.96;
+    const innerSepSq = innerSepDist * innerSepDist;
+    const laneOffsetTargets = innerSkaters.map(() => 0);
+    for (let i = 0; i < innerSkaters.length; i++) {
+      const a = innerSkaters[i];
+      if (a.sample.x === undefined) continue;
+      for (let j = i + 1; j < innerSkaters.length; j++) {
+        const b = innerSkaters[j];
+        if (b.sample.x === undefined) continue;
+        const dx = a.sample.x - b.sample.x;
+        const dz = a.sample.z - b.sample.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 1e-4 && d2 < innerSepSq) {
+          const d = Math.sqrt(d2);
+          const push = (innerSepDist - d) * 0.65;
+          const aOut = a.laneR >= b.laneR ? 1 : -1;
+          laneOffsetTargets[i] += aOut * push;
+          laneOffsetTargets[j] -= aOut * push;
+        }
+      }
+    }
+
+    for (let i = 0; i < innerSkaters.length; i++) {
+      const sk = innerSkaters[i];
       // Inner skaters always keep cruising calmly around the rink even when no music plays
       stepSkaterKinematics(sk, dt, true, playing ? bpm : 102, 0);
-      sampleOval(sk.s, sk.laneR, sk.sample);
+      const targetOff = THREE.MathUtils.clamp(laneOffsetTargets[i], -0.85, 0.85);
+      sk.laneOffset += (targetOff - sk.laneOffset) * Math.min(1, dt * 3.2);
+      const effLaneR = THREE.MathUtils.clamp(sk.laneR + sk.laneOffset, INNER_LANE_MIN, INNER_LANE_MAX);
+      sampleOval(sk.s, effLaneR, sk.sample);
       sk.curvature = sk.sample.curvature;
       const pose = computeSkatePose(sk, state.beatPhase, 0, 0, beatPulse * 0.4, now, dt, theme);
       sk.npc.root.position.set(sk.sample.x, 0, sk.sample.z);
