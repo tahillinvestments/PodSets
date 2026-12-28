@@ -1748,6 +1748,7 @@ function init() {
     rightHeld: false,
     gpPrevRev: false,
     gpPrevFree: false,
+    gpPrevFpv: false,
     gpPrevNext: false,
     gpPrevPlay: false,
   };
@@ -3585,6 +3586,12 @@ function init() {
     }
     freeSkateCtrlState.gpPrevFree = freeNow;
 
+    const fpvNow = btnPressed(4) || btnPressed(8) || btnPressed(11); // LB / View-Select / R3 = Toggle 1P/3P
+    if (fpvNow && !freeSkateCtrlState.gpPrevFpv && skateScene && skateScene.isFreeSkate && skateScene.isFreeSkate()) {
+      toggleFreeSkateFpv();
+    }
+    freeSkateCtrlState.gpPrevFpv = fpvNow;
+
     const nextNow = btnPressed(1); // B = Skip to next track
     if (nextNow && !freeSkateCtrlState.gpPrevNext && btnNext) {
       btnNext.click();
@@ -4856,7 +4863,8 @@ function init() {
           : isFpvBack
             ? Boolean(kbFwd > 0.5 || joyFwd > 0.45 || gp.fwd > 0.45)
             : Boolean(kbBack > 0.5 || joyBack > 0.45 || gp.back > 0.45);
-        const steer = THREE.MathUtils.clamp(kbSteer + altSteer + joySteer + gp.steer, -1, 1);
+        const rawSteer = THREE.MathUtils.clamp(kbSteer + altSteer + joySteer + gp.steer, -1, 1);
+        const steer = isFpvBack ? -rawSteer : rawSteer;
 
         skateScene.setFreeInput({ throttle, steer, braking });
       }
