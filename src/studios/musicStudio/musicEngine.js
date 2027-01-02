@@ -26,7 +26,6 @@ const BACKUP_BEATS = [
   { id: '-qn13ClyIn0', title: 'Slum Village x J Dilla Type Beat - Flow', author: 'dLoraabeatz', bpm: 90, durationSeconds: 87, genre: 'hiphop' },
   { id: 'kQ4Vp-4ucos', title: '90 BPM Old School Boom Bap Type Beat - ONE DAY', author: 'Cultxre', bpm: 90, durationSeconds: 171, genre: 'hiphop' },
   { id: 'YFb4VJ1BA84', title: 'Soul Boom Bap x Chill Jazz Type Beat - One Chance', author: 'Rama Low', bpm: 85, durationSeconds: 200, genre: 'hiphop' },
-  { id: '5qap5aO4i9A', title: 'Lofi Hip Hop Study Beat (80 BPM)', author: 'Lofi Beats', bpm: 80, durationSeconds: 180, genre: 'lofi' },
   { id: 'jfKfPfyJRdk', title: 'Chill Lofi Instrumental Beat (85 BPM)', author: 'Lofi Beats', bpm: 85, durationSeconds: 180, genre: 'lofi' },
 ];
 
@@ -975,7 +974,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
 
   function warmYouTubeConnections() {
     if (typeof document === 'undefined' || document.getElementById('yt-preconnect')) return;
-    ['https://www.youtube-nocookie.com', 'https://i.ytimg.com', 'https://www.google.com', 'https://you-mix.vercel.app'].forEach((href, i) => {
+    ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com', 'https://you-mix.vercel.app'].forEach((href, i) => {
       const l = document.createElement('link');
       if (i === 0) l.id = 'yt-preconnect';
       l.rel = 'preconnect';
@@ -1053,8 +1052,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
     // Beats are audio-only in practice (200px hidden player): request the lowest video
     // quality so startup/rebuffering bandwidth goes to the audio stream.
     const payload = startSec > 0
-      ? { videoId, startSeconds: startSec, suggestedQuality: 'tiny' }
-      : { videoId, suggestedQuality: 'tiny' };
+      ? { videoId, startSeconds: startSec }
+      : { videoId };
     try {
       if (autoplay) ytPlayer.loadVideoById(payload);
       else ytPlayer.cueVideoById(payload);
@@ -1150,6 +1149,18 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
   }
 
   const failedVideoIds = new Set();
+  let consecutiveEmbedErrors = 0;
+
+  function applyYtIframeReferrerPolicy() {
+    try {
+      const iframe =
+        (ytPlayer && typeof ytPlayer.getIframe === 'function' && ytPlayer.getIframe()) ||
+        document.getElementById('yt-beats-host');
+      if (iframe && iframe.tagName === 'IFRAME') {
+        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      }
+    } catch (_) {}
+  }
 
   function ensureYouTubePlayer(initialVideoId) {
     if (ytPlayer) return;
@@ -1166,7 +1177,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
       ytPlayer = new window.YT.Player('yt-beats-host', {
         height: '200',
         width: '200',
-        host: 'https://www.youtube-nocookie.com',
+        host: 'https://www.youtube.com',
         videoId: initialVideoId || '',
         playerVars: {
           enablejsapi: 1,
@@ -1174,7 +1185,6 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           disablekb: 1,
           fs: 0,
           rel: 0,
-          modestbranding: 1,
           playsinline: 1,
           iv_load_policy: 3,
           cc_load_policy: 0,
@@ -1182,8 +1192,8 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
         },
         events: {
           onReady: () => {
+            applyYtIframeReferrerPolicy();
             applyOutputVolume();
-            try { ytPlayer.setPlaybackQuality('tiny'); } catch (_) {}
             const targetId = pendingVideoId || initialVideoId;
             if (targetId && state.source === 'youmix') {
               try {
@@ -1203,6 +1213,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
             if (e.data === YTState.PLAYING) {
               clearStallWatchdog();
               errorRetryCount = 0;
+              consecutiveEmbedErrors = 0;
               state.isLoading = false;
               state.isPlaying = true;
               state.error = '';
@@ -1234,8 +1245,26 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           },
           onError: (e) => {
             if (state.source !== 'youmix') return;
+            const code = Number(e?.data);
             const badId = state.currentBeat?.id;
-            if (badId) {
+            console.warn(`[musicEngine] YT error (${code || 'unknown'}) for ${badId || 'unknown'}`);
+
+            const isEmbedBlock = code === 101 || code === 150 || code === 152 || code === 153;
+            if (isEmbedBlock) consecutiveEmbedErrors++;
+            else consecutiveEmbedErrors = 0;
+
+            // If multiple distinct videos immediately fail with embed/config errors (101/150/152/153),
+            // stop auto-skipping so we don't burn through the whole queue or blacklist good beats.
+            if (consecutiveEmbedErrors >= 3) {
+              clearStallWatchdog();
+              state.isLoading = false;
+              state.isPlaying = false;
+              state.error = `YouTube blocked embedded playback (error ${code}) — switch to HV Catalog or try again later`;
+              emitChange();
+              return;
+            }
+
+            if (badId && !isEmbedBlock) {
               failedVideoIds.add(badId);
               for (const [k, list] of candidateCache.entries()) {
                 candidateCache.set(
@@ -1274,6 +1303,7 @@ export function createStudioMusicEngine({ onStateChange } = {}) {
           },
         },
       });
+      applyYtIframeReferrerPolicy();
     } catch (err) {
       console.warn('[musicEngine] YT Player creation failed:', err);
     }

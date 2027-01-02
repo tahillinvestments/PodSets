@@ -64,6 +64,7 @@ function renderStudioHtml(studio, bundledJs) {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="icon-192.png" type="image/png" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="theme-color" content="#06080c" />
@@ -2182,14 +2183,14 @@ function renderStudioHtml(studio, bundledJs) {
 
   #yt-beats-host {
     position: fixed;
-    bottom: -1200px;
-    left: -1200px;
+    bottom: 0;
+    right: 0;
     width: 200px;
     height: 200px;
-    opacity: 0.001;
+    opacity: 0.004;
     pointer-events: none;
     overflow: hidden;
-    /* Keep 200x200 off-screen so YouTube audio keeps playing smoothly without ever showing a dark box. */
+    /* Keep 200x200 inside viewport bounds so YouTube/browsers do not throttle playback, while staying visually transparent. */
     z-index: 1;
   }
 
