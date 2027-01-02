@@ -2122,14 +2122,14 @@
 
   #yt-beats-host {
     position: fixed;
-    bottom: 0;
-    right: 0;
+    bottom: -1200px;
+    left: -1200px;
     width: 200px;
     height: 200px;
-    opacity: 0.004;
+    opacity: 0.001;
     pointer-events: none;
     overflow: hidden;
-    /* Keep 200x200 inside viewport bounds so YouTube/browsers do not throttle playback, while staying visually transparent. */
+    /* Keep 200x200 off-screen so YouTube audio keeps playing smoothly without ever showing a dark box. */
     z-index: 1;
   }
 
